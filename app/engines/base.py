@@ -1,0 +1,101 @@
+"""Stable contracts shared by all file-conversion engines."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Mapping
+
+from app.core.errors import ConversionError
+
+
+def normalize_format(value: str) -> str:
+    """Normalize a file extension such as '.PDF' to 'pdf'."""
+    normalized = value.strip().lower().lstrip(".")
+    if not normalized or any(char in normalized for char in ("/", "\\", " ")):
+        raise ValueError(f"Invalid file format identifier: {value!r}")
+    return normalized
+
+
+@dataclass(frozen=True, slots=True)
+class ConversionRequest:
+    input_path: Path
+    output_path: Path
+    overwrite: bool = False
+    options: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        input_path = Path(self.input_path)
+        output_path = Path(self.output_path)
+        if input_path.resolve(strict=False) == output_path.resolve(strict=False):
+            raise ValueError("Input and output paths must be different")
+        if not isinstance(self.overwrite, bool):
+            raise ValueError("overwrite must be a boolean")
+        if not isinstance(self.options, Mapping):
+            raise ValueError("options must be a mapping")
+        object.__setattr__(self, "input_path", input_path)
+        object.__setattr__(self, "output_path", output_path)
+        object.__setattr__(self, "options", dict(self.options))
+
+    @property
+    def input_format(self) -> str:
+        return normalize_format(self.input_path.suffix)
+
+    @property
+    def output_format(self) -> str:
+        return normalize_format(self.output_path.suffix)
+
+
+@dataclass(frozen=True, slots=True)
+class ConversionResult:
+    input_path: Path
+    output_path: Path
+    engine_id: str
+    bytes_written: int
+
+    def __post_init__(self) -> None:
+        if self.bytes_written < 0:
+            raise ValueError("bytes_written cannot be negative")
+        object.__setattr__(self, "input_path", Path(self.input_path))
+        object.__setattr__(self, "output_path", Path(self.output_path))
+
+
+class BaseConversionEngine(ABC):
+    """Abstract interface implemented by concrete conversion engines."""
+
+    @property
+    @abstractmethod
+    def engine_id(self) -> str:
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
+    def name(self) -> str:
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
+    def supported_input_formats(self) -> frozenset[str]:
+        raise NotImplementedError
+
+    @property
+    @abstractmethod
+    def supported_output_formats(self) -> frozenset[str]:
+        raise NotImplementedError
+
+    def can_convert(self, input_format: str, output_format: str) -> bool:
+        try:
+            source = normalize_format(input_format)
+            target = normalize_format(output_format)
+        except ValueError:
+            return False
+        return (
+            source in self.supported_input_formats
+            and target in self.supported_output_formats
+        )
+
+    @abstractmethod
+    def convert(self, request: ConversionRequest) -> ConversionResult:
+        """Convert one file or raise a ConversionError subclass."""
+        raise NotImplementedError
