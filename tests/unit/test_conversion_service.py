@@ -1,0 +1,66 @@
+from pathlib import Path
+
+import pytest
+
+from app.core.errors import OutputExistsError
+from app.engines.base import BaseConversionEngine, ConversionRequest, ConversionResult
+from app.engines.registry import EngineRegistry
+from app.services.conversion_service import ConversionService
+
+
+class CopyTextEngine(BaseConversionEngine):
+    @property
+    def engine_id(self):
+        return "copy-text"
+
+    @property
+    def name(self):
+        return "Copy text test engine"
+
+    @property
+    def supported_input_formats(self):
+        return frozenset({"txt"})
+
+    @property
+    def supported_output_formats(self):
+        return frozenset({"md"})
+
+    def convert(self, request: ConversionRequest) -> ConversionResult:
+        request.output_path.write_text(
+            request.input_path.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        return ConversionResult(
+            request.input_path,
+            request.output_path,
+            self.engine_id,
+            request.output_path.stat().st_size,
+        )
+
+
+def test_service_executes_engine_and_checks_output(tmp_path):
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "nested" / "output.md"
+    source.write_text("Infinity", encoding="utf-8")
+    registry = EngineRegistry()
+    registry.register(CopyTextEngine())
+
+    result = ConversionService(registry).convert(
+        ConversionRequest(source, destination)
+    )
+
+    assert destination.read_text(encoding="utf-8") == "Infinity"
+    assert result.engine_id == "copy-text"
+
+
+def test_service_refuses_overwrite_by_default(tmp_path):
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "output.md"
+    source.write_text("source", encoding="utf-8")
+    destination.write_text("existing", encoding="utf-8")
+    registry = EngineRegistry()
+    registry.register(CopyTextEngine())
+
+    with pytest.raises(OutputExistsError):
+        ConversionService(registry).convert(
+            ConversionRequest(source, destination)
+        )

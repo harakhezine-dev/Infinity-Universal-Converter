@@ -1,0 +1,22 @@
+INFINITY UNIVERSAL CONVERTER — PHASE 2 PATCH
+
+1. Back up these current files before applying the patch:
+   pyproject.toml
+   .github/workflows/ci.yml
+   app/main.py
+   tests/unit/test_project_foundation.py
+
+2. Extract this ZIP into the project root:
+   $HOME/Development/Windows/Infinity-Universal-Converter-Fresh
+   Allow the files in this patch to replace matching files.
+
+3. This patch preserves the existing SHA-256 repository and uses actions/checkout@v6.
+
+4. Run:
+   python -m compileall -q app tests
+   git diff --check
+   git status --short
+
+5. Do NOT create a commit until the patch has been reviewed and CI passes.
+
+Termux does not need PySide6 installed. The GitHub Actions Ubuntu and Windows jobs install the desktop extra and run the GUI smoke test with QT_QPA_PLATFORM=offscreen.
