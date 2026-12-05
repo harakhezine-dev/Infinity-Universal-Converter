@@ -418,6 +418,7 @@ def test_posix_successfully_overwrites_only_unchanged_target(tmp_path):
     assert_no_staging_dirs(tmp_path)
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX target fingerprint test")
 def test_existing_target_same_size_rewrite_is_detected(tmp_path):
     source = tmp_path / "source.txt"
     destination = tmp_path / "output.md"

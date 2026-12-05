@@ -6,6 +6,7 @@ import os
 import shutil
 import stat
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 from app.core.errors import ConversionError, OutputExistsError
@@ -125,6 +126,14 @@ class ConversionService:
         if current.exists and not overwrite:
             raise OutputExistsError(
                 f"Output file already exists: {current.path}"
+            )
+
+        # Revalidation avoids hashing the target a second time. Keep the
+        # original digest so publication can verify the displaced object.
+        if initial.exists and os.name != "nt":
+            current = replace(
+                current,
+                target_sha256=initial.target_sha256,
             )
         return current
 
