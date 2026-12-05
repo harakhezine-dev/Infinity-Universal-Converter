@@ -76,13 +76,17 @@ class PathValidator:
         descriptor = os.open(path, flags)
         with os.fdopen(descriptor, "rb") as stream:
             before = os.fstat(stream.fileno())
-            if not PathValidator._same_identity(expected, before):
+            if (
+                not PathValidator._same_identity(expected, before)
+                or not stat.S_ISREG(before.st_mode)
+                or before.st_size != expected.st_size
+                or getattr(before, "st_mtime_ns", None)
+                != getattr(expected, "st_mtime_ns", None)
+                or getattr(before, "st_ctime_ns", None)
+                != getattr(expected, "st_ctime_ns", None)
+            ):
                 raise InvalidOutputPathError(
-                    "Existing output identity changed while being fingerprinted"
-                )
-            if not stat.S_ISREG(before.st_mode):
-                raise InvalidOutputPathError(
-                    "Existing output is not a regular file"
+                    "Existing output changed before its content fingerprint was captured"
                 )
             digest = hashlib.sha256()
             while True:
