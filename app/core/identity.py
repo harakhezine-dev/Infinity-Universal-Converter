@@ -1,5 +1,7 @@
 """Stable application identity shared by UI and Windows packaging."""
 
+from pathlib import Path
+
 APP_SHORT_NAME = "IUC"
 APP_DISPLAY_NAME = "Infinity Universal Converter"
 APP_ORGANIZATION_NAME = "Aung Myint Mo"
