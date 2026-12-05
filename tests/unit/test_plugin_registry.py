@@ -1,5 +1,7 @@
 """Tests for plugin contracts, registration, and lifecycle."""
 
+from threading import Event, Thread
+
 import pytest
 
 from app.plugins import (
@@ -198,3 +200,92 @@ def test_failed_shutdown_keeps_plugin_active():
         registry.deactivate("sample.plugin")
 
     assert registry.state("sample.plugin") is PluginState.ACTIVE
+
+
+def test_concurrent_activation_is_rejected():
+    entered = Event()
+    release = Event()
+
+    class BlockingPlugin(SamplePlugin):
+        def initialize(self):
+            self.initialize_count += 1
+            entered.set()
+            if not release.wait(timeout=5):
+                raise RuntimeError("Test initialization timed out")
+
+    registry = PluginRegistry()
+    plugin = BlockingPlugin()
+    registry.register(plugin)
+    worker_errors = []
+
+    def activate_in_worker():
+        try:
+            registry.activate("sample.plugin")
+        except BaseException as exc:
+            worker_errors.append(exc)
+
+    worker = Thread(target=activate_in_worker, daemon=True)
+    worker.start()
+
+    try:
+        assert entered.wait(timeout=2)
+        assert registry.state("sample.plugin") is PluginState.INITIALIZING
+
+        with pytest.raises(PluginLifecycleError):
+            registry.activate("sample.plugin")
+
+        with pytest.raises(PluginLifecycleError):
+            registry.unregister("sample.plugin")
+    finally:
+        release.set()
+        worker.join(timeout=5)
+
+    assert not worker.is_alive()
+    assert worker_errors == []
+    assert plugin.initialize_count == 1
+    assert registry.state("sample.plugin") is PluginState.ACTIVE
+
+
+def test_concurrent_deactivation_is_rejected():
+    entered = Event()
+    release = Event()
+
+    class BlockingShutdownPlugin(SamplePlugin):
+        def shutdown(self):
+            self.shutdown_count += 1
+            entered.set()
+            if not release.wait(timeout=5):
+                raise RuntimeError("Test shutdown timed out")
+
+    registry = PluginRegistry()
+    plugin = BlockingShutdownPlugin()
+    registry.register(plugin)
+    registry.activate("sample.plugin")
+    worker_errors = []
+
+    def deactivate_in_worker():
+        try:
+            registry.deactivate("sample.plugin")
+        except BaseException as exc:
+            worker_errors.append(exc)
+
+    worker = Thread(target=deactivate_in_worker, daemon=True)
+    worker.start()
+
+    try:
+        assert entered.wait(timeout=2)
+        assert registry.state("sample.plugin") is PluginState.SHUTTING_DOWN
+
+        with pytest.raises(PluginLifecycleError):
+            registry.deactivate("sample.plugin")
+
+        with pytest.raises(PluginLifecycleError):
+            registry.activate("sample.plugin")
+    finally:
+        release.set()
+        worker.join(timeout=5)
+
+    assert not worker.is_alive()
+    assert worker_errors == []
+    assert plugin.shutdown_count == 1
+    assert registry.state("sample.plugin") is PluginState.REGISTERED

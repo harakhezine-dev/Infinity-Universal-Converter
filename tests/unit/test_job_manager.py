@@ -4,6 +4,9 @@ from pathlib import Path
 
 import pytest
 
+from app.jobs.repository import InMemoryJobRepository
+from app.models.contracts import ConversionJob
+
 from app.jobs import (
     CancellationToken,
     InvalidJobTransitionError,
@@ -217,3 +220,33 @@ def test_job_options_are_preserved(tmp_path):
     )
 
     assert job.options["quality"] == 90
+
+
+def test_injected_repository_job_gets_cancellation_token(tmp_path):
+    repository = InMemoryJobRepository()
+    existing_job = ConversionJob(
+        input_path=tmp_path / "existing.pdf",
+        output_path=tmp_path / "existing.png",
+    )
+    repository.add(existing_job)
+
+    manager = JobManager(repository=repository)
+
+    token = manager.get_cancellation_token(existing_job.job_id)
+
+    assert not token.is_cancelled
+
+
+def test_injected_repository_job_can_be_cancelled(tmp_path):
+    repository = InMemoryJobRepository()
+    existing_job = ConversionJob(
+        input_path=tmp_path / "existing.pdf",
+        output_path=tmp_path / "existing.png",
+    )
+    repository.add(existing_job)
+
+    manager = JobManager(repository=repository)
+    cancelled_job = manager.cancel_job(existing_job.job_id)
+
+    assert cancelled_job.status is JobStatus.CANCELLED
+    assert manager.get_cancellation_token(existing_job.job_id).is_cancelled

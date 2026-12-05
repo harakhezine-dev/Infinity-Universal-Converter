@@ -138,3 +138,47 @@ def test_detector_does_not_modify_source(tmp_path, detector):
     detector.detect(path)
 
     assert path.read_bytes() == original
+
+@pytest.mark.parametrize(
+    ("extension", "form_type", "expected_format"),
+    [
+        (".webp", b"WEBP", "webp"),
+        (".wav", b"WAVE", "wav"),
+    ],
+)
+def test_riff_based_formats_require_valid_header(
+    tmp_path, detector, extension, form_type, expected_format
+):
+    path = tmp_path / f"valid{extension}"
+    path.write_bytes(
+        b"RIFF" + b"\x20\x00\x00\x00"
+        + form_type + b"\x00" * 20
+    )
+
+    result = detector.detect(path)
+
+    assert result.signature_format == expected_format
+    assert result.format_id == expected_format
+    assert result.verified_by_signature
+
+
+@pytest.mark.parametrize(
+    ("extension", "form_type"),
+    [
+        (".webp", b"WEBP"),
+        (".wav", b"WAVE"),
+    ],
+)
+def test_riff_subtype_without_riff_header_is_not_verified(
+    tmp_path, detector, extension, form_type
+):
+    path = tmp_path / f"invalid{extension}"
+    path.write_bytes(
+        b"NOPE" + b"\x20\x00\x00\x00"
+        + form_type + b"\x00" * 20
+    )
+
+    result = detector.detect(path)
+
+    assert result.signature_format is None
+    assert not result.verified_by_signature

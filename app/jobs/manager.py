@@ -31,7 +31,9 @@ class JobManager:
     """
 
     def __init__(self, repository: JobRepository | None = None) -> None:
-        self._repository = repository or InMemoryJobRepository()
+        self._repository = (
+            repository if repository is not None else InMemoryJobRepository()
+        )
         self._tokens: dict[str, CancellationToken] = {}
         self._lock = RLock()
 
@@ -53,15 +55,27 @@ class JobManager:
             return job
 
     def get_job(self, job_id: str) -> ConversionJob:
-        return self._repository.get(job_id)
+        with self._lock:
+            return self._repository.get(job_id)
 
     def list_jobs(self) -> tuple[ConversionJob, ...]:
-        return self._repository.list_all()
+        with self._lock:
+            return self._repository.list_all()
+
+    def _get_or_create_token_locked(
+        self,
+        job_id: str,
+    ) -> CancellationToken:
+        token = self._tokens.get(job_id)
+        if token is None:
+            token = CancellationToken()
+            self._tokens[job_id] = token
+        return token
 
     def get_cancellation_token(self, job_id: str) -> CancellationToken:
         with self._lock:
             self._repository.get(job_id)
-            return self._tokens[job_id]
+            return self._get_or_create_token_locked(job_id)
 
     def _transition(
         self,
@@ -158,5 +172,5 @@ class JobManager:
                 finished_at=_utc_now(),
             )
 
-            self._tokens[job_id].request_cancel()
+            self._get_or_create_token_locked(job_id).request_cancel()
             return updated

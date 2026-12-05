@@ -28,8 +28,6 @@ SIGNATURES = (
     FileSignature("zip", 0, b"PK\x05\x06"),
     FileSignature("zip", 0, b"PK\x07\x08"),
     FileSignature("ole", 0, b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"),
-    FileSignature("webp", 8, b"WEBP"),
-    FileSignature("wav", 8, b"WAVE"),
 )
 
 
@@ -41,6 +39,15 @@ def detect_signature(data: bytes) -> str | None:
 
         if len(data) >= end and data[start:end] == signature.magic:
             return signature.format_id
+
+    # WEBP and WAV are RIFF-based formats. Require the RIFF header
+    # as well as the form identifier at byte offset 8.
+    if len(data) >= 12 and data[:4] == b"RIFF":
+        riff_form = data[8:12]
+        if riff_form == b"WEBP":
+            return "webp"
+        if riff_form == b"WAVE":
+            return "wav"
 
     # MP3 files may begin with an ID3 tag.
     if data.startswith(b"ID3"):

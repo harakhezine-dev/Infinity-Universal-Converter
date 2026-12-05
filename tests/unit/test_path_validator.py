@@ -135,3 +135,41 @@ def test_validate_output_rejects_broken_symlink(tmp_path):
             link,
             overwrite=True,
         )
+
+
+def test_validate_output_rejects_hard_link_to_input(tmp_path):
+    source = tmp_path / "source.bin"
+    source.write_bytes(b"important data")
+
+    output = tmp_path / "output.bin"
+
+    try:
+        output.hardlink_to(source)
+    except (OSError, NotImplementedError):
+        pytest.skip("Hard links are not available in this environment")
+
+    with pytest.raises(InvalidOutputPathError):
+        PathValidator().validate_output(
+            output,
+            input_path=source,
+            overwrite=True,
+        )
+
+
+def test_validate_output_rejects_fifo(tmp_path):
+    import os
+    import stat
+
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("FIFO is not supported on this platform")
+
+    output = tmp_path / "output.pipe"
+    os.mkfifo(output)
+
+    assert stat.S_ISFIFO(output.lstat().st_mode)
+
+    with pytest.raises(InvalidOutputPathError):
+        PathValidator().validate_output(
+            output,
+            overwrite=True,
+        )

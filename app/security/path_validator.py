@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -114,15 +115,25 @@ class PathValidator:
                     "Output symlinks are not permitted"
                 )
 
-            if resolved.exists() and resolved.is_dir():
-                raise InvalidOutputPathError(
-                    "Output path points to a directory"
-                )
+            target_exists = os.path.lexists(resolved)
 
-            if resolved.exists() and not overwrite:
-                raise InvalidOutputPathError(
-                    f"Output already exists: {resolved}"
-                )
+            if target_exists:
+                target_mode = resolved.lstat().st_mode
+
+                if stat.S_ISDIR(target_mode):
+                    raise InvalidOutputPathError(
+                        "Output path points to a directory"
+                    )
+
+                if not stat.S_ISREG(target_mode):
+                    raise InvalidOutputPathError(
+                        "Existing output must be a regular file"
+                    )
+
+                if not overwrite:
+                    raise InvalidOutputPathError(
+                        f"Output already exists: {resolved}"
+                    )
 
             if not os.access(parent, os.W_OK | os.X_OK):
                 raise InvalidOutputPathError(
@@ -138,10 +149,19 @@ class PathValidator:
                         "Input and output paths must be different"
                     )
 
+                if (
+                    target_exists
+                    and source.exists()
+                    and os.path.samefile(source, resolved)
+                ):
+                    raise InvalidOutputPathError(
+                        "Input and output must not reference the same file"
+                    )
+
             return ValidatedOutput(
                 path=resolved,
                 parent=parent,
-                exists=resolved.exists(),
+                exists=target_exists,
             )
 
         except InvalidOutputPathError:
