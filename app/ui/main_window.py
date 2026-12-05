@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.settings import AppSettings
+from app.core.identity import APP_DISPLAY_NAME, APP_SHORT_NAME
 
 _TRANSLATIONS = {
     "my": {
@@ -43,7 +44,7 @@ class MainWindow(QMainWindow):
         self.settings = settings or AppSettings()
         labels = _TRANSLATIONS[self.settings.language]
 
-        self.setWindowTitle("Infinity Universal Converter")
+        self.setWindowTitle(APP_SHORT_NAME)
         self.setMinimumSize(820, 560)
 
         central = QWidget(self)
@@ -51,9 +52,10 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(32, 28, 32, 24)
         layout.setSpacing(16)
 
-        title = QLabel("Infinity Universal Converter")
-        title.setObjectName("appTitle")
-        title.setStyleSheet("font-size: 25px; font-weight: 700;")
+        self.title_label = QLabel(APP_DISPLAY_NAME)
+        self.title_label.setObjectName("appTitle")
+        self.title_label.setAccessibleName(APP_DISPLAY_NAME)
+        self.title_label.setStyleSheet("font-size: 25px; font-weight: 700;")
 
         subtitle = QLabel(labels["subtitle"])
         subtitle.setObjectName("appSubtitle")
@@ -71,7 +73,7 @@ class MainWindow(QMainWindow):
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_label.setObjectName("emptyState")
 
-        layout.addWidget(title)
+        layout.addWidget(self.title_label)
         layout.addWidget(subtitle)
         layout.addSpacing(8)
         layout.addWidget(self.add_files_button)

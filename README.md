@@ -1,5 +1,13 @@
 # Infinity Universal Converter
 
+**Desktop identity:** IUC  
+**Full application name:** Infinity Universal Converter
+
+The Windows executable and Desktop shortcut will use the short name `IUC`. The
+main application interface displays the full name `Infinity Universal Converter`.
+The per-user data directory remains `InfinityUniversalConverter` to keep user
+settings stable across upgrades.
+
 Free, offline-first universal file conversion application for Windows 10 and Windows 11.
 
 ## Project Goals
