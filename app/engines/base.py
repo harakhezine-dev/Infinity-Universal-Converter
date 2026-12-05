@@ -1,5 +1,4 @@
 """Stable contracts shared by all file-conversion engines."""
-
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -49,20 +48,28 @@ class ConversionRequest:
 
 @dataclass(frozen=True, slots=True)
 class ConversionResult:
+    """Immutable conversion metadata with a validated byte count."""
+
     input_path: Path
     output_path: Path
     engine_id: str
     bytes_written: int
 
     def __post_init__(self) -> None:
-        if self.bytes_written < 0:
-            raise ValueError("bytes_written cannot be negative")
+        if (
+            isinstance(self.bytes_written, bool)
+            or not isinstance(self.bytes_written, int)
+            or self.bytes_written < 0
+        ):
+            raise ValueError("bytes_written must be a non-negative integer")
+        if not isinstance(self.engine_id, str) or not self.engine_id.strip():
+            raise ValueError("engine_id cannot be empty")
         object.__setattr__(self, "input_path", Path(self.input_path))
         object.__setattr__(self, "output_path", Path(self.output_path))
 
 
 class BaseConversionEngine(ABC):
-    """Abstract interface implemented by concrete conversion engines."""
+    """Abstract interface implemented by concrete file conversion engines."""
 
     @property
     @abstractmethod
@@ -97,5 +104,5 @@ class BaseConversionEngine(ABC):
 
     @abstractmethod
     def convert(self, request: ConversionRequest) -> ConversionResult:
-        """Convert one file or raise a ConversionError subclass."""
+        """Write the requested output and report its exact byte size."""
         raise NotImplementedError
