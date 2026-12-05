@@ -14,6 +14,8 @@ from typing import Any
 
 _FILE_READ_ATTRIBUTES = 0x00000080
 _FILE_TRAVERSE = 0x00000020
+_FILE_LIST_DIRECTORY = 0x00000001
+_FILE_ADD_FILE = 0x00000002
 _DELETE = 0x00010000
 _GENERIC_READ = 0x80000000
 
@@ -215,7 +217,12 @@ def rename_file_no_replace_relative(
         parent_handle = _open_handle(
             kernel32,
             parent,
-            access=_FILE_READ_ATTRIBUTES | _FILE_TRAVERSE,
+            access=(
+                _FILE_READ_ATTRIBUTES
+                | _FILE_TRAVERSE
+                | _FILE_LIST_DIRECTORY
+                | _FILE_ADD_FILE
+            ),
             share=_FILE_SHARE_READ | _FILE_SHARE_WRITE,
             flags=(
                 _FILE_FLAG_OPEN_REPARSE_POINT
@@ -266,7 +273,9 @@ def rename_file_no_replace_relative(
         # FILE_RENAME_INFO has native pointer alignment. Build its buffer using
         # ctypes field offsets instead of assuming a 32- or 64-bit layout.
         name_offset = _FILE_RENAME_INFO.FileName.offset
-        buffer_size = name_offset + len(name_bytes)
+        # Keep a trailing UTF-16 NUL for Windows filesystem implementations;
+        # FileNameLength still excludes the terminator as documented.
+        buffer_size = name_offset + len(name_bytes) + 2
         rename_info = ctypes.create_string_buffer(buffer_size)
         ctypes.c_uint8.from_buffer(
             rename_info, _FILE_RENAME_INFO.ReplaceIfExists.offset
@@ -279,8 +288,8 @@ def rename_file_no_replace_relative(
         ).value = len(name_bytes)
         ctypes.memmove(
             ctypes.addressof(rename_info) + name_offset,
-            name_bytes,
-            len(name_bytes),
+            name_bytes + b"\\x00\\x00",
+            len(name_bytes) + 2,
         )
 
         if not kernel32.SetFileInformationByHandle(
