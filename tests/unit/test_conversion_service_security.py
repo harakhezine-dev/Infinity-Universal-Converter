@@ -379,29 +379,19 @@ def test_windows_does_not_overwrite_destination_created_at_publish(
     source = tmp_path / "source.txt"
     destination = tmp_path / "output.md"
     source.write_text("new-content", encoding="utf-8")
-    from app.security import windows_file_ops
-
-    original_publish = windows_file_ops.rename_file_no_replace_relative
+    original_rename = os.rename
     injected = {"done": False}
 
-    def create_destination_before_publish(
-        source_path, parent, destination_name, **kwargs
-    ):
+    def create_destination_before_rename(source_path, destination_path):
         if not injected["done"]:
             injected["done"] = True
-            (Path(parent) / destination_name).write_text(
+            Path(destination_path).write_text(
                 "concurrent-target",
                 encoding="utf-8",
             )
-        return original_publish(
-            source_path, parent, destination_name, **kwargs
-        )
+        return original_rename(source_path, destination_path)
 
-    monkeypatch.setattr(
-        windows_file_ops,
-        "rename_file_no_replace_relative",
-        create_destination_before_publish,
-    )
+    monkeypatch.setattr(os, "rename", create_destination_before_rename)
 
     with pytest.raises(OutputExistsError):
         build_service().convert(

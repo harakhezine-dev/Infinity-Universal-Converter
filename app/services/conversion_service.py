@@ -14,7 +14,6 @@ from app.engines.base import ConversionRequest, ConversionResult
 from app.engines.registry import EngineRegistry
 from app.security.errors import InvalidOutputPathError
 from app.security.path_validator import PathValidator, ValidatedOutput
-from app.security.windows_file_ops import rename_file_no_replace_relative
 
 
 class _StagingRecoveryRequired(ConversionError):
@@ -270,18 +269,10 @@ class ConversionService:
                     "Staged output changed immediately before publication"
                 )
 
-            # Publish by handle relative to the pinned destination directory.
-            # The native operation is atomic and never replaces an existing name.
-            rename_file_no_replace_relative(
-                source=staged_output,
-                parent=parent,
-                destination_name=final_path.name,
-                expected_source_device=stage_info.st_dev,
-                expected_source_inode=stage_info.st_ino,
-                expected_source_size=stage_info.st_size,
-                expected_parent_device=destination.parent_device,
-                expected_parent_inode=destination.parent_inode,
-            )
+            # Windows os.rename is atomic and fails if the destination exists.
+            # Keep this no-replace behavior; secure existing-target replacement
+            # remains deliberately unsupported on Windows.
+            os.rename(staged_output, final_path)
         else:
             supports_dir_fd = getattr(os, "supports_dir_fd", set())
             required_dir_fd_functions = (os.open, os.stat, os.unlink)
