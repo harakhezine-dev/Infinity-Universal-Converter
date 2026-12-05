@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Install Linux Qt system libraries
         if: runner.os == 'Linux'
@@ -47,6 +49,9 @@ jobs:
 
       - name: Compile Python source
         run: python -m compileall -q app tests
+
+      - name: Check patch whitespace
+        run: git diff --check origin/main...HEAD
 
       - name: Run tests
         run: python -m pytest
