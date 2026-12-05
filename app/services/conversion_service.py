@@ -14,6 +14,10 @@ from app.security.errors import InvalidOutputPathError
 from app.security.path_validator import PathValidator, ValidatedOutput
 
 
+class _StagingRecoveryRequired(ConversionError):
+    """Indicate that recovery data must be retained after failed rollback."""
+
+
 class ConversionService:
     """Run engines against private snapshots and atomically publish outputs.
 
@@ -341,7 +345,7 @@ class ConversionService:
                                 flags=2,
                             )
                         except OSError as rollback_error:
-                            raise ConversionError(
+                            raise _StagingRecoveryRequired(
                                 "Output target changed and atomic rollback failed; "
                                 f"recovery data remains in {staging_directory}"
                             ) from rollback_error
@@ -447,6 +451,7 @@ class ConversionService:
                 staging_directory
                 / f"output{validated_output.path.suffix}"
             )
+            preserve_staging = False
             try:
                 safe_request = ConversionRequest(
                     input_path=validated_input.path,
@@ -526,6 +531,9 @@ class ConversionService:
                         current_destination,
                         overwrite=request.overwrite,
                     )
+                except _StagingRecoveryRequired:
+                    preserve_staging = True
+                    raise
                 except FileExistsError as exc:
                     raise OutputExistsError(
                         "Output file was created by another process: "
@@ -552,12 +560,13 @@ class ConversionService:
                     bytes_written=final_info.st_size,
                 )
             finally:
-                try:
-                    shutil.rmtree(staging_directory)
-                except FileNotFoundError:
-                    pass
-                except OSError as exc:
-                    raise ConversionError(
-                        "Could not clean temporary output directory: "
-                        f"{staging_directory}"
-                    ) from exc
+                if not preserve_staging:
+                    try:
+                        shutil.rmtree(staging_directory)
+                    except FileNotFoundError:
+                        pass
+                    except OSError as exc:
+                        raise ConversionError(
+                            "Could not clean temporary output directory: "
+                            f"{staging_directory}"
+                        ) from exc

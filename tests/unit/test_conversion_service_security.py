@@ -317,3 +317,86 @@ def test_service_refuses_target_swapped_at_publication(tmp_path, monkeypatch):
 
     assert destination.read_text(encoding="utf-8") == "concurrent-target"
     assert_no_staging_dirs(tmp_path)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="renameat2 is POSIX-specific")
+def test_failed_atomic_rollback_preserves_recovery_data(tmp_path, monkeypatch):
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "output.md"
+    source.write_text("new-content", encoding="utf-8")
+    destination.write_text("original-target", encoding="utf-8")
+
+    original_renameat2 = ConversionService._renameat2
+    exchange_calls = {"count": 0}
+
+    def fail_rollback(
+        source_name,
+        destination_name,
+        *,
+        src_dir_fd,
+        dst_dir_fd,
+        flags,
+    ):
+        if flags == 2:
+            exchange_calls["count"] += 1
+            if exchange_calls["count"] == 1:
+                raced_target = tmp_path / "raced-target.tmp"
+                raced_target.write_text("concurrent-target", encoding="utf-8")
+                os.replace(raced_target, destination)
+            else:
+                raise OSError(5, "simulated rollback failure")
+        return original_renameat2(
+            source_name,
+            destination_name,
+            src_dir_fd=src_dir_fd,
+            dst_dir_fd=dst_dir_fd,
+            flags=flags,
+        )
+
+    monkeypatch.setattr(
+        ConversionService,
+        "_renameat2",
+        staticmethod(fail_rollback),
+    )
+
+    with pytest.raises(ConversionError, match="recovery data remains"):
+        build_service().convert(
+            ConversionRequest(source, destination, overwrite=True)
+        )
+
+    recovery_directories = list(tmp_path.glob(".infinity-converter-*"))
+    assert len(recovery_directories) == 1
+    assert (recovery_directories[0] / "output.md").read_text(
+        encoding="utf-8"
+    ) == "concurrent-target"
+    assert destination.read_text(encoding="utf-8") == "new-content"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows-specific no-replace publication")
+def test_windows_does_not_overwrite_destination_created_at_publish(
+    tmp_path, monkeypatch
+):
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "output.md"
+    source.write_text("new-content", encoding="utf-8")
+    original_rename = os.rename
+    injected = {"done": False}
+
+    def create_destination_before_rename(source_path, destination_path):
+        if not injected["done"]:
+            injected["done"] = True
+            Path(destination_path).write_text(
+                "concurrent-target",
+                encoding="utf-8",
+            )
+        return original_rename(source_path, destination_path)
+
+    monkeypatch.setattr(os, "rename", create_destination_before_rename)
+
+    with pytest.raises(OutputExistsError):
+        build_service().convert(
+            ConversionRequest(source, destination, overwrite=True)
+        )
+
+    assert destination.read_text(encoding="utf-8") == "concurrent-target"
+    assert_no_staging_dirs(tmp_path)
