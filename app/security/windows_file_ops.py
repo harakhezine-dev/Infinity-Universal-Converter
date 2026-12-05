@@ -288,7 +288,7 @@ def rename_file_no_replace_relative(
         ).value = len(name_bytes)
         ctypes.memmove(
             ctypes.addressof(rename_info) + name_offset,
-            name_bytes + b"\\x00\\x00",
+            name_bytes + b"\x00\x00",
             len(name_bytes) + 2,
         )
 
