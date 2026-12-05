@@ -400,3 +400,44 @@ def test_windows_does_not_overwrite_destination_created_at_publish(
 
     assert destination.read_text(encoding="utf-8") == "concurrent-target"
     assert_no_staging_dirs(tmp_path)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX atomic replacement test")
+def test_posix_successfully_overwrites_only_unchanged_target(tmp_path):
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "output.md"
+    source.write_text("new-content", encoding="utf-8")
+    destination.write_text("old-content", encoding="utf-8")
+
+    result = build_service().convert(
+        ConversionRequest(source, destination, overwrite=True)
+    )
+
+    assert destination.read_text(encoding="utf-8") == "new-content"
+    assert result.bytes_written == len("new-content")
+    assert_no_staging_dirs(tmp_path)
+
+
+def test_existing_target_same_size_rewrite_is_detected(tmp_path):
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "output.md"
+    source.write_text("source", encoding="utf-8")
+    destination.write_text("original", encoding="utf-8")
+    original_stat = destination.stat()
+
+    class SameSizeMutationEngine(CopyTextEngine):
+        def convert(self, request):
+            destination.write_text("modified", encoding="utf-8")
+            os.utime(
+                destination,
+                ns=(original_stat.st_atime_ns, original_stat.st_mtime_ns),
+            )
+            return super().convert(request)
+
+    with pytest.raises(OutputExistsError, match="metadata changed"):
+        build_service(SameSizeMutationEngine()).convert(
+            ConversionRequest(source, destination, overwrite=True)
+        )
+
+    assert destination.read_text(encoding="utf-8") == "modified"
+    assert_no_staging_dirs(tmp_path)

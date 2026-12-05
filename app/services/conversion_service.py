@@ -1,6 +1,7 @@
 """Secure conversion orchestration independent from the user interface."""
 from __future__ import annotations
 
+import hashlib
 import os
 import shutil
 import stat
@@ -82,6 +83,7 @@ class ConversionService:
             initial.path,
             input_path=input_path,
             overwrite=True,
+            capture_target_digest=False,
         )
 
         if not self._same_identity(
@@ -125,6 +127,45 @@ class ConversionService:
                 f"Output file already exists: {current.path}"
             )
         return current
+
+    @staticmethod
+    def _sha256_at(directory_fd: int, name: str, expected: os.stat_result) -> str:
+        """Hash a displaced file relative to a pinned directory descriptor."""
+        descriptor = os.open(
+            name,
+            os.O_RDONLY
+            | getattr(os, "O_NOFOLLOW", 0)
+            | getattr(os, "O_NONBLOCK", 0),
+            dir_fd=directory_fd,
+        )
+        with os.fdopen(descriptor, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if (
+                not stat.S_ISREG(before.st_mode)
+                or not ConversionService._same_identity(
+                    expected.st_dev, expected.st_ino, before
+                )
+            ):
+                raise OSError("Displaced output identity changed during hashing")
+            digest = hashlib.sha256()
+            while True:
+                chunk = stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                digest.update(chunk)
+            after = os.fstat(stream.fileno())
+            if (
+                not ConversionService._same_identity(
+                    before.st_dev, before.st_ino, after
+                )
+                or before.st_size != after.st_size
+                or getattr(before, "st_mtime_ns", None)
+                != getattr(after, "st_mtime_ns", None)
+                or getattr(before, "st_ctime_ns", None)
+                != getattr(after, "st_ctime_ns", None)
+            ):
+                raise OSError("Displaced output changed while being hashed")
+            return digest.hexdigest()
 
     @staticmethod
     def _renameat2(
@@ -301,9 +342,10 @@ class ConversionService:
                     if (
                         not destination.target_inode
                         or not destination.target_device
+                        or not destination.target_sha256
                     ):
                         raise OutputExistsError(
-                            "Cannot safely verify the existing output identity"
+                            "Cannot safely verify the existing output identity and content"
                         )
 
                     ConversionService._renameat2(
@@ -329,8 +371,11 @@ class ConversionService:
                             and displaced.st_size == destination.target_size
                             and displaced.st_mtime_ns
                             == destination.target_mtime_ns
-                            and getattr(displaced, "st_ctime_ns", 0)
-                            == destination.target_ctime_ns
+                            and ConversionService._sha256_at(
+                                staging_fd,
+                                staged_output.name,
+                                displaced,
+                            ) == destination.target_sha256
                         )
                     except OSError:
                         unchanged = False

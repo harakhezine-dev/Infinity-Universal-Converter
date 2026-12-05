@@ -1,6 +1,7 @@
 """Filesystem input/output validation and safe input snapshots."""
 from __future__ import annotations
 
+import hashlib
 import os
 import stat
 import tempfile
@@ -40,6 +41,7 @@ class ValidatedOutput:
     target_size: int = 0
     target_mtime_ns: int = 0
     target_ctime_ns: int = 0
+    target_sha256: str = ""
 
 
 class PathValidator:
@@ -61,6 +63,46 @@ class PathValidator:
             left.st_dev,
             left.st_ino,
         ) == (right.st_dev, right.st_ino)
+
+    @staticmethod
+    def _hash_verified_file(path: Path, expected: os.stat_result) -> str:
+        """Hash a regular target through a no-follow descriptor and recheck it."""
+        flags = (
+            os.O_RDONLY
+            | getattr(os, "O_BINARY", 0)
+            | getattr(os, "O_NOFOLLOW", 0)
+            | getattr(os, "O_NONBLOCK", 0)
+        )
+        descriptor = os.open(path, flags)
+        with os.fdopen(descriptor, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            if not PathValidator._same_identity(expected, before):
+                raise InvalidOutputPathError(
+                    "Existing output identity changed while being fingerprinted"
+                )
+            if not stat.S_ISREG(before.st_mode):
+                raise InvalidOutputPathError(
+                    "Existing output is not a regular file"
+                )
+            digest = hashlib.sha256()
+            while True:
+                chunk = stream.read(1024 * 1024)
+                if not chunk:
+                    break
+                digest.update(chunk)
+            after = os.fstat(stream.fileno())
+            if (
+                not PathValidator._same_identity(before, after)
+                or before.st_size != after.st_size
+                or getattr(before, "st_mtime_ns", None)
+                != getattr(after, "st_mtime_ns", None)
+                or getattr(before, "st_ctime_ns", None)
+                != getattr(after, "st_ctime_ns", None)
+            ):
+                raise InvalidOutputPathError(
+                    "Existing output changed while being fingerprinted"
+                )
+            return digest.hexdigest()
 
     def _open_input(
         self, path: Path | str
@@ -251,11 +293,16 @@ class PathValidator:
         *,
         input_path: Path | str | None = None,
         overwrite: bool = False,
+        capture_target_digest: bool = True,
     ) -> ValidatedOutput:
         """Validate an output destination without opening its leaf file."""
         candidate = Path(path)
         if not isinstance(overwrite, bool):
             raise InvalidOutputPathError("overwrite must be a boolean")
+        if not isinstance(capture_target_digest, bool):
+            raise InvalidOutputPathError(
+                "capture_target_digest must be a boolean"
+            )
 
         try:
             if candidate.name in ("", ".", ".."):
@@ -275,6 +322,7 @@ class PathValidator:
                 target_info = None
 
             target_exists = target_info is not None
+            target_sha256 = ""
             if target_info is not None:
                 reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
                 if (
@@ -291,6 +339,11 @@ class PathValidator:
                 if not overwrite:
                     raise InvalidOutputPathError(
                         f"Output already exists: {resolved}"
+                    )
+                if capture_target_digest and os.name != "nt":
+                    target_sha256 = self._hash_verified_file(
+                        resolved,
+                        target_info,
                     )
 
             if not os.access(parent, os.W_OK | os.X_OK):
@@ -328,6 +381,7 @@ class PathValidator:
                     if target_info
                     else 0
                 ),
+                target_sha256=target_sha256,
             )
         except InvalidOutputPathError:
             raise
