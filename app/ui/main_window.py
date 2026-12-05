@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
@@ -16,7 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.settings import AppSettings
-from app.core.identity import APP_DISPLAY_NAME, APP_SHORT_NAME
+from app.core.identity import APP_DISPLAY_NAME, APP_ICON_PATH, APP_SHORT_NAME
 
 _TRANSLATIONS = {
     "my": {
@@ -45,6 +46,8 @@ class MainWindow(QMainWindow):
         labels = _TRANSLATIONS[self.settings.language]
 
         self.setWindowTitle(APP_SHORT_NAME)
+        if APP_ICON_PATH.is_file():
+            self.setWindowIcon(QIcon(str(APP_ICON_PATH)))
         self.setMinimumSize(820, 560)
 
         central = QWidget(self)

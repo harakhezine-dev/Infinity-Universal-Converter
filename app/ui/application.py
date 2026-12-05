@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from PySide6.QtGui import QIcon
 from collections.abc import Sequence
 
 from PySide6.QtWidgets import QApplication
@@ -14,6 +15,7 @@ from app.core.identity import (
     APP_DISPLAY_NAME,
     APP_ORGANIZATION_NAME,
     APP_SHORT_NAME,
+    APP_ICON_PATH,
 )
 from app.ui.main_window import MainWindow
 
@@ -26,6 +28,8 @@ def create_application(argv: Sequence[str] | None = None) -> QApplication:
     application.setApplicationName(APP_SHORT_NAME)
     application.setApplicationDisplayName(APP_DISPLAY_NAME)
     application.setOrganizationName(APP_ORGANIZATION_NAME)
+    if APP_ICON_PATH.is_file():
+        application.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     return application
 
 

@@ -11,3 +11,5 @@ APP_DATA_DIRECTORY_NAME = "InfinityUniversalConverter"
 APP_EXECUTABLE_NAME = "IUC"
 APP_SHORTCUT_NAME = "IUC"
 APP_INSTALLER_NAME = "IUC-Setup"
+
+APP_ICON_PATH = Path(__file__).resolve().parents[1] / "assets" / "iuc.svg"

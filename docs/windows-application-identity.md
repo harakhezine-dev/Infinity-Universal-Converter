@@ -12,6 +12,8 @@ The application identity is centralized in `app/core/identity.py`.
 | Main interface heading | `Infinity Universal Converter` |
 | Per-user data directory | `InfinityUniversalConverter` |
 
+The application uses a bundled scalable icon at `app/assets/iuc.svg`; the Qt application and main window load it when available. The icon uses the Infinity mark on a dark blue tile with cyan/blue/violet gradients.
+
 The binary and shortcut names are packaging requirements. They are not inferred
 from the Qt window title. The future Windows packaging configuration must consume
 the constants in `app/core/identity.py` and create the shortcut with the exact

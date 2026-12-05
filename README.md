@@ -1,7 +1,7 @@
 # Infinity Universal Converter
 
-**Desktop identity:** IUC  
-**Full application name:** Infinity Universal Converter
+- Desktop shortcut and executable: **IUC**
+- Full application name: **Infinity Universal Converter**
 
 The Windows executable and Desktop shortcut will use the short name `IUC`. The
 main application interface displays the full name `Infinity Universal Converter`.
