@@ -1,0 +1,108 @@
+# Windows packaging and deployment validation
+
+## Scope
+
+The Windows packaging workflow creates internal GitHub Actions artifacts for
+Windows 10/11 x64 validation. It does not publish a GitHub Release, create a
+version tag, or claim the application is production-ready.
+
+The application is built on a Windows runner. PyInstaller is not a
+cross-compiler; the Windows executable must be produced on Windows.
+
+## Build outputs
+
+A successful Windows packaging run provides:
+
+- `IUC-Setup-3.0.0.exe` — per-user NSIS installer.
+- `IUC-Portable-3.0.0.zip` — zipped PyInstaller one-folder directory.
+- `IUC-Source-3.0.0.zip` — source snapshot for the exact workflow commit.
+- `SHA256SUMS.txt` — SHA-256 checksums for the three files above.
+
+The files are uploaded as a GitHub Actions artifact with a limited retention
+period. No public Release or tag is created automatically.
+
+## Runtime architecture
+
+The build uses:
+
+- Python 3.12 (the project runtime range).
+- PyInstaller 6.22.3 in one-folder mode.
+- The pinned PySide6, Pillow, pypdf and pypdfium2 dependencies from
+  `pyproject.toml`.
+- NSIS 3.13 for the self-contained per-user installer.
+
+One-folder packaging is selected so runtime DLLs, Qt plugins, PDFium,
+resources and third-party notices can be inspected independently. The
+PyInstaller specification explicitly collects Pillow's dynamic image
+plugins and pypdfium2's PDFium runtime/bindings. PyInstaller's built-in Qt
+hooks collect the required Qt modules and plugins.
+
+## Installer safety
+
+The NSIS installer:
+
+- Runs with user-level privileges only.
+- Installs under `%LOCALAPPDATA%\Programs\IUC` by default.
+- Creates Start Menu and Desktop shortcuts named `IUC`.
+- Registers uninstall information under the current user's HKCU hive.
+- Does not run commands, download dependencies or access the network at
+  application launch.
+
+The uninstaller removes the IUC installation directory, its own shortcuts,
+and its own uninstall registry key. It does not delete
+`%LOCALAPPDATA%\InfinityUniversalConverter`, converted files, user output
+folders, old applications, or unrelated files.
+
+## Automated validation
+
+The workflow performs, in order:
+
+1. Python source compilation and the full pytest suite on Windows.
+2. Generation of a multi-resolution ICO from the repository's SVG.
+3. Generation of the Windows version resource from `pyproject.toml`.
+4. Collection of license files from the exact installed runtime wheels.
+5. PyInstaller one-folder build.
+6. NSIS installer build.
+7. Install/uninstall smoke test in an isolated temporary directory.
+8. Shortcut target checks and execution of `IUC.exe --smoke-test`.
+9. Real PNG-to-JPEG conversion and PDFium PDF-to-image ZIP conversion from
+   the frozen executable.
+10. Verification that a sentinel file in the per-user application data
+    directory survives installation and uninstallation.
+11. Portable/source ZIP creation and SHA-256 checksum generation.
+
+A failed frozen-app smoke test writes its Python traceback to
+`%TEMP%\IUC-package-smoke-error.log`; the workflow uploads this file on
+failure when it exists.
+
+## License and redistribution gates
+
+The packaging step copies license texts found in the exact Windows wheels
+for PySide6, shiboken6, Pillow, pypdf and pypdfium2, and checks for the
+pypdfium2 wheel's bundled PDFium license directory. The resulting inventory
+is generated under the packaged `_licenses` directory.
+
+A successful automated copy step is not a legal opinion and is not proof
+that every notice obligation has been satisfied. The precise wheel contents,
+Qt/PySide6 modules, PDFium build notices and dependency notices still require
+release-specific review. The application repository currently has no root
+source-code `LICENSE` file. The project owner must choose and approve an
+application source license before any public source redistribution or
+official public release; this workflow intentionally does not invent one.
+
+## Remaining release checks
+
+CI artifact creation is not a substitute for:
+
+- Manual installation, launch, uninstall and upgrade testing on real
+  Windows 10 and Windows 11 machines.
+- Verification with representative user documents and large files.
+- Long-duration stress, memory and cancellation tests.
+- Review of all third-party notices and the application source license.
+- A signed installer and executable for a trusted public distribution.
+- Completion of Office conversion, OCR and persistent job history.
+- A Windows-safe handle-relative output publication implementation. Existing
+  destination overwrite on Windows remains deliberately fail-closed.
+
+Do not publish these artifacts as a production release until all applicable
+gates have been closed and the application owner has approved the release.
