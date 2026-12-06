@@ -86,8 +86,9 @@ the original source is never modified.
   validated and copied into private snapshots by ConversionService.
 - PDF passwords are supplied only in worker-owned ephemeral options; they are
   not stored in ConversionJob or SettingsStore and are cleared after use.
-- The desktop dependency set includes pypdf 7.2.0 and cryptography 51.0.1 so
-  AES-encrypted PDF operations are supported; the packaged runtime tests both
+- The desktop dependency set includes pypdf 7.2.0, cryptography 51.0.1,
+  cffi 2.1.1 and pycparser 3.12 so AES-encrypted PDF operations are supported;
+  the packaged runtime tests both
   password validation and AES-256-R5 rendering.
 - PDF render and split operations publish ZIP packages containing numbered
   outputs and a manifest.

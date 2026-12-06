@@ -21,6 +21,8 @@ desktop = [
     "Pillow==13.0.0",
     "pypdf==7.2.0",
     "cryptography==51.0.1",
+    "cffi==2.1.1",
+    "pycparser==3.12",
     "pypdfium2==5.15.2",
 ]
 

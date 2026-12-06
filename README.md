@@ -78,8 +78,8 @@ The following release work remains incomplete:
 - Persistent conversion history and retention management.
 - Manual Windows 10/11 GUI validation, representative business documents,
   extended stress and memory testing.
-- Release-specific review of all bundled Qt, PDFium, cryptography and other
-  dependency redistribution notices. The generated runtime inventory is not a legal
+- Release-specific review of all bundled Qt, PDFium, cryptography, cffi,
+  pycparser and other dependency redistribution notices. The generated runtime inventory is not a legal
   opinion; the current Qt wheel notices require explicit review.
 - Selection and addition of an application source-code license. No root
   `LICENSE` file has been selected yet.
