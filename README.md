@@ -3,7 +3,7 @@
 - Desktop shortcut and executable: **IUC**
 - Full application name: **Infinity Universal Converter**
 
-The Windows executable and Desktop shortcut will use the short name `IUC`. The
+The Windows executable and Desktop shortcut use the short name `IUC`. The
 main application interface displays the full name `Infinity Universal Converter`.
 The per-user data directory remains `InfinityUniversalConverter` to keep user
 settings stable across upgrades.
@@ -12,21 +12,25 @@ Free, offline-first universal file conversion application for Windows 10 and Win
 
 ## Project Goals
 
-- Single self-contained Windows installer.
-- Offline operation after installation.
+- Offline file conversion without paid APIs, hosted conversion services or runtime subscriptions.
 - Myanmar Unicode and English support.
 - PDF, image and Office document conversion.
 - English and Myanmar OCR.
 - Batch processing and conversion history.
 - Secure file handling and reliable error recovery.
-- No paid APIs, subscriptions or required commercial software.
+
+The redistribution terms of bundled GUI/runtime dependencies must be reviewed
+before publishing a public binary. In particular, the current Qt wheel notices
+must not be treated as proof that all redistribution requirements have been
+satisfied.
 
 ## Development Environment
 
 The project is developed and managed from Android using Termux.
 
 Windows application builds and Windows-specific tests run through
-GitHub Actions hosted Windows runners.
+GitHub Actions hosted Windows runners. Windows executables are built on a
+Windows runner, not cross-compiled from Termux.
 
 ## Supported Python Version
 
@@ -37,29 +41,42 @@ not as the Windows application runtime.
 
 ## Project Status
 
-The project is in active development. The current desktop application includes:
+The current desktop application includes:
 
 - A PySide6 image-conversion tab for PNG, JPEG, WEBP, BMP and TIFF.
 - A separate PDF Tools tab integrated into the main window.
-- PDF-to-image rendering and PDF splitting as verified ZIP packages.
+- PDF-to-image rendering and PDF splitting as ZIP packages.
 - PDF page extraction, multi-file merge and lossless structural optimization.
 - Multi-image to multi-page PDF conversion.
 - Background batch jobs, per-file states, progress and cooperative cancellation.
 - Offline conversion engines using Pillow, pypdf and PDFium.
 
-The image and PDF workflows are covered by automated tests on Ubuntu and
-Windows GitHub Actions runners. Automated tests do not replace manual
-validation on supported Windows 10/11 installations or verification with
-representative business documents.
+An automated Windows x64 packaging pipeline is now implemented in
+`.github/workflows/windows-package.yml`. A successful Windows Server 2025
+GitHub Actions run has built the PyInstaller application, compiled the NSIS
+per-user installer, installed and uninstalled the application, launched the
+frozen executable, and verified PNG-to-JPEG and PDF-to-image ZIP conversion.
+The test also confirmed that uninstall preserves the per-user application
+data directory. The pipeline creates installer, portable ZIP, source ZIP and
+SHA-256 checksums as an internal Actions artifact; it does not publish a
+GitHub Release or version tag.
+
+The automated Windows packaging run is not a substitute for manual
+installation and GUI validation on actual Windows 10 and Windows 11 systems.
 
 The following release work remains incomplete:
 
 - Office document conversion (DOCX, XLSX, PPTX, CSV, TXT and Markdown).
 - English/Myanmar OCR and searchable-PDF workflows.
 - Persistent conversion history and retention management.
-- Windows EXE and installer packaging, startup checks and offline deployment tests.
-- Exact binary dependency license notices for the packaged Windows runtime.
-- Manual Windows 10/11 GUI validation, extended stress and memory testing.
+- Manual Windows 10/11 GUI validation, representative business documents,
+  extended stress and memory testing.
+- Release-specific review of all bundled Qt, PDFium and other dependency
+  redistribution notices. The generated runtime inventory is not a legal
+  opinion; the current Qt wheel notices require explicit review.
+- Selection and addition of an application source-code license. No root
+  `LICENSE` file has been selected yet.
+- Code signing and an approved public release process.
 
 **Security limitation:** replacing an existing output file is deliberately
 unsupported on Windows at this stage. The application fails closed and asks
