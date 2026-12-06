@@ -48,7 +48,7 @@ _CT = "http://schemas.openxmlformats.org/package/2006/content-types"
 
 _XML_DOCTYPE = re.compile(br"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _CELL_REFERENCE = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
-_NUMERIC_CELL = re.compile(r"^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?$")
+_NUMERIC_CELL = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?$")
 _UNSAFE_SHEET_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
@@ -291,7 +291,12 @@ def _open_ooxml(path: Path) -> Iterator[_OOXMLPackage]:
     if before.st_size <= 0 or before.st_size > MAX_INPUT_BYTES:
         raise ConversionError("Office input is empty or exceeds the 128 MiB limit")
 
-    flags = (\n        os.O_RDONLY\n        | getattr(os, "O_BINARY", 0)\n        | getattr(os, "O_NOFOLLOW", 0)\n        | getattr(os, "O_NONBLOCK", 0)\n    )
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
     descriptor: int | None = None
     try:
         descriptor = os.open(path, flags)
