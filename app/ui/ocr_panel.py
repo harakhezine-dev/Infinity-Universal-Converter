@@ -264,6 +264,7 @@ class OCRToolsPanel(QWidget):
 
         output_format = str(self.output_format_combo.currentData())
         options = {
+            "operation": "ocr",
             "languages": str(self.language_combo.currentData()),
             "psm": 6,
         }
