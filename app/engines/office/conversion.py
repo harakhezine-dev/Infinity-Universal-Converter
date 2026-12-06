@@ -599,7 +599,8 @@ class OfficeConversionEngine(BaseConversionEngine):
     def _rows_to_text(rows: list[list[str]], target: str) -> str:
         stream = StringIO(newline="")
         delimiter = "\t" if target == "txt" else ","
-        writer = csv.writer(stream, delimiter=delimiter, lineterminator="\n")
+        line_terminator = "\r\n" if target == "csv" else "\n"
+        writer = csv.writer(stream, delimiter=delimiter, lineterminator=line_terminator)
         for row in rows:
             values = [_safe_csv_text(value) for value in row]
             writer.writerow(values)
