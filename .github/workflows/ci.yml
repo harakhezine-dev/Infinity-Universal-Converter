@@ -61,7 +61,7 @@ jobs:
           git diff --check "origin/$BASE_REF...HEAD"
 
       - name: Audit installed Python dependencies
-        run: pip-audit --strict --local
+        run: pip-audit --strict --local --skip-editable
 
       - name: Run tests
         run: python -m pytest

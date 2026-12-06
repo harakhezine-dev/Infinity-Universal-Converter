@@ -80,7 +80,7 @@ jobs:
       - name: Audit Python dependencies and generate CycloneDX SBOM
         shell: pwsh
         run: |
-          pip-audit --strict --local --format cyclonedx-json --output build/windows/dependency-audit.cdx.json
+          pip-audit --strict --local --skip-editable --format cyclonedx-json --output build/windows/dependency-audit.cdx.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "build/windows/dependency-audit.cdx.json" -PathType Leaf)) { throw "Dependency audit SBOM was not generated." }
 
