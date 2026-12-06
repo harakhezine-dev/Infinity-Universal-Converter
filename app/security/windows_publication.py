@@ -18,6 +18,7 @@ _INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 _GENERIC_READ = 0x80000000
 _DELETE = 0x00010000
 _FILE_READ_ATTRIBUTES = 0x00000080
+_FILE_ADD_FILE = 0x00000002
 _FILE_TRAVERSE = 0x00000020
 _FILE_SHARE_READ = 0x00000001
 _FILE_SHARE_WRITE = 0x00000002
@@ -301,7 +302,9 @@ def publish_no_replace(
     parent_handle: int | None = None
     stage_handle: int | None = None
     try:
-        # Reject a reparse point before opening. The handle itself is opened
+        # Reject a reparse point before opening. FILE_ADD_FILE is required to
+        # create the new directory entry; traverse/read-attributes support the
+        # pinned directory-handle validation. The handle itself is opened
         # without OPEN_REPARSE_POINT because the relative rename target open
         # uses this directory as RootDirectory. Its native file ID must match
         # the no-follow identity captured during initial output validation.
@@ -316,7 +319,7 @@ def publish_no_replace(
         parent_handle = _open_handle(
             kernel32,
             parent,
-            access=_FILE_TRAVERSE | _FILE_READ_ATTRIBUTES,
+            access=_FILE_ADD_FILE | _FILE_TRAVERSE | _FILE_READ_ATTRIBUTES,
             flags=_FILE_FLAG_BACKUP_SEMANTICS,
             share=_FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
         )
