@@ -27,8 +27,8 @@ The build uses:
 
 - Python 3.12 (the project runtime range).
 - PyInstaller 6.22.3 in one-folder mode.
-- The pinned PySide6, Pillow, pypdf and pypdfium2 dependencies from
-  `pyproject.toml`.
+- The pinned PySide6-Essentials, Pillow, pypdf and pypdfium2 dependencies
+  from `pyproject.toml`.
 - NSIS 3.13 for the self-contained per-user installer.
 
 One-folder packaging is selected so runtime DLLs, Qt plugins, PDFium,
@@ -78,20 +78,20 @@ failure when it exists.
 ## License and redistribution gates
 
 The packaging step copies license texts found in the exact Windows wheels
-for PySide6, shiboken6, Pillow, pypdf and pypdfium2, and checks for the
+for PySide6-Essentials, shiboken6, Pillow, pypdf and pypdfium2, and checks for the
 pypdfium2 wheel's bundled PDFium license directory. The generated inventory
 records the SPDX `License-Expression` from wheel metadata when available,
 falling back to the legacy `License` field, and is included under
 `_licenses`.
 
-PySide6 6.12.1 on PyPI is published with the license expression
+PySide6-Essentials 6.12.1 on PyPI is published with the license expression
 `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`. The PySide6 project states
 that the PyPI wheel contents are valid for both its open-source and
-commercial licensing paths. The bundled wheel also contains a
+commercial licensing paths. The bundled Essentials wheel also contains a
 `LicenseRef-Qt-Commercial.txt` notice; that file is retained in the audit
 but does not, by itself, describe every available licensing option or prove
 that this application has satisfied the requirements of a selected option.
-See the [PySide6 PyPI licensing statement](https://pypi.org/project/PySide6/6.12.1/)
+See the [PySide6-Essentials PyPI licensing statement](https://pypi.org/project/PySide6-Essentials/6.12.1/)
 and [Qt licensing terms](https://doc.qt.io/qt-6/licensing.html).
 
 For an open-source Qt path, LGPLv3/GPL requirements must be followed for the

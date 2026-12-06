@@ -24,7 +24,7 @@ The PySide6 window currently supports selecting files and displaying the selecte
 
 ## Dependencies and licensing
 
-The desktop extra pins PySide6 6.12.1 for reproducible CI. PySide6 is available under LGPL/GPL and commercial licensing choices. Before redistribution, the project must include the required notices and license texts, preserve applicable LGPL rights (including replacement/relinking requirements where applicable), and audit every Qt module and bundled binary. “Free to download” does not remove redistribution obligations.
+The desktop extra pins PySide6-Essentials 6.12.1 for reproducible CI. The Essentials wheel contains the QtCore, QtGui, QtWidgets and QtSvg modules currently imported by IUC; the application does not currently require the optional PySide6 Addons, Qt PDF or Qt WebEngine wheels. PySide6-Essentials is available under LGPL/GPL and commercial licensing choices. Before redistribution, the project must include the required notices and license texts, preserve applicable LGPL rights (including replacement/relinking requirements where applicable), and audit every Qt module and bundled binary. “Free to download” does not remove redistribution obligations.
 
 
 ## Phase 3 — raster image conversion

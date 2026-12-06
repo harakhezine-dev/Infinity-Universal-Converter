@@ -17,9 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD_DIR = ROOT / "build" / "windows"
 LICENSE_DIR = BUILD_DIR / "third_party_licenses"
 RUNTIME_DISTRIBUTIONS = (
-    "PySide6",
     "PySide6_Essentials",
-    "PySide6_Addons",
     "shiboken6",
     "Pillow",
     "pypdf",
@@ -214,9 +212,7 @@ def collect_runtime_licenses() -> dict[str, object]:
                 "license_files": copied,
             }
         )
-        if not copied and distribution_name != "PySide6":
-            # PySide6 is a dependency metapackage; its Essentials/Addons
-            # distributions carry the actual Qt runtime and license payloads.
+        if not copied:
             missing.append(distribution_name)
 
     if missing:

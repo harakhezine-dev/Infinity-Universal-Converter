@@ -19,13 +19,15 @@ Free, offline-first universal file conversion application for Windows 10 and Win
 - Batch processing and conversion history.
 - Secure file handling and reliable error recovery.
 
-PySide6 on PyPI is published with open-source licensing options
-(LGPLv3/GPLv2/GPLv3) as well as a commercial option. The packaged wheels also
+PySide6-Essentials on PyPI is published with open-source licensing options
+(LGPLv3/GPLv2/GPLv3) as well as a commercial option. IUC uses the Essentials
+wheel only; it does not currently require the separate Qt Addons, Pdf or
+WebEngine packages. The packaged Essentials wheel also
 contain a `LicenseRef-Qt-Commercial.txt` notice, which is retained in the
 runtime audit. The project must select and comply with an appropriate Qt
 licensing path before public binary distribution; copying a notice file alone
 does not demonstrate compliance. See the
-[PySide6 licensing statement](https://pypi.org/project/PySide6/6.12.1/)
+[PySide6-Essentials licensing statement](https://pypi.org/project/PySide6-Essentials/6.12.1/)
 and [Qt licensing terms](https://doc.qt.io/qt-6/licensing.html).
 
 ## Development Environment

@@ -9,6 +9,8 @@ wheel distributions used for a release.
 | Package | Pinned version | License |
 |---|---:|---|
 | pypdf | 7.2.0 | BSD-3-Clause |
+| PySide6-Essentials | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only |
+| shiboken6 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only |
 | pypdfium2 | 5.15.2 | Apache-2.0 / BSD-3-Clause |
 | PDFium bundled by pypdfium2 | Wheel-specific | BSD-style license plus third-party dependency licenses |
 | Pillow | 13.0.0 | MIT-CMU |
@@ -25,7 +27,8 @@ Before producing IUC EXE/installer/source release artifacts:
 2. Copy the license texts and binary-build notices shipped by pypdfium2 into the
    application third-party notices directory.
 3. Include pypdf's BSD-3-Clause license and Pillow's MIT-CMU license.
-4. Include Qt/PySide6 notices for the exact Qt modules and binaries bundled.
+4. Include the Qt/PySide6-Essentials and shiboken6 license texts and notices
+   for the exact Qt modules and binaries bundled.
 5. Generate a complete, version-specific dependency inventory and verify that
    all required notices are present in the installer and source ZIP.
 

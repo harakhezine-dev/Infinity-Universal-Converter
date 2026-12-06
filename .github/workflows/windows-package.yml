@@ -3,6 +3,8 @@ name: IUC Windows Packaging Validation
 on:
   push:
     branches: [main, feature/windows-packaging]
+  pull_request:
+    branches: [main, feature/architecture-extension]
   workflow_dispatch:
 
 permissions:
@@ -50,9 +52,18 @@ jobs:
         run: |
           python -m compileall -q app tests scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git fetch origin feature/architecture-extension
+          $baseBranch = "main"
+          if ($env:GITHUB_EVENT_NAME -eq "pull_request") {
+            $eventPayload = Get-Content -LiteralPath $env:GITHUB_EVENT_PATH -Raw | ConvertFrom-Json
+            $baseBranch = [string]$eventPayload.pull_request.base.ref
+          }
+          elseif ($env:GITHUB_REF_NAME -eq "feature/windows-packaging") {
+            $baseBranch = "feature/architecture-extension"
+          }
+          if ([string]::IsNullOrWhiteSpace($baseBranch)) { throw "Could not resolve the PR base branch." }
+          git fetch origin $baseBranch
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --check origin/feature/architecture-extension...HEAD
+          git diff --check "origin/$baseBranch...HEAD"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
