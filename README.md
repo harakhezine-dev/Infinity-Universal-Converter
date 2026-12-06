@@ -12,11 +12,14 @@ Offline-first universal file conversion application targeting Windows 10
 (version 1809 or later) and Windows 11 x64. Qt 6.12 is the last Qt release line
 that supports Windows 10. This is technical application compatibility, not a
 claim that Windows 10 itself remains in standard Microsoft support. Windows 10
-standard support ended on 2025-10-14. Eligible consumer devices enrolled in
-Microsoft's Consumer ESU can receive security updates through 2027-10-12;
-commercial ESU can extend critical/important updates through 2028-10-10.
-For normal use, Windows 11 is the recommended target; keep any Windows 10
-machine enrolled in the applicable ESU programme.
+standard support ended on 2025-10-14. Microsoft's Consumer ESU period ended
+on 2026-10-13. The later ESU dates (Year 2 through 2027-10-12 and Year 3
+through 2028-10-10) apply to qualifying Windows 10 Enterprise, Education and
+Pro editions in commercial use with the appropriate ESU coverage; they do
+not extend ordinary consumer Windows 10 coverage. For normal use, Windows 11
+is the recommended target. Windows 10 deployments should only be used where
+the specific edition and device remain covered by an applicable lifecycle or
+commercial ESU path.
 
 ## Project Goals
 
