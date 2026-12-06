@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import time
 import warnings
+from io import BytesIO
 from pathlib import Path
 from typing import Any, Callable
 
@@ -27,6 +28,7 @@ SUPPORTED_PAGE_SEGMENTATION_MODES = frozenset({3, 6, 7, 11, 12, 13})
 MAX_OCR_INPUT_BYTES = 80 * 1024 * 1024
 MAX_OCR_IMAGE_PIXELS = 40_000_000
 MAX_OCR_OUTPUT_BYTES = 16 * 1024 * 1024
+MAX_OCR_PDF_OUTPUT_BYTES = 128 * 1024 * 1024
 MAX_OCR_NORMALIZED_BYTES = 128 * 1024 * 1024
 DEFAULT_OCR_TIMEOUT_SECONDS = 180
 
@@ -83,7 +85,7 @@ class OCRConversionEngine(BaseConversionEngine):
 
     @property
     def supported_output_formats(self) -> frozenset[str]:
-        return frozenset({"txt"})
+        return frozenset({"txt", "pdf"})
 
     def can_convert(self, input_format: str, output_format: str) -> bool:
         try:
@@ -91,7 +93,7 @@ class OCRConversionEngine(BaseConversionEngine):
             target = output_format.strip().lower().lstrip(".")
         except AttributeError:
             return False
-        return source in SUPPORTED_OCR_INPUT_FORMATS and target == "txt"
+        return source in SUPPORTED_OCR_INPUT_FORMATS and target in {"txt", "pdf"}
 
     def _resolve_runtime(self) -> TesseractRuntime:
         runtime = self.runtime or TesseractRuntime.resolve()
@@ -357,6 +359,7 @@ class OCRConversionEngine(BaseConversionEngine):
         workspace: Path,
         timeout_seconds: int,
         cancellation_check: Callable[[], None] | None,
+        output_format: str,
     ) -> None:
         args = [
             str(runtime.executable),
@@ -370,6 +373,7 @@ class OCRConversionEngine(BaseConversionEngine):
             str(psm),
             "--tessdata-dir",
             str(runtime.tessdata),
+            output_format,
         ]
         creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
@@ -485,28 +489,51 @@ class OCRConversionEngine(BaseConversionEngine):
                     workspace,
                     timeout,
                     request.cancellation_check,
+                    request.output_format,
                 )
                 _check_cancel(request)
-                generated = output_base.with_suffix(".txt")
+                generated = output_base.with_suffix("." + request.output_format)
                 try:
                     generated_info = generated.lstat()
                 except OSError as exc:
                     raise ConversionError(
-                        "OCR completed without producing a text result"
+                        "OCR completed without producing the requested output"
                     ) from exc
+                output_limit = (
+                    self.max_output_bytes
+                    if request.output_format == "txt"
+                    else MAX_OCR_PDF_OUTPUT_BYTES
+                )
                 if (
                     not stat.S_ISREG(generated_info.st_mode)
-                    or generated_info.st_size > self.max_output_bytes
+                    or generated_info.st_size <= 0
+                    or generated_info.st_size > output_limit
                 ):
-                    raise ConversionError("OCR text output is invalid or exceeds the size limit")
+                    raise ConversionError("OCR output is invalid or exceeds its size limit")
                 try:
-                    text = generated.read_bytes().decode("utf-8")
-                except (OSError, UnicodeError) as exc:
-                    raise ConversionError("OCR output is not valid UTF-8 text") from exc
-                if "\x00" in text:
-                    raise ConversionError("OCR output contains invalid NUL characters")
+                    payload = generated.read_bytes()
+                except OSError as exc:
+                    raise ConversionError("Could not read the OCR output") from exc
+                if request.output_format == "txt":
+                    try:
+                        text = payload.decode("utf-8")
+                    except UnicodeError as exc:
+                        raise ConversionError("OCR output is not valid UTF-8 text") from exc
+                    if "\x00" in text:
+                        raise ConversionError("OCR output contains invalid NUL characters")
+                else:
+                    try:
+                        from pypdf import PdfReader
+                        reader = PdfReader(BytesIO(payload), strict=True)
+                        if len(reader.pages) != 1 or not reader.pages[0].extract_text().strip():
+                            raise ConversionError(
+                                "OCR PDF does not contain one page with searchable text"
+                            )
+                    except ConversionError:
+                        raise
+                    except Exception as exc:
+                        raise ConversionError("OCR PDF output failed integrity validation") from exc
                 _check_cancel(request)
-                payload = text.encode("utf-8")
 
                 descriptor: int | None = None
                 output_identity: tuple[int, int] | None = None
