@@ -140,8 +140,14 @@ open.
 - [x] Implement PDF merge, split, page extraction, image conversion,
       lossless structural optimization and encrypted PDF input with explicit
       resource limits. PDF rewrite limitations are documented.
-- [ ] Implement English and Myanmar OCR to text and searchable PDF; measure
-      printed-document accuracy on a fixed representative corpus.
+- [ ] Complete the pinned Tesseract 5.5.5 x64 runtime build, verify every
+      runtime DLL and both eng/mya traineddata hashes, collect all redistribution
+      notices, and confirm the frozen Windows executable can perform offline OCR.
+- [ ] Complete representative Myanmar OCR accuracy tests for printed railway/
+      business documents, including image quality, fonts and mixed-language
+      documents. Current source/UI work does not establish recognition accuracy.
+- [ ] Implement searchable-PDF OCR with bounded page/DPI/pixel processing and
+      preserve the original source; verify text layer alignment and PDF integrity.
 - [x] Add persistent job metadata history using a versioned local SQLite schema.
       Conversion options and passwords are intentionally excluded; interrupted
       running jobs are marked failed on next startup.
