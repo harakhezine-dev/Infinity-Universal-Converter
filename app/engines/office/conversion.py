@@ -38,6 +38,7 @@ MAX_OUTPUT_BYTES = 64 * 1024 * 1024
 MAX_WORKSHEET_ROWS = 250_000
 MAX_WORKSHEET_COLUMNS = 4_096
 MAX_WORKSHEET_CELLS = 250_000
+MAX_WORKBOOK_CELLS = 500_000
 
 _W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _A = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -131,10 +132,19 @@ def _safe_sheet_filename(name: str, index: int, used: set[str]) -> str:
 class _OOXMLPackage:
     """Validated, bounded ZIP package with safe internal relationship lookup."""
 
-    def __init__(self, archive: zipfile.ZipFile) -> None:
+    def __init__(
+        self,
+        archive: zipfile.ZipFile,
+        cancellation_check: Callable[[], None] | None = None,
+    ) -> None:
         self.archive = archive
+        self._cancellation_check = cancellation_check
         self.infos: dict[str, zipfile.ZipInfo] = {}
         self._validate_container()
+
+    def _check_cancelled(self) -> None:
+        if self._cancellation_check is not None:
+            self._cancellation_check()
 
     def _validate_container(self) -> None:
         infos = self.archive.infolist()
@@ -143,7 +153,9 @@ class _OOXMLPackage:
 
         total_size = 0
         seen: set[str] = set()
-        for info in infos:
+        for index, info in enumerate(infos):
+            if index % 32 == 0:
+                self._check_cancelled()
             name = info.filename
             if not isinstance(name, str) or not name or "\x00" in name:
                 raise ConversionError("Office package contains an invalid ZIP entry name")
@@ -200,12 +212,34 @@ class _OOXMLPackage:
             ):
                 raise ConversionError("Macros, ActiveX and embedded OLE objects are not supported")
 
+        # Validate CRCs in bounded chunks. ZipFile.testzip() has no
+        # cancellation hook; streaming each member keeps cancellation
+        # responsive even for a package close to the expansion-size limit.
         try:
-            corrupt = self.archive.testzip()
-        except (OSError, RuntimeError, zipfile.BadZipFile) as exc:
+            for index, info in enumerate(infos):
+                if info.is_dir():
+                    continue
+                self._check_cancelled()
+                consumed = 0
+                with self.archive.open(info, "r") as member:
+                    while True:
+                        chunk = member.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        consumed += len(chunk)
+                        if consumed > info.file_size:
+                            raise ConversionError(
+                                "Office ZIP entry expands beyond its declared size"
+                            )
+                        self._check_cancelled()
+                if consumed != info.file_size:
+                    raise ConversionError(
+                        "Office ZIP entry size does not match its directory record"
+                    )
+        except ConversionError:
+            raise
+        except (OSError, RuntimeError, EOFError, zipfile.BadZipFile, zipfile.LargeZipFile) as exc:
             raise ConversionError("Office ZIP package is corrupt") from exc
-        if corrupt is not None:
-            raise ConversionError("Office ZIP entry failed its CRC integrity check")
 
     def read_bytes(self, name: str, *, limit: int = MAX_MEMBER_BYTES) -> bytes:
         info = self.infos.get(name)
@@ -306,7 +340,10 @@ class _OOXMLPackage:
 
 
 @contextmanager
-def _open_ooxml(path: Path) -> Iterator[_OOXMLPackage]:
+def _open_ooxml(
+    path: Path,
+    cancellation_check: Callable[[], None] | None = None,
+) -> Iterator[_OOXMLPackage]:
     """Open one regular, non-reparse Office file without following a symlink."""
     try:
         before = path.lstat()
@@ -341,7 +378,7 @@ def _open_ooxml(path: Path) -> Iterator[_OOXMLPackage]:
             ):
                 raise ConversionError("Office input changed while being opened")
             with zipfile.ZipFile(stream, "r") as archive:
-                package = _OOXMLPackage(archive)
+                package = _OOXMLPackage(archive, cancellation_check)
                 yield package
             after = os.fstat(stream.fileno())
             if (
@@ -352,7 +389,7 @@ def _open_ooxml(path: Path) -> Iterator[_OOXMLPackage]:
                 raise ConversionError("Office input changed while being processed")
     except ConversionError:
         raise
-    except (OSError, RuntimeError, zipfile.BadZipFile, zipfile.LargeZipFile) as exc:
+    except (OSError, RuntimeError, EOFError, zipfile.BadZipFile, zipfile.LargeZipFile) as exc:
         raise ConversionError("Office input is not a valid, safe OOXML package") from exc
     finally:
         if descriptor is not None:
@@ -572,13 +609,18 @@ class OfficeConversionEngine(BaseConversionEngine):
         if not sheet_nodes or len(sheet_nodes) > 1_000:
             raise ConversionError("XLSX workbook has an invalid number of worksheets")
         sheets: list[tuple[str, list[list[str]]]] = []
+        seen_sheet_names: set[str] = set()
+        total_expanded_cells = 0
         for sheet_index, sheet_node in enumerate(sheet_nodes, start=1):
-            if sheet_index % 10 == 0:
-                _check_cancel(request)
+            _check_cancel(request)
             name = sheet_node.attrib.get("name", "")
+            normalized_name = name.casefold()
+            if not name or normalized_name in seen_sheet_names:
+                raise ConversionError("XLSX worksheet names must be non-empty and unique")
+            seen_sheet_names.add(normalized_name)
             relationship_id = sheet_node.attrib.get(_q(_R, "id"), "")
             relation = relationships.get(relationship_id)
-            if not name or relation is None or not relation[1].endswith("/worksheet"):
+            if relation is None or not relation[1].endswith("/worksheet"):
                 raise ConversionError("XLSX worksheet relationship is missing or invalid")
             root = package.read_xml(relation[0])
             data_node = root.find(_q(_S, "sheetData"))
@@ -588,16 +630,25 @@ class OfficeConversionEngine(BaseConversionEngine):
                 max_row = 0
                 max_column = 0
                 cell_count = 0
-                for row_node in data_node.findall(_q(_S, "row")):
-                    row_number = int(row_node.attrib.get("r", "0"))
+                for row_index, row_node in enumerate(data_node.findall(_q(_S, "row"))):
+                    if row_index % 128 == 0:
+                        _check_cancel(request)
+                    try:
+                        row_number = int(row_node.attrib.get("r", "0"))
+                    except ValueError as exc:
+                        raise ConversionError("XLSX contains an invalid worksheet row number") from exc
                     if row_number < 1 or row_number > MAX_WORKSHEET_ROWS:
                         raise ConversionError("XLSX worksheet row exceeds the processing limit")
                     cells: dict[int, str] = {}
-                    for cell_node in row_node.findall(_q(_S, "c")):
+                    for cell_index, cell_node in enumerate(row_node.findall(_q(_S, "c"))):
+                        if cell_index % 128 == 0:
+                            _check_cancel(request)
                         reference = cell_node.attrib.get("r", "")
                         match = _CELL_REFERENCE.fullmatch(reference)
                         if match is None:
                             raise ConversionError("XLSX contains an invalid cell reference")
+                        if int(match.group(2)) != row_number:
+                            raise ConversionError("XLSX cell reference does not match its parent row")
                         column_number = _column_number(match.group(1))
                         if column_number > MAX_WORKSHEET_COLUMNS:
                             raise ConversionError("XLSX worksheet column exceeds the processing limit")
@@ -614,9 +665,15 @@ class OfficeConversionEngine(BaseConversionEngine):
                     if cells:
                         max_column = max(max_column, max(cells))
                 if max_row and max_column:
-                    if max_row * max_column > MAX_WORKSHEET_CELLS:
+                    expanded_cells = max_row * max_column
+                    total_expanded_cells += expanded_cells
+                    if expanded_cells > MAX_WORKSHEET_CELLS:
                         raise ConversionError("XLSX sparse worksheet expands beyond the cell-count limit")
+                    if total_expanded_cells > MAX_WORKBOOK_CELLS:
+                        raise ConversionError("XLSX workbook expands beyond the total cell-count limit")
                     for row_number in range(1, max_row + 1):
+                        if row_number % 128 == 0:
+                            _check_cancel(request)
                         current = row_map.get(row_number, {})
                         rows.append([
                             current.get(column, "")
@@ -753,7 +810,10 @@ class OfficeConversionEngine(BaseConversionEngine):
         if request.additional_input_paths:
             raise ConversionError("Office structural extraction accepts exactly one input file")
         _check_cancel(request)
-        with _open_ooxml(request.input_path) as package:
+        with _open_ooxml(
+            request.input_path,
+            cancellation_check=request.cancellation_check,
+        ) as package:
             if source == "docx":
                 if request.options:
                     raise ConversionError("DOCX text extraction does not accept optional settings")
