@@ -7,6 +7,7 @@ installation or network access.
 """
 from __future__ import annotations
 
+import codecs
 import csv
 import json
 import os
@@ -50,6 +51,34 @@ _XML_DOCTYPE = re.compile(br"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _CELL_REFERENCE = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
 _NUMERIC_CELL = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?$")
 _UNSAFE_SHEET_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+
+def _decode_xml_for_security(raw: bytes) -> str:
+    """Decode XML before scanning declarations, including UTF-16/32 byte forms."""
+    if raw.startswith(codecs.BOM_UTF32_LE) or raw.startswith(codecs.BOM_UTF32_BE):
+        encoding = "utf-32"
+    elif raw.startswith(codecs.BOM_UTF16_LE) or raw.startswith(codecs.BOM_UTF16_BE):
+        encoding = "utf-16"
+    elif raw.startswith(codecs.BOM_UTF8):
+        encoding = "utf-8-sig"
+    elif raw.startswith(b"\\x00\\x00\\x00<"):
+        encoding = "utf-32-be"
+    elif raw.startswith(b"<\\x00\\x00\\x00"):
+        encoding = "utf-32-le"
+    elif raw.startswith(b"\\x00<\\x00"):
+        encoding = "utf-16-be"
+    elif raw.startswith(b"<\\x00?"):
+        encoding = "utf-16-le"
+    elif raw.startswith(b"<\\x00"):
+        encoding = "utf-16-le"
+    elif raw.startswith(b"\\x00<"):
+        encoding = "utf-16-be"
+    else:
+        encoding = "utf-8-sig"
+    try:
+        return raw.decode(encoding)
+    except UnicodeDecodeError as exc:
+        raise ConversionError("Office XML uses an unsupported or malformed encoding") from exc
 
 
 def _q(namespace: str, local: str) -> str:
@@ -195,7 +224,8 @@ class _OOXMLPackage:
 
     def read_xml(self, name: str) -> ET.Element:
         raw = self.read_bytes(name, limit=MAX_XML_BYTES)
-        if _XML_DOCTYPE.search(raw):
+        decoded = _decode_xml_for_security(raw)
+        if _XML_DOCTYPE.search(decoded):
             raise ConversionError("Office XML containing DTD or entity declarations is not supported")
         try:
             return ET.fromstring(raw)
