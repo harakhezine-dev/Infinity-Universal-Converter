@@ -12,7 +12,7 @@ import pytest
 pytest.importorskip("PIL")
 from PIL import Image
 
-from app.core.errors import ConversionError, OutputExistsError
+from app.core.errors import ConversionError, OutputExistsError, UnsupportedConversionError
 from app.engines.base import ConversionRequest
 from app.engines.builtin import create_default_engine_registry
 from app.engines.ocr import OCRConversionEngine, TesseractRuntime
@@ -88,7 +88,7 @@ def _request(source: Path, output: Path, **options) -> ConversionRequest:
 def test_default_registry_registers_ocr_engine_and_exact_conversion_pair():
     registry = create_default_engine_registry()
     assert registry.find("png", "txt").engine_id == "tesseract-bundled-ocr"
-    with pytest.raises(Exception):
+    with pytest.raises(UnsupportedConversionError):
         registry.find("pdf", "txt")
 
 
@@ -205,7 +205,7 @@ def test_ocr_cancellation_terminates_child_and_publishes_no_output(tmp_path):
 
     def cancel_after_process_starts():
         callbacks["count"] += 1
-        if callbacks["count"] >= 4:
+        if callbacks["count"] >= 5:
             raise JobCancelledError("cancel OCR job")
 
     engine = OCRConversionEngine(runtime, popen_factory=fake_popen)
@@ -262,6 +262,7 @@ def test_ocr_runtime_manifest_checks_all_required_core_hashes(tmp_path):
             "runtime": "tesseract",
             "version": "5.5.5",
             "architecture": "x64",
+            "languages": ["eng", "mya"],
             "files": entries,
         }),
         encoding="utf-8",
@@ -279,6 +280,7 @@ def test_ocr_runtime_manifest_rejects_modified_language_data(tmp_path):
             "runtime": "tesseract",
             "version": "5.5.5",
             "architecture": "x64",
+            "languages": ["eng", "mya"],
             "files": {
                 name: {
                     "sha256": hashlib.sha256((runtime.root / name).read_bytes()).hexdigest(),
