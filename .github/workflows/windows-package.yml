@@ -50,7 +50,9 @@ jobs:
         run: |
           python -m compileall -q app tests scripts
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --check
+          git fetch origin feature/architecture-extension
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --check origin/feature/architecture-extension...HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
