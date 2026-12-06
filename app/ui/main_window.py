@@ -37,6 +37,7 @@ from app.services.conversion_service import ConversionService
 from app.workers.image_conversion import ImageConversionBatchWorker
 from app.ui.pdf_panel import PdfToolsPanel
 from app.ui.office_panel import OfficeToolsPanel
+from app.ui.ocr_panel import OCRToolsPanel
 from app.ui.history_panel import JobHistoryPanel
 
 _TRANSLATIONS = {
@@ -276,6 +277,16 @@ class MainWindow(QMainWindow):
         self.tab_widget.addTab(
             self.office_tools_panel,
             "Office Tools" if self.settings.language == "en" else "Office ဖိုင်များ",
+        )
+        self.ocr_tools_panel = OCRToolsPanel(
+            self.settings,
+            self.job_manager,
+            self.conversion_service,
+            self._thread_pool,
+        )
+        self.tab_widget.addTab(
+            self.ocr_tools_panel,
+            "OCR Tools" if self.settings.language == "en" else "OCR ဖတ်ရှုခြင်း",
         )
         self.history_panel = JobHistoryPanel(
             self.settings,
