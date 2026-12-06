@@ -81,3 +81,39 @@ def test_main_window_builds_unique_non_overwriting_batch_outputs(qapp, tmp_path)
         assert all(not job.options for job in jobs)
     finally:
         window.close()
+
+
+
+def test_main_window_runs_real_image_conversion_in_background(qapp, tmp_path):
+    pil_image = pytest.importorskip("PIL.Image")
+    source = tmp_path / "real-source.png"
+    output_directory = tmp_path / "real-output"
+    image = pil_image.new("RGB", (24, 16), (25, 120, 210))
+    image.save(source, format="PNG")
+    image.close()
+
+    window = MainWindow(
+        AppSettings(output_directory=str(output_directory))
+    )
+    try:
+        assert window._add_input_files([str(source)]) == 1
+        window.output_format_combo.setCurrentIndex(1)
+        window._start_conversion()
+
+        assert window._thread_pool.waitForDone(15000)
+        QApplication.processEvents()
+
+        jobs = window.job_manager.list_jobs()
+        assert len(jobs) == 1
+        assert jobs[0].status.value == "completed"
+        assert jobs[0].output_path.is_file()
+        assert jobs[0].output_path.suffix == ".jpg"
+        assert window.file_list.item(0).text().startswith("Completed")
+        assert window._active_worker is None
+
+        with pil_image.open(jobs[0].output_path) as converted:
+            assert converted.format == "JPEG"
+            assert converted.size == (24, 16)
+        assert source.is_file()
+    finally:
+        window.close()
