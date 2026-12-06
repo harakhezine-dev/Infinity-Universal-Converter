@@ -107,12 +107,44 @@ if (-not (Test-Path -LiteralPath $TesseractExe -PathType Leaf)) {
 }
 Copy-Item -LiteralPath $TesseractExe -Destination $BundleRoot
 $InstallBin = Join-Path $InstallRoot "bin"
-Get-ChildItem -LiteralPath $InstallBin -File -Filter "*.dll" |
-    Copy-Item -Destination $BundleRoot -Force
+if (Test-Path -LiteralPath $InstallBin -PathType Container) {
+    Get-ChildItem -LiteralPath $InstallBin -File -Filter "*.dll" |
+        Copy-Item -Destination $BundleRoot -Force
+}
 
-# The x64-windows-static triplet plus WIN32_MT_BUILD=ON use static
-# Leptonica and the static MSVC CRT. The resulting OCR process must not depend
-# on separately installed Visual C++ runtime DLLs.
+# Enforce the self-contained x64 runtime contract: a static vcpkg triplet and
+# WIN32_MT_BUILD=ON must not leave MSVC CRT or Leptonica DLL dependencies.
+$VsWhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+if (-not (Test-Path -LiteralPath $VsWhere -PathType Leaf)) {
+    throw "Visual Studio vswhere.exe is required to verify native DLL dependencies"
+}
+$VsInstall = (& $VsWhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $VsInstall) {
+    throw "Could not locate the Visual Studio x64 C++ toolchain"
+}
+$MsvcRoot = Join-Path $VsInstall "VC/Tools/MSVC"
+$MsvcVersions = Get-ChildItem -LiteralPath $MsvcRoot -Directory | Sort-Object Name -Descending
+$Dumpbin = $null
+foreach ($MsvcVersion in $MsvcVersions) {
+    $Candidate = Join-Path $MsvcVersion.FullName "bin/Hostx64/x64/dumpbin.exe"
+    if (Test-Path -LiteralPath $Candidate -PathType Leaf) {
+        $Dumpbin = $Candidate
+        break
+    }
+}
+if (-not $Dumpbin) {
+    throw "Could not locate dumpbin.exe for the Visual Studio x64 toolchain"
+}
+$NativeDependencies = (& $Dumpbin /DEPENDENTS $TesseractExe 2>&1 | Out-String)
+if ($LASTEXITCODE -ne 0) {
+    throw "Could not inspect Tesseract native dependencies: $NativeDependencies"
+}
+if ($NativeDependencies -match "(?im)^\\s*(?:VCRUNTIME|MSVCP|CONCRT)[A-Z0-9_]*\\.DLL\\s*$") {
+    throw "Tesseract still depends on a separately installed Microsoft Visual C++ runtime DLL"
+}
+if ($NativeDependencies -match "(?im)^\\s*LEPTONICA[A-Z0-9_.-]*\\.DLL\\s*$") {
+    throw "Tesseract still depends on a separate Leptonica DLL instead of the pinned static library"
+}
 
 Write-Host "===== Fetch pinned English and Myanmar LSTM data ====="
 Invoke-Native -File git -Arguments @(
