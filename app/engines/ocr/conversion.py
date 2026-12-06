@@ -102,7 +102,7 @@ class OCRConversionEngine(BaseConversionEngine):
         output_format: str,
         options: dict[str, Any] | None = None,
     ) -> bool:
-        """Treat image-to-searchable-PDF as OCR only when OCR intent is explicit."""
+        """Route searchable PDF only when the caller explicitly requests OCR."""
         try:
             source = input_format.strip().lower().lstrip(".")
             target = output_format.strip().lower().lstrip(".")
@@ -112,7 +112,7 @@ class OCRConversionEngine(BaseConversionEngine):
             return (
                 source in SUPPORTED_OCR_INPUT_FORMATS
                 and isinstance(options, dict)
-                and "languages" in options
+                and options.get("operation") == "ocr"
             )
         return self.can_convert(source, target)
 
@@ -319,12 +319,15 @@ class OCRConversionEngine(BaseConversionEngine):
 
     @staticmethod
     def _validate_options(options: dict[str, Any], default_timeout: int):
-        allowed = {"languages", "psm", "timeout_seconds"}
+        allowed = {"languages", "psm", "timeout_seconds", "operation"}
         unknown = set(options) - allowed
         if unknown:
             names = ", ".join(sorted(str(item) for item in unknown))
             raise ConversionError(f"Unsupported OCR option(s): {names}")
 
+        operation = options.get("operation")
+        if operation is not None and operation != "ocr":
+            raise ConversionError("OCR operation must be 'ocr'")
         languages = options.get("languages", "eng+mya")
         if languages not in SUPPORTED_OCR_LANGUAGES:
             raise ConversionError(
