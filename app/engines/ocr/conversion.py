@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import stat
 import subprocess
 import tempfile
@@ -101,9 +100,15 @@ class OCRConversionEngine(BaseConversionEngine):
             raise ConversionError("The bundled OCR language data is missing")
         return runtime
 
-    def _validate_input(self, path: Path, input_format: str) -> None:
+    def _copy_private_input(
+        self,
+        source: Path,
+        destination: Path,
+        cancellation_check: Callable[[], None] | None,
+    ) -> None:
+        """Copy one opened regular image to a private snapshot without following links."""
         try:
-            before = path.lstat()
+            before = source.lstat()
         except OSError as exc:
             raise ConversionError("Cannot inspect the OCR input image") from exc
         reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
@@ -117,6 +122,89 @@ class OCRConversionEngine(BaseConversionEngine):
                 f"OCR input must be between 1 byte and {self.max_input_bytes // (1024 * 1024)} MiB"
             )
 
+        source_flags = (
+            os.O_RDONLY
+            | getattr(os, "O_BINARY", 0)
+            | getattr(os, "O_NOFOLLOW", 0)
+            | getattr(os, "O_NONBLOCK", 0)
+        )
+        source_fd: int | None = None
+        destination_fd: int | None = None
+        destination_identity: tuple[int, int] | None = None
+        created_destination = False
+        try:
+            source_fd = os.open(source, source_flags)
+            opened = os.fstat(source_fd)
+            if (
+                not stat.S_ISREG(opened.st_mode)
+                or (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino)
+                or opened.st_size != before.st_size
+                or getattr(opened, "st_mtime_ns", None) != getattr(before, "st_mtime_ns", None)
+            ):
+                raise ConversionError("OCR input changed while being opened")
+
+            destination_fd = os.open(
+                destination,
+                os.O_WRONLY
+                | os.O_CREAT
+                | os.O_EXCL
+                | getattr(os, "O_BINARY", 0)
+                | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+            )
+            created_destination = True
+            destination_stat = os.fstat(destination_fd)
+            destination_identity = (destination_stat.st_dev, destination_stat.st_ino)
+            total = 0
+            with os.fdopen(source_fd, "rb") as input_stream:
+                source_fd = None
+                with os.fdopen(destination_fd, "wb") as output_stream:
+                    destination_fd = None
+                    while True:
+                        if cancellation_check is not None:
+                            cancellation_check()
+                        chunk = input_stream.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        total += len(chunk)
+                        if total > self.max_input_bytes:
+                            raise ConversionError("OCR input exceeds the configured size limit")
+                        output_stream.write(chunk)
+                    output_stream.flush()
+                    os.fsync(output_stream.fileno())
+                after = os.fstat(input_stream.fileno())
+
+            if (
+                total != before.st_size
+                or (after.st_dev, after.st_ino) != (opened.st_dev, opened.st_ino)
+                or after.st_size != opened.st_size
+                or getattr(after, "st_mtime_ns", None) != getattr(opened, "st_mtime_ns", None)
+            ):
+                raise ConversionError("OCR input changed while being copied")
+        except FileExistsError:
+            raise ConversionError("The private OCR input snapshot already exists")
+        except ConversionError:
+            raise
+        except OSError as exc:
+            raise ConversionError("Could not create a private OCR input snapshot") from exc
+        finally:
+            if source_fd is not None:
+                os.close(source_fd)
+            if destination_fd is not None:
+                os.close(destination_fd)
+            if created_destination and destination_identity is not None:
+                try:
+                    current = destination.lstat()
+                    if (
+                        stat.S_ISREG(current.st_mode)
+                        and (current.st_dev, current.st_ino) == destination_identity
+                        and not getattr(current, "st_file_attributes", 0) & reparse_flag
+                    ):
+                        destination.unlink()
+                except OSError:
+                    pass
+
+    def _validate_input(self, path: Path, input_format: str) -> None:
         try:
             from PIL import Image, UnidentifiedImageError
         except ImportError as exc:
@@ -162,17 +250,6 @@ class OCRConversionEngine(BaseConversionEngine):
             raise ConversionError("OCR image dimensions exceed the safe limit") from exc
         except (UnidentifiedImageError, OSError, ValueError, SyntaxError, EOFError) as exc:
             raise ConversionError("OCR input is not a valid supported image") from exc
-
-        try:
-            after = path.lstat()
-        except OSError as exc:
-            raise ConversionError("OCR input changed while being validated") from exc
-        if (
-            (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
-            or before.st_size != after.st_size
-            or getattr(before, "st_mtime_ns", None) != getattr(after, "st_mtime_ns", None)
-        ):
-            raise ConversionError("OCR input changed while being validated")
 
     @staticmethod
     def _validate_options(options: dict[str, Any], default_timeout: int):
@@ -328,8 +405,6 @@ class OCRConversionEngine(BaseConversionEngine):
             self.default_timeout_seconds,
         )
         _check_cancel(request)
-        self._validate_input(request.input_path, input_format)
-        _check_cancel(request)
         runtime = self._resolve_runtime()
 
         try:
@@ -346,10 +421,18 @@ class OCRConversionEngine(BaseConversionEngine):
         try:
             with tempfile.TemporaryDirectory(prefix="iuc-ocr-") as temporary:
                 workspace = Path(temporary)
+                private_input = workspace / ("source" + request.input_path.suffix.lower())
+                self._copy_private_input(
+                    request.input_path,
+                    private_input,
+                    request.cancellation_check,
+                )
+                self._validate_input(private_input, input_format)
+                _check_cancel(request)
                 output_base = workspace / "recognized"
                 self._run_tesseract(
                     runtime,
-                    request.input_path,
+                    private_input,
                     output_base,
                     languages,
                     psm,
@@ -378,28 +461,52 @@ class OCRConversionEngine(BaseConversionEngine):
                     raise ConversionError("OCR output contains invalid NUL characters")
                 _check_cancel(request)
 
+                descriptor: int | None = None
+                output_identity: tuple[int, int] | None = None
+                output_created = False
                 try:
-                    with request.output_path.open("xb") as stream:
-                        payload = text.encode("utf-8")
+                    descriptor = os.open(
+                        request.output_path,
+                        os.O_WRONLY
+                        | os.O_CREAT
+                        | os.O_EXCL
+                        | getattr(os, "O_BINARY", 0)
+                        | getattr(os, "O_NOFOLLOW", 0),
+                        0o600,
+                    )
+                    output_created = True
+                    info = os.fstat(descriptor)
+                    output_identity = (info.st_dev, info.st_ino)
+                    with os.fdopen(descriptor, "wb") as stream:
+                        descriptor = None
                         stream.write(payload)
                         stream.flush()
                         os.fsync(stream.fileno())
+                    _check_cancel(request)
                 except FileExistsError as exc:
                     raise OutputExistsError("OCR output file already exists") from exc
+                except (OutputExistsError, JobCancelledError):
+                    raise
                 except OSError as exc:
                     raise ConversionError("Could not write the OCR text result") from exc
+                finally:
+                    if descriptor is not None:
+                        os.close(descriptor)
+                    if output_created and output_identity is not None:
+                        # Remove only the file created by this invocation.
+                        try:
+                            current = request.output_path.lstat()
+                            if (
+                                stat.S_ISREG(current.st_mode)
+                                and (current.st_dev, current.st_ino) == output_identity
+                            ):
+                                request.output_path.unlink()
+                        except OSError:
+                            pass
 
         except (ConversionError, OutputExistsError, JobCancelledError):
-            try:
-                request.output_path.unlink(missing_ok=True)
-            except OSError:
-                pass
             raise
         except OSError as exc:
-            try:
-                request.output_path.unlink(missing_ok=True)
-            except OSError:
-                pass
             raise ConversionError("OCR conversion could not access its temporary files") from exc
 
         try:
