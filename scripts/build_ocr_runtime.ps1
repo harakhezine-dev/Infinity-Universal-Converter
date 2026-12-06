@@ -15,7 +15,7 @@ $VcpkgRoot = Join-Path $WorkRoot "vcpkg"
 $DataRoot = Join-Path $WorkRoot "tessdata-fast"
 $CMakeBuild = Join-Path $WorkRoot "tesseract-build"
 $InstallRoot = Join-Path $WorkRoot "tesseract-install"
-$VcpkgInstallRoot = Join-Path $VcpkgRoot "installed/x64-windows"
+$VcpkgInstallRoot = Join-Path $VcpkgRoot "installed/x64-windows-static"
 
 $TesseractTag = "5.5.5"
 $TesseractCommit = "4292f6890aa86ef64eba32090358f40f69dd6d28"
@@ -74,7 +74,7 @@ $Bootstrap = Join-Path $VcpkgRoot "bootstrap-vcpkg.bat"
 Invoke-Native -File cmd.exe -Arguments @("/d", "/c", $Bootstrap, "-disableMetrics")
 $VcpkgExe = Join-Path $VcpkgRoot "vcpkg.exe"
 Invoke-Native -File $VcpkgExe -Arguments @(
-    "install", "leptonica:x64-windows", "--disable-metrics"
+    "install", "leptonica:x64-windows-static", "--disable-metrics"
 )
 
 Write-Host "===== Configure and build Tesseract x64 ====="
@@ -85,7 +85,8 @@ $CMakeArgs = @(
     "-G", "Visual Studio 17 2022",
     "-A", "x64",
     "-DCMAKE_TOOLCHAIN_FILE=$Toolchain",
-    "-DVCPKG_TARGET_TRIPLET=x64-windows",
+    "-DVCPKG_TARGET_TRIPLET=x64-windows-static",
+    "-DWIN32_MT_BUILD=ON",
     "-DCMAKE_INSTALL_PREFIX=$InstallRoot",
     "-DOPENMP_BUILD=OFF",
     "-DBUILD_TRAINING_TOOLS=OFF",
@@ -109,12 +110,9 @@ $InstallBin = Join-Path $InstallRoot "bin"
 Get-ChildItem -LiteralPath $InstallBin -File -Filter "*.dll" |
     Copy-Item -Destination $BundleRoot -Force
 
-$VcpkgBin = Join-Path $VcpkgInstallRoot "bin"
-if (-not (Test-Path -LiteralPath $VcpkgBin -PathType Container)) {
-    throw "The vcpkg Leptonica runtime directory is missing"
-}
-Get-ChildItem -LiteralPath $VcpkgBin -File -Filter "*.dll" |
-    Copy-Item -Destination $BundleRoot -Force
+# The x64-windows-static triplet plus WIN32_MT_BUILD=ON use static
+# Leptonica and the static MSVC CRT. The resulting OCR process must not depend
+# on separately installed Visual C++ runtime DLLs.
 
 Write-Host "===== Fetch pinned English and Myanmar LSTM data ====="
 Invoke-Native -File git -Arguments @(
@@ -228,7 +226,9 @@ $Manifest = @{
     vcpkg = @{
         repository = "https://github.com/microsoft/vcpkg"
         commit = $VcpkgCommit
-        triplet = "x64-windows"
+        triplet = "x64-windows-static"
+        crt_linkage = "static"
+        library_linkage = "static"
     }
     tessdata_fast = @{
         repository = "https://github.com/tesseract-ocr/tessdata_fast"
