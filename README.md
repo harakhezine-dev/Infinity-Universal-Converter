@@ -65,6 +65,15 @@ The current desktop application includes:
 - PDF-to-image rendering and PDF splitting as ZIP packages.
 - PDF page extraction, multi-file merge, encrypted PDF input and lossless structural optimization.
 - Multi-image to multi-page PDF conversion.
+- A dedicated Office Tools tab with offline, text-only structural extraction:
+  DOCX-to-TXT/Markdown, PPTX-to-TXT/Markdown and XLSX-to-CSV/TSV/Markdown
+  or all worksheets to CSV files in ZIP.
+- XLSX workbooks with multiple sheets require selecting a worksheet or
+  exporting every worksheet to ZIP; formulas are not recalculated and date
+  serials are not formatted.
+- Office extraction uses the Python standard library and does not require
+  Microsoft Office or LibreOffice. It does not preserve page/slide layout,
+  images, charts, animations, embedded objects or Office-to-PDF fidelity.
 - Bounded UTF-8 text conversion operations: TXT-to-Markdown, TXT-to-CSV,
   Markdown-to-TXT, CSV-to-TXT (tab-separated) and CSV-to-Markdown.
 - Background batch jobs, per-file states, progress and cooperative cancellation.
@@ -95,9 +104,10 @@ installation and GUI validation on actual Windows 10 and Windows 11 systems.
 
 The following release work remains incomplete:
 
-- Office document conversion (DOCX, XLSX and PPTX), including layout-aware
-  Office-to-PDF workflows. These formats are not currently advertised as
-  supported conversion operations.
+- Layout-preserving Office conversion and Office-to-PDF workflows,
+  including DOCX/XLSX/PPTX visual fidelity, charts, images, animations,
+  embedded objects and Office round-trip writing. Current Office support is
+  limited to structural text extraction into the output formats listed above.
 - English/Myanmar OCR, OCR language-data/font bundling and searchable-PDF workflows.
 - The built-in text engine currently supports only the five operations listed
   above; it does not claim arbitrary TXT/CSV/Markdown round-trip conversion.
