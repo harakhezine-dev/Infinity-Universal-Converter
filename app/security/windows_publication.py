@@ -28,7 +28,7 @@ _FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 _FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
 _FILE_ATTRIBUTE_DIRECTORY = 0x00000010
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
-_FILE_RENAME_INFORMATION_EX = 22
+_FILE_RENAME_INFORMATION = 3
 _FILE_DISPOSITION_INFORMATION = 4
 _ERROR_FILE_EXISTS = 80
 _ERROR_ALREADY_EXISTS = 183
@@ -53,13 +53,12 @@ class _BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
     ]
 
 
-class _FILE_RENAME_INFO_EX(ctypes.Structure):
-    # FILE_RENAME_INFORMATION_EX / FILE_RENAME_INFO_EX:
-    # ULONG Flags; ULONG Reserved; HANDLE RootDirectory;
-    # ULONG FileNameLength; WCHAR FileName[1].
+class _FILE_RENAME_INFO(ctypes.Structure):
+    # FILE_RENAME_INFO for SetFileInformationByHandle(FileRenameInfo):
+    # BOOLEAN ReplaceIfExists; HANDLE RootDirectory;
+    # DWORD FileNameLength; WCHAR FileName[1].
     _fields_ = [
-        ("Flags", ctypes.c_ulong),
-        ("Reserved", ctypes.c_ulong),
+        ("ReplaceIfExists", ctypes.c_ubyte),
         ("RootDirectory", ctypes.c_void_p),
         ("FileNameLength", ctypes.c_ulong),
         ("FileName", ctypes.c_wchar * 1),
@@ -188,35 +187,36 @@ def _build_rename_information_buffer(
     destination_directory_handle: int,
     destination_name: str,
 ):
-    """Build the exact variable-length Win32 FILE_RENAME_INFO_EX buffer."""
+    """Build a variable-length Win32 FILE_RENAME_INFO buffer.
+
+    FileRenameInfo uses ReplaceIfExists=FALSE to preserve no-replace
+    semantics while resolving a simple filename against the pinned
+    destination-directory handle. A trailing NUL is included defensively;
+    FileNameLength intentionally excludes that terminator, as documented.
+    """
     encoded_name = destination_name.encode("utf-16-le")
     if not encoded_name or len(encoded_name) % 2:
         raise ValueError("Windows rename filename must be non-empty UTF-16 data")
 
-    name_offset = _FILE_RENAME_INFO_EX.FileName.offset
-    # FILE_RENAME_INFORMATION_EX has a 20-byte fixed prefix on x64 and a
-    # minimum total size of 24 bytes. FileName[1] is a placeholder, not an
-    # additional payload WCHAR: allocate max(24, offset + filename bytes).
-    # Adding sizeof(struct) to the filename length overstates the buffer.
+    name_offset = _FILE_RENAME_INFO.FileName.offset
+    terminated_name = encoded_name + b"\\x00\\x00"
     buffer_size = max(
-        ctypes.sizeof(_FILE_RENAME_INFO_EX),
-        name_offset + len(encoded_name),
+        ctypes.sizeof(_FILE_RENAME_INFO),
+        name_offset + len(terminated_name),
     )
     buffer = ctypes.create_string_buffer(buffer_size)
     information = ctypes.cast(
         buffer,
-        ctypes.POINTER(_FILE_RENAME_INFO_EX),
+        ctypes.POINTER(_FILE_RENAME_INFO),
     ).contents
 
-    # FileRenameInfoEx: Flags == 0 means do not replace an existing target.
-    information.Flags = 0
-    information.Reserved = 0
+    information.ReplaceIfExists = 0
     information.RootDirectory = destination_directory_handle
     information.FileNameLength = len(encoded_name)
     ctypes.memmove(
         ctypes.addressof(buffer) + name_offset,
-        encoded_name,
-        len(encoded_name),
+        terminated_name,
+        len(terminated_name),
     )
     return buffer, buffer_size
 
@@ -228,7 +228,7 @@ def _rename_relative(
     destination_name: str,
     destination_path: Path,
 ) -> None:
-    """Rename an already-open file relative to an already-open directory."""
+    """Rename an opened file without replacement, relative to a pinned directory."""
     buffer, buffer_size = _build_rename_information_buffer(
         destination_directory_handle,
         destination_name,
@@ -236,7 +236,7 @@ def _rename_relative(
 
     if not kernel32.SetFileInformationByHandle(
         source_handle,
-        _FILE_RENAME_INFORMATION_EX,
+        _FILE_RENAME_INFORMATION,
         buffer,
         buffer_size,
     ):
