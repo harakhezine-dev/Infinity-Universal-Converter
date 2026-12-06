@@ -304,6 +304,24 @@ def test_office_package_rejects_dtd_and_entities(tmp_path):
         _convert(source, tmp_path / "out.txt")
 
 
+def test_office_package_rejects_utf16_encoded_dtd_and_entities(tmp_path):
+    source = _docx(
+        tmp_path / "utf16-dtd.docx",
+        document_xml="""<?xml version="1.0" encoding="UTF-16"?>
+<!DOCTYPE w:document [<!ENTITY x "entity-expanded">]>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:body><w:p><w:r><w:t>&x;</w:t></w:r></w:p></w:body></w:document>""",
+    )
+    with zipfile.ZipFile(source, "r") as original:
+        parts = {name: original.read(name) for name in original.namelist()}
+    parts["word/document.xml"] = parts["word/document.xml"].decode("utf-8").encode("utf-16")
+    with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, value in parts.items():
+            archive.writestr(name, value)
+    with pytest.raises(ConversionError, match="DTD or entity"):
+        _convert(source, tmp_path / "out.txt")
+
+
 def test_office_package_rejects_macros_and_embedded_objects(tmp_path):
     source = _docx(
         tmp_path / "macro.docx",
