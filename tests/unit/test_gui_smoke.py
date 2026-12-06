@@ -137,7 +137,7 @@ def test_main_window_exposes_pdf_tools_tab(qapp, tmp_path):
 
 
 def test_main_window_uses_one_shared_background_conversion_slot(qapp, tmp_path):
-    window = MainWindow(AppSettings(output_directory=str(tmp_path)))
+    window = MainWindow(AppSettings(language="en", output_directory=str(tmp_path)))
     try:
         assert window._thread_pool.maxThreadCount() == 1
         assert window.pdf_tools_panel.thread_pool is window._thread_pool
