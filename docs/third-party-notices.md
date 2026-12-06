@@ -56,12 +56,17 @@ than downloading or bundling an unverified third-party installer:
 - `tessdata_fast` English (`eng`) and Myanmar (`mya`) LSTM trained data,
   Apache-2.0.
 - Leptonica and native transitive libraries built through the pinned vcpkg
-  checkout. Their exact package copyright notices are copied into
+  checkout using the `x64-windows-static` triplet. The Tesseract executable
+  uses `WIN32_MT_BUILD=ON` so its MSVC CRT is statically linked.
+- The native build checks the executable's import table and fails if a separate
+  MSVC CRT or Leptonica DLL remains required.
+- Exact package copyright notices are copied into
   `build/windows/ocr-runtime/licenses/` from the installed vcpkg ports.
 - The bundled OCR runtime contains a SHA-256 and size inventory for every
-  executable, DLL, language-data and license file.
+  executable, configuration file, language-data and license file.
 
 The actual runtime notice inventory must be inspected from the Windows build
 artifact for each release. Presence of a license file or an SPDX identifier is
-not by itself legal clearance. Review each bundled DLL's copyright/redistribution
-terms and retain all required notices before distributing the installer.
+not by itself legal clearance. Review each bundled binary/library's
+copyright/redistribution terms and retain all required notices before
+distributing the installer.
