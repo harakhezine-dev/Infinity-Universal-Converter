@@ -70,3 +70,15 @@ artifact for each release. Presence of a license file or an SPDX identifier is
 not by itself legal clearance. Review each bundled binary/library's
 copyright/redistribution terms and retain all required notices before
 distributing the installer.
+
+
+## Pyidaungsu test-corpus fonts (not runtime fonts)
+
+The OCR regression corpus includes unmodified Pyidaungsu 2.5.3 Regular, Bold
+and Numbers TTFs in \`tests/assets/ocr/fonts\`. The font metadata contains the
+MCF copyright statements (2014/2016) and identifies Pyidaungsu as an MCF
+trademark. The official Myanmar Unicode Migration font page states that
+Pyidaungsu is licensed under SIL Open Font License 1.1. The source repository,
+font object identifiers, attribution and full OFL text are preserved beside
+the test files. These fonts are used only to generate CI OCR reference images;
+they are not yet copied into the installed application's runtime.

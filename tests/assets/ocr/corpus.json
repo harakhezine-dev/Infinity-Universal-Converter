@@ -10,12 +10,30 @@
       "language": "mya",
       "psm": 6,
       "blocks": [
-        {"style": "bold", "text": "မြန်မာ့မီးရထား"},
-        {"style": "bold", "text": "ကုန်စည်ပို့ဆောင်ရေးဌာန"},
-        {"style": "regular", "text": "အကြောင်းအရာ။ ကုန်စည်ပို့ဆောင်မှုဆိုင်ရာ စာရွက်စာတမ်းများ စစ်ဆေးဆောင်ရွက်ရန်။"},
-        {"style": "regular", "text": "သက်ဆိုင်ရာ ဘူတာတာဝန်ခံမှ လိုအပ်သော အထောက်အထားများကို စိစစ်ပြီး တင်ပြပါရန်။"},
-        {"style": "regular", "text": "လုပ်ငန်းဆောင်ရွက်မှု အခြေအနေကို မှတ်တမ်းတင်ထားပါရန်။"},
-        {"style": "regular", "text": "လေးစားစွာဖြင့်။"}
+        {
+          "style": "bold",
+          "text": "မြန်မာ့မီးရထား"
+        },
+        {
+          "style": "bold",
+          "text": "ကုန်စည်ပို့ဆောင်ရေးဌာန"
+        },
+        {
+          "style": "regular",
+          "text": "အကြောင်းအရာ။ ကုန်စည်ပို့ဆောင်မှုဆိုင်ရာ စာရွက်စာတမ်းများ စစ်ဆေးဆောင်ရွက်ရန်။"
+        },
+        {
+          "style": "regular",
+          "text": "သက်ဆိုင်ရာ ဘူတာတာဝန်ခံမှ လိုအပ်သော အထောက်အထားများကို စိစစ်ပြီး တင်ပြပါရန်။"
+        },
+        {
+          "style": "regular",
+          "text": "လုပ်ငန်းဆောင်ရွက်မှု အခြေအနေကို မှတ်တမ်းတင်ထားပါရန်။"
+        },
+        {
+          "style": "regular",
+          "text": "လေးစားစွာဖြင့်။"
+        }
       ]
     },
     {
@@ -23,19 +41,78 @@
       "language": "mya",
       "psm": 6,
       "blocks": [
-        {"style": "bold", "text": "ကုန်ပစ္စည်းစာရင်း"},
-        {"style": "regular", "text": "အမှတ်စဉ်"},
-        {"style": "numbers", "text": "၀၀၁/၂၀၂၆"},
-        {"style": "regular", "text": "ရက်စွဲ"},
-        {"style": "numbers", "text": "၂၀၂၆ ခုနှစ်၊ ဒီဇင်ဘာလ ၇ ရက်"},
-        {"style": "regular", "text": "ပမာဏ"},
-        {"style": "numbers", "text": "၄၉၀ မက်ထရစ်တန်"},
-        {"style": "regular", "text": "အလေးချိန်"},
-        {"style": "numbers", "text": "၁၂၃.၄၅ မက်ထရစ်တန်"},
-        {"style": "regular", "text": "ကွန်တိန်နာ"},
-        {"style": "numbers", "text": "၂၀ ပေ အလုံးရေ ၂၀"},
-        {"style": "regular", "text": "အခကြေးငွေ"},
-        {"style": "numbers", "text": "၁,၂၃၄,၅၆၇.၈၉ ကျပ်"}
+        {
+          "style": "bold",
+          "text": "ကုန်ပစ္စည်းစာရင်း"
+        },
+        {
+          "style": "regular",
+          "text": "အမှတ်စဉ် - "
+        },
+        {
+          "style": "numbers",
+          "text": "၀၀၁/၂၀၂၆"
+        },
+        {
+          "style": "regular",
+          "text": "ရက်စွဲ - "
+        },
+        {
+          "style": "numbers",
+          "text": "၂၀၂၆/၁၂/၀၇"
+        },
+        {
+          "style": "regular",
+          "text": "ပမာဏ - "
+        },
+        {
+          "style": "numbers",
+          "text": "၄၉၀"
+        },
+        {
+          "style": "regular",
+          "text": " မက်ထရစ်တန်"
+        },
+        {
+          "style": "regular",
+          "text": "အလေးချိန် - "
+        },
+        {
+          "style": "numbers",
+          "text": "၁၂၃.၄၅"
+        },
+        {
+          "style": "regular",
+          "text": " မက်ထရစ်တန်"
+        },
+        {
+          "style": "regular",
+          "text": "ကွန်တိန်နာ - "
+        },
+        {
+          "style": "numbers",
+          "text": "၂၀"
+        },
+        {
+          "style": "regular",
+          "text": " ပေ အလုံးရေ "
+        },
+        {
+          "style": "numbers",
+          "text": "၂၀"
+        },
+        {
+          "style": "regular",
+          "text": "အခကြေးငွေ - "
+        },
+        {
+          "style": "numbers",
+          "text": "၁,၂၃၄,၅၆၇.၈၉"
+        },
+        {
+          "style": "regular",
+          "text": " ကျပ်"
+        }
       ]
     },
     {
@@ -43,12 +120,30 @@
       "language": "eng+mya",
       "psm": 6,
       "blocks": [
-        {"style": "bold", "text": "ကုန်စည်ပို့ဆောင်ရေး အချက်အလက်"},
-        {"style": "regular", "text": "Reference No.: IUC/OCR/2026/001"},
-        {"style": "regular", "text": "Date: 07-12-2026"},
-        {"style": "regular", "text": "ပို့ဆောင်မည့် ဘူတာနှင့် လက်ခံမည့် ဘူတာကို မှန်ကန်စွာ ဖော်ပြပါ။"},
-        {"style": "regular", "text": "Total Weight: 123.45 MT"},
-        {"style": "regular", "text": "ပူးတွဲစာရွက်စာတမ်းများကို စစ်ဆေးပြီးမှ ဆက်လက်ဆောင်ရွက်ပါ။"}
+        {
+          "style": "bold",
+          "text": "ကုန်စည်ပို့ဆောင်ရေး အချက်အလက်"
+        },
+        {
+          "style": "regular",
+          "text": "Reference No.: IUC/OCR/2026/001"
+        },
+        {
+          "style": "regular",
+          "text": "Date: 07-12-2026"
+        },
+        {
+          "style": "regular",
+          "text": "ပို့ဆောင်မည့် ဘူတာနှင့် လက်ခံမည့် ဘူတာကို မှန်ကန်စွာ ဖော်ပြပါ။"
+        },
+        {
+          "style": "regular",
+          "text": "Total Weight: 123.45 MT"
+        },
+        {
+          "style": "regular",
+          "text": "ပူးတွဲစာရွက်စာတမ်းများကို စစ်ဆေးပြီးမှ ဆက်လက်ဆောင်ရွက်ပါ။"
+        }
       ]
     }
   ]

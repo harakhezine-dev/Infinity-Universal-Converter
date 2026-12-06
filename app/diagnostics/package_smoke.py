@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import difflib
+import json
 import os
+import sys
 import tempfile
+import unicodedata
 import traceback
 import zipfile
 from pathlib import Path
@@ -243,6 +247,130 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
             )
             if not all(token in searchable_text for token in ("INFINITY", "OCR", "TEST")):
                 raise RuntimeError("Packaged searchable-PDF OCR text layer failed validation")
+
+            # Run the Pyidaungsu/Numbers synthetic corpus through the frozen runtime.
+            # The report is a measured baseline, not a claim of production OCR accuracy.
+            frozen_root = Path(getattr(sys, "_MEIPASS", ""))
+            reference_root = frozen_root / "ocr_reference"
+            manifest_path = reference_root / "ground-truth.json"
+            if not manifest_path.is_file():
+                raise RuntimeError("Bundled Pyidaungsu OCR reference corpus is missing")
+            reference_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            ocr_reference_report = {
+                "corpus": reference_manifest.get("corpus"),
+                "synthetic": reference_manifest.get("synthetic"),
+                "cases": [],
+            }
+
+            def normalize_ocr_comparison(value: str) -> str:
+                normalized = unicodedata.normalize("NFC", value).casefold()
+                return "".join(
+                    character
+                    for character in normalized
+                    if character.isalnum()
+                    or unicodedata.category(character) in {"Mn", "Mc"}
+                )
+
+            for case in reference_manifest.get("cases", []):
+                source_image = reference_root / case["image"]
+                if not source_image.is_file():
+                    raise RuntimeError(
+                        f"Bundled OCR reference image is missing: {case['image']}"
+                    )
+                case_output = folder / f"reference-{case['id']}.txt"
+                case_result = service.convert(
+                    ConversionRequest(
+                        source_image,
+                        case_output,
+                        options={
+                            "operation": "ocr",
+                            "languages": case["language"],
+                            "psm": int(case["psm"]),
+                            "timeout_seconds": 180,
+                        },
+                    )
+                )
+                if not case_output.is_file() or case_result.bytes_written <= 0:
+                    raise RuntimeError(
+                        f"Packaged OCR reference case produced no output: {case['id']}"
+                    )
+                case_text = case_output.read_text(encoding="utf-8")
+                expected = normalize_ocr_comparison(case["ground_truth"])
+                actual = normalize_ocr_comparison(case_text)
+                similarity = difflib.SequenceMatcher(
+                    None,
+                    expected,
+                    actual,
+                    autojunk=False,
+                ).ratio()
+                has_myanmar = any("\u1000" <= character <= "\u109f" for character in case_text)
+                case_report = {
+                    "id": case["id"],
+                    "language": case["language"],
+                    "similarity": round(similarity, 4),
+                    "expected_characters": len(expected),
+                    "recognized_characters": len(actual),
+                    "myanmar_script_detected": has_myanmar,
+                    "recognized_text": case_text[:4000],
+                }
+                ocr_reference_report["cases"].append(case_report)
+                print(
+                    "Pyidaungsu OCR reference "
+                    f"{case['id']}: similarity={similarity:.3f}, "
+                    f"Myanmar={has_myanmar}, output_chars={len(actual)}"
+                )
+                if similarity < 0.02:
+                    raise RuntimeError(
+                        f"Bundled OCR returned no meaningful text for {case['id']}"
+                    )
+                if case["language"] == "mya" and not has_myanmar:
+                    raise RuntimeError(
+                        f"Bundled Myanmar OCR did not emit Myanmar Unicode for {case['id']}"
+                    )
+                if case["id"] == "myanmar-numbers" and not any(
+                    character.isdigit() for character in case_text
+                ):
+                    raise RuntimeError("Pyidaungsu Numbers OCR did not recognize any digits")
+                if case["language"] == "eng+mya" and not any(
+                    character.isascii() and character.isalpha() for character in case_text
+                ):
+                    raise RuntimeError("Mixed-language OCR did not recognize Latin text")
+
+            # Verify Myanmar OCR also produces a searchable PDF text layer.
+            if not reference_manifest.get("cases"):
+                raise RuntimeError("Pyidaungsu OCR reference corpus has no cases")
+            first_reference = reference_manifest["cases"][0]
+            myanmar_pdf_output = folder / "myanmar-searchable.pdf"
+            myanmar_pdf_result = service.convert(
+                ConversionRequest(
+                    reference_root / first_reference["image"],
+                    myanmar_pdf_output,
+                    options={
+                        "operation": "ocr",
+                        "languages": "mya",
+                        "psm": int(first_reference["psm"]),
+                        "timeout_seconds": 180,
+                    },
+                )
+            )
+            if not myanmar_pdf_output.is_file() or myanmar_pdf_result.bytes_written <= 0:
+                raise RuntimeError("Packaged Myanmar searchable-PDF OCR produced no output")
+            from pypdf import PdfReader
+            myanmar_pdf = PdfReader(myanmar_pdf_output, strict=True)
+            if len(myanmar_pdf.pages) != 1:
+                raise RuntimeError("Myanmar searchable PDF has an unexpected page count")
+            myanmar_pdf_text = myanmar_pdf.pages[0].extract_text() or ""
+            if not any("\u1000" <= character <= "\u109f" for character in myanmar_pdf_text):
+                raise RuntimeError("Myanmar searchable PDF does not expose Myanmar Unicode text")
+            ocr_reference_report["myanmar_searchable_pdf"] = {
+                "pages": len(myanmar_pdf.pages),
+                "myanmar_unicode_detected": True,
+                "characters": len(myanmar_pdf_text),
+            }
+            (Path(tempfile.gettempdir()) / "IUC-OCR-reference-report.json").write_text(
+                json.dumps(ocr_reference_report, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
 
             # AES-256-R5 verifies that the packaged cryptography provider is
             # available to pypdf and that PDFium can render the decrypted file.

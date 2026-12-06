@@ -13,13 +13,15 @@ VERSION_INFO = ROOT / "build" / "windows" / "version_info.txt"
 SVG_ICON = ROOT / "app" / "assets" / "iuc.svg"
 LICENSE_ROOT = ROOT / "build" / "windows" / "third_party_licenses"
 OCR_RUNTIME = ROOT / "build" / "windows" / "ocr-runtime"
+OCR_REFERENCE = ROOT / "build" / "windows" / "ocr-reference"
 
-for required in (ICON, VERSION_INFO, SVG_ICON, LICENSE_ROOT, OCR_RUNTIME):
+for required in (ICON, VERSION_INFO, SVG_ICON, LICENSE_ROOT, OCR_RUNTIME, OCR_REFERENCE):
     if not required.exists():
         raise FileNotFoundError(f"Missing Windows packaging input: {required}")
 
 datas = [
     (str(OCR_RUNTIME), "ocr_runtime"),
+    (str(OCR_REFERENCE), "ocr_reference"),
     (str(SVG_ICON), "app/assets"),
 ]
 binaries = []

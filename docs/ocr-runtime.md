@@ -88,3 +88,24 @@ configuration files, manifest and license notices.
 
 A green Python unit-test run alone does not mean the native Tesseract runtime,
 frozen application or OCR recognition quality has been validated.
+
+
+## Myanmar OCR reference corpus
+
+The Windows packaging workflow generates deterministic synthetic office-style
+samples with the unmodified Pyidaungsu 2.5.3 Regular, Bold and Numbers fonts.
+The source TTF files and their copyright/OFL notices are test-only assets under
+\`tests/assets/ocr\`; they are not installed as application-wide fonts. Their
+upstream Git object identifiers are pinned and verified before Qt renders the
+reference PNGs. Each image has a UTF-8 ground-truth text file and a manifest.
+
+The samples cover a synthetic office letter, Myanmar numeral/amount fields,
+and a mixed English/Myanmar form. The frozen application OCR smoke test runs
+these images through the bundled Tesseract model and writes a machine-readable
+similarity report. The similarity score is a regression indicator, not a
+substitute for human validation against real, representative office scans.
+Do not claim a production accuracy percentage until a separate, consented
+railway/business reference set has been reviewed and the thresholds agreed.
+
+The synthetic samples intentionally do not reproduce actual railway orders,
+customer data, licence numbers or official forms.

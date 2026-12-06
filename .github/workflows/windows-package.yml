@@ -74,6 +74,13 @@ jobs:
           ./scripts/build_ocr_runtime.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Render Pyidaungsu OCR reference corpus
+        shell: pwsh
+        run: |
+          python scripts/prepare_ocr_reference_corpus.py --font-dir tests/assets/ocr/fonts --output-dir build/windows/ocr-reference
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "build/windows/ocr-reference/ground-truth.json" -PathType Leaf)) { throw "Pyidaungsu OCR reference manifest is missing." }
+
       - name: Prepare Windows icon, version resource and runtime licenses
         shell: pwsh
         run: |
@@ -183,6 +190,8 @@ jobs:
             build/windows/runtime-dependency-requirements.txt
             build/IUC/warn-IUC.txt
             build/windows/third_party_licenses/
+            build/windows/ocr-reference/
+            ${{ runner.temp }}/IUC-OCR-reference-report.json
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
@@ -194,6 +203,7 @@ jobs:
           name: IUC-Windows-Failure-Diagnostics-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/IUC-package-smoke-error.log
+            ${{ runner.temp }}/IUC-OCR-reference-report.json
             build/windows/build-environment-dependencies.cdx.json
             build/windows/build-environment-dependency-requirements.txt
           if-no-files-found: ignore

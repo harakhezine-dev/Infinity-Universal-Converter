@@ -140,13 +140,16 @@ open.
 - [x] Implement PDF merge, split, page extraction, image conversion,
       lossless structural optimization and encrypted PDF input with explicit
       resource limits. PDF rewrite limitations are documented.
-- [ ] Complete the pinned Tesseract 5.5.5 x64 runtime build using static
-      Leptonica and the static MSVC CRT; verify the executable has no external
-      VC CRT/Leptonica DLL imports, verify both eng/mya traineddata hashes and
-      the PDF config, collect redistribution notices, and confirm frozen OCR.
-- [ ] Complete representative Myanmar OCR accuracy tests for printed railway/
-      business documents, including image quality, fonts and mixed-language
-      documents. Current source/UI work does not establish recognition accuracy.
+- [x] Build the pinned Tesseract 5.5.5 x64 runtime using static Leptonica and
+      the static MSVC CRT on the hosted Windows runner; verify both eng/mya
+      traineddata hashes, the PDF/TXT config files, native import requirements,
+      the runtime manifest, notices and frozen OCR smoke-test startup. Repeat
+      this check for each release candidate.
+- [ ] Review the Pyidaungsu-based synthetic Myanmar/Numbers/mixed-language
+      OCR regression report and set evidence-based thresholds. Follow with
+      human-reviewed, representative railway/business scans and record CER/WER,
+      image-quality conditions, font coverage and known failure modes. Synthetic
+      tests do not establish production recognition accuracy.
 - [ ] Implement OCR of existing multi-page PDF files with bounded page/DPI/
       pixel processing, per-page image rendering and verified PDF page merging.
       Preserve the original source and validate text-layer alignment/integrity.
@@ -159,9 +162,10 @@ open.
       export does not include document contents, OCR text or conversion options.
 - [ ] Add age-based retention, filtering/search and expanded export/recovery
       validation.
-- [ ] Verify cancellation terminates child processes and never publishes
-      partial results; current in-process image/PDF cancellation checkpoints
-      require broader stress and crash-recovery testing.
+- [x] Add OCR child-process cancellation and timeout termination with no
+      partial output publication, covered by engine unit tests.
+- [ ] Extend cancellation, crash recovery and large-batch stress testing across
+      every converter and supported Windows client build.
 - [x] Provide image/PDF batch processing, per-file queue status, progress and
       cooperative cancellation. Output opening/location actions and broader
       accessible error reporting remain to be completed.
