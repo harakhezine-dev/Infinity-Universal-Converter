@@ -167,9 +167,13 @@ def test_service_rejects_duplicate_hardlink_inputs(tmp_path):
     first = tmp_path / "first.txt"
     second = tmp_path / "second.txt"
     first.write_text("same source", encoding="utf-8")
+    link = getattr(os, "link", None)
+    if link is None:
+        pytest.skip("os.link is not available on this platform")
+
     try:
-        os.link(first, second)
-    except OSError:
+        link(first, second)
+    except (OSError, NotImplementedError):
         pytest.skip("Hard links are not available in this environment")
 
     registry = EngineRegistry()
@@ -191,9 +195,13 @@ def test_service_rejects_output_aliasing_secondary_input(tmp_path):
     output_alias = tmp_path / "secondary-alias.md"
     first.write_text("first", encoding="utf-8")
     second.write_text("second", encoding="utf-8")
+    link = getattr(os, "link", None)
+    if link is None:
+        pytest.skip("os.link is not available on this platform")
+
     try:
-        os.link(second, output_alias)
-    except OSError:
+        link(second, output_alias)
+    except (OSError, NotImplementedError):
         pytest.skip("Hard links are not available in this environment")
 
     registry = EngineRegistry()
