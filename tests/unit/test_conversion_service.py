@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -110,4 +111,98 @@ def test_conversion_request_rejects_non_callable_cancellation_check(tmp_path):
             tmp_path / "source.txt",
             tmp_path / "output.md",
             cancellation_check="not-callable",
+        )
+
+
+
+def test_service_snapshots_and_passes_all_merge_inputs(tmp_path):
+    first = tmp_path / "first.txt"
+    second = tmp_path / "second.txt"
+    output = tmp_path / "merged.md"
+    first.write_text("first", encoding="utf-8")
+    second.write_text("second", encoding="utf-8")
+
+    class MergeTextEngine(CopyTextEngine):
+        @property
+        def engine_id(self):
+            return "merge-text"
+
+        def convert(self, request):
+            assert request.additional_input_paths
+            contents = [
+                request.input_path.read_text(encoding="utf-8"),
+                *[
+                    path.read_text(encoding="utf-8")
+                    for path in request.additional_input_paths
+                ],
+            ]
+            request.output_path.write_text(
+                "\\n".join(contents), encoding="utf-8"
+            )
+            return ConversionResult(
+                request.input_path,
+                request.output_path,
+                self.engine_id,
+                request.output_path.stat().st_size,
+            )
+
+    registry = EngineRegistry()
+    registry.register(MergeTextEngine())
+    result = ConversionService(registry).convert(
+        ConversionRequest(
+            first,
+            output,
+            additional_input_paths=(second,),
+        )
+    )
+
+    assert result.bytes_written == output.stat().st_size
+    assert output.read_text(encoding="utf-8") == "first\\nsecond"
+    assert first.read_text(encoding="utf-8") == "first"
+    assert second.read_text(encoding="utf-8") == "second"
+
+
+def test_service_rejects_duplicate_hardlink_inputs(tmp_path):
+    first = tmp_path / "first.txt"
+    second = tmp_path / "second.txt"
+    first.write_text("same source", encoding="utf-8")
+    try:
+        os.link(first, second)
+    except OSError:
+        pytest.skip("Hard links are not available in this environment")
+
+    registry = EngineRegistry()
+    registry.register(CopyTextEngine())
+
+    with pytest.raises(ConversionError, match="same underlying file"):
+        ConversionService(registry).convert(
+            ConversionRequest(
+                first,
+                tmp_path / "output.md",
+                additional_input_paths=(second,),
+            )
+        )
+
+
+def test_service_rejects_output_aliasing_secondary_input(tmp_path):
+    first = tmp_path / "first.txt"
+    second = tmp_path / "second.txt"
+    output_alias = tmp_path / "secondary-alias.txt"
+    first.write_text("first", encoding="utf-8")
+    second.write_text("second", encoding="utf-8")
+    try:
+        os.link(second, output_alias)
+    except OSError:
+        pytest.skip("Hard links are not available in this environment")
+
+    registry = EngineRegistry()
+    registry.register(CopyTextEngine())
+
+    with pytest.raises(Exception, match="input files"):
+        ConversionService(registry).convert(
+            ConversionRequest(
+                first,
+                output_alias,
+                additional_input_paths=(second,),
+            )
         )

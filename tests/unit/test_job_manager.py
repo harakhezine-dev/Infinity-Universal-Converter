@@ -250,3 +250,17 @@ def test_injected_repository_job_can_be_cancelled(tmp_path):
 
     assert cancelled_job.status is JobStatus.CANCELLED
     assert manager.get_cancellation_token(existing_job.job_id).is_cancelled
+
+
+
+def test_job_manager_preserves_additional_input_paths(tmp_path):
+    manager = JobManager()
+    job = manager.create_job(
+        tmp_path / "first.pdf",
+        tmp_path / "merged.pdf",
+        options={"operation": "merge"},
+        additional_input_paths=(tmp_path / "second.pdf",),
+    )
+
+    assert job.additional_input_paths == (tmp_path / "second.pdf",)
+    assert job.options["operation"] == "merge"

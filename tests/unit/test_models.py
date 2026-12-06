@@ -120,3 +120,35 @@ def test_conversion_job_rejects_started_before_created(tmp_path: Path):
             created_at=now,
             started_at=now - timedelta(seconds=1),
         )
+
+
+
+def test_conversion_job_preserves_additional_input_paths(tmp_path):
+    primary = tmp_path / "first.pdf"
+    secondary = tmp_path / "second.pdf"
+    output = tmp_path / "merged.pdf"
+
+    job = ConversionJob(
+        input_path=primary,
+        output_path=output,
+        additional_input_paths=(secondary,),
+    )
+
+    assert job.additional_input_paths == (secondary,)
+
+
+@pytest.mark.parametrize(
+    "additional",
+    [
+        "second.pdf",
+        (Path("first.pdf"),),
+        (Path("second.pdf"),) * 51,
+    ],
+)
+def test_conversion_job_rejects_invalid_additional_inputs(tmp_path, additional):
+    with pytest.raises(ValueError):
+        ConversionJob(
+            input_path=tmp_path / "first.pdf",
+            output_path=tmp_path / "output.pdf",
+            additional_input_paths=additional,
+        )

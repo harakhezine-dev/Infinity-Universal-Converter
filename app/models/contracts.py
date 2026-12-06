@@ -130,12 +130,29 @@ class ConversionJob:
     finished_at: datetime | None = None
     error_message: str | None = None
     options: Mapping[str, Any] = field(default_factory=dict)
+    additional_input_paths: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         input_path = Path(self.input_path)
         output_path = Path(self.output_path)
 
-        if input_path.resolve(strict=False) == output_path.resolve(strict=False):
+        if isinstance(self.additional_input_paths, (str, bytes)):
+            raise ValueError("additional_input_paths must be a sequence of paths")
+        try:
+            additional_inputs = tuple(
+                Path(item) for item in self.additional_input_paths
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("additional_input_paths must contain filesystem paths") from exc
+        if len(additional_inputs) > 50:
+            raise ValueError("A job may use at most 51 input files")
+        resolved_inputs = {
+            path.resolve(strict=False)
+            for path in (input_path, *additional_inputs)
+        }
+        if len(resolved_inputs) != 1 + len(additional_inputs):
+            raise ValueError("Input paths must be unique")
+        if output_path.resolve(strict=False) in resolved_inputs:
             raise ValueError("Input and output paths must be different")
 
         if not self.job_id.strip():
@@ -167,6 +184,7 @@ class ConversionJob:
 
         object.__setattr__(self, "input_path", input_path)
         object.__setattr__(self, "output_path", output_path)
+        object.__setattr__(self, "additional_input_paths", additional_inputs)
         object.__setattr__(
             self, "options", MappingProxyType(dict(self.options))
         )

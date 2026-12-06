@@ -28,6 +28,8 @@ class ConversionService:
     existing destination is not implemented, so that operation fails closed.
     """
 
+    MAX_TOTAL_INPUT_BYTES = 1024 * 1024 * 1024
+
     def __init__(
         self,
         registry: EngineRegistry,
@@ -459,6 +461,45 @@ class ConversionService:
                 "Published output identity changed during publication"
             )
 
+    @staticmethod
+    def _reject_duplicate_input_files(inputs) -> None:
+        """Reject hard-link aliases as well as duplicate path spellings."""
+        for index, current in enumerate(inputs):
+            for previous in inputs[:index]:
+                try:
+                    duplicate = os.path.samefile(
+                        previous.original_path,
+                        current.original_path,
+                    )
+                except OSError as exc:
+                    raise ConversionError(
+                        "Could not verify that conversion input files are distinct"
+                    ) from exc
+                if duplicate:
+                    raise ConversionError(
+                        "The same underlying file was supplied more than once"
+                    )
+
+    @staticmethod
+    def _reject_output_aliases_inputs(
+        output_path: Path,
+        inputs,
+    ) -> None:
+        """Prevent a destination from replacing any primary or secondary input."""
+        for item in inputs:
+            try:
+                aliases = os.path.samefile(output_path, item.original_path)
+            except FileNotFoundError:
+                aliases = False
+            except OSError as exc:
+                raise InvalidOutputPathError(
+                    "Could not verify output against all input files"
+                ) from exc
+            if aliases:
+                raise InvalidOutputPathError(
+                    "Output must not reference any of the input files"
+                )
+
     def convert(self, request: ConversionRequest) -> ConversionResult:
         if request.cancellation_check is not None:
             request.cancellation_check()
@@ -467,13 +508,28 @@ class ConversionService:
             request.output_format,
         )
 
+        source_paths = (request.input_path, *request.additional_input_paths)
         with tempfile.TemporaryDirectory(
             prefix="infinity-converter-input-"
         ) as raw_workspace:
-            validated_input = self._path_validator.snapshot_input(
-                request.input_path,
-                raw_workspace,
-            )
+            validated_inputs = []
+            total_input_bytes = 0
+            for source_path in source_paths:
+                validated = self._path_validator.snapshot_input(
+                    source_path,
+                    raw_workspace,
+                )
+                validated_inputs.append(validated)
+                total_input_bytes += validated.size_bytes
+                if total_input_bytes > self.MAX_TOTAL_INPUT_BYTES:
+                    raise ConversionError(
+                        "Combined conversion inputs exceed the 1 GiB safety limit"
+                    )
+                if request.cancellation_check is not None:
+                    request.cancellation_check()
+
+            self._reject_duplicate_input_files(validated_inputs)
+            validated_input = validated_inputs[0]
 
             try:
                 request.output_path.parent.mkdir(
@@ -489,6 +545,10 @@ class ConversionService:
                 request.output_path,
                 input_path=validated_input.original_path,
                 overwrite=True,
+            )
+            self._reject_output_aliases_inputs(
+                validated_output.path,
+                validated_inputs,
             )
 
             if validated_output.exists and not request.overwrite:
@@ -517,6 +577,9 @@ class ConversionService:
                     overwrite=False,
                     options=request.options,
                     cancellation_check=request.cancellation_check,
+                    additional_input_paths=tuple(
+                        item.path for item in validated_inputs[1:]
+                    ),
                 )
                 try:
                     result = engine.convert(safe_request)
@@ -568,22 +631,19 @@ class ConversionService:
                         "Engine output size does not match its reported byte count"
                     )
 
-                try:
-                    output_aliases_input = os.path.samefile(
-                        staged_output,
-                        validated_input.original_path,
-                    )
-                except FileNotFoundError:
-                    output_aliases_input = False
-                if output_aliases_input:
-                    raise ConversionError(
-                        "Engine output must not reference the original input file"
-                    )
+                self._reject_output_aliases_inputs(
+                    staged_output,
+                    validated_inputs,
+                )
 
                 current_destination = self._revalidate_destination(
                     validated_output,
                     input_path=validated_input.original_path,
                     overwrite=request.overwrite,
+                )
+                self._reject_output_aliases_inputs(
+                    current_destination.path,
+                    validated_inputs,
                 )
                 try:
                     if request.cancellation_check is not None:

@@ -42,6 +42,7 @@ class JobManager:
         input_path: Path | str,
         output_path: Path | str,
         options: Mapping[str, Any] | None = None,
+        additional_input_paths: tuple[Path | str, ...] = (),
     ) -> ConversionJob:
         """Create and store a new pending job."""
         with self._lock:
@@ -49,6 +50,7 @@ class JobManager:
                 input_path=Path(input_path),
                 output_path=Path(output_path),
                 options=options or {},
+                additional_input_paths=tuple(Path(item) for item in additional_input_paths),
             )
             self._repository.add(job)
             self._tokens[job.job_id] = CancellationToken()

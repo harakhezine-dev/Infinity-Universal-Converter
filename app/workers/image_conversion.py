@@ -64,6 +64,7 @@ class ImageConversionBatchWorker(QRunnable):
                         overwrite=False,
                         options=job.options,
                         cancellation_check=token.raise_if_cancelled,
+                        additional_input_paths=job.additional_input_paths,
                     )
                     result = self.service.convert(request)
                     # ConversionService checks cancellation immediately before
