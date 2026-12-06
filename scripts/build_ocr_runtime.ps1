@@ -1,0 +1,218 @@
+# Build a pinned offline Tesseract 5.5.5 x64 runtime for IUC.
+# Network is used only during build; the installed application runs offline.
+[CmdletBinding()]
+param()
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$Root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+$BuildRoot = Join-Path $Root "build/windows"
+$WorkRoot = Join-Path $BuildRoot "ocr-work"
+$BundleRoot = Join-Path $BuildRoot "ocr-runtime"
+$SourceRoot = Join-Path $WorkRoot "tesseract"
+$VcpkgRoot = Join-Path $WorkRoot "vcpkg"
+$DataRoot = Join-Path $WorkRoot "tessdata-fast"
+$CMakeBuild = Join-Path $WorkRoot "tesseract-build"
+$InstallRoot = Join-Path $WorkRoot "tesseract-install"
+$VcpkgInstallRoot = Join-Path $VcpkgRoot "installed/x64-windows"
+
+$TesseractTag = "5.5.5"
+$TesseractCommit = "4292f6890aa86ef64eba32090358f40f69dd6d28"
+$VcpkgCommit = "0e54c56a29db185d784a3afeb864b8ca822c1866"
+$TessdataCommit = "87416418657359cb625c412a48b6e1d6d41c29bd"
+$ExpectedEngBlob = "bbef4675053b5b468cdb477053e28b1c698ba08e"
+$ExpectedMyaBlob = "cf28ddca604dc7f46bc34f2f4c6a193a0706c03b"
+
+function Invoke-Native {
+    param(
+        [Parameter(Mandatory = $true)][string]$File,
+        [Parameter(Mandatory = $true)][object[]]$Arguments
+    )
+    & $File @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Native command failed ($LASTEXITCODE): $File $($Arguments -join ' ')"
+    }
+}
+
+# Cleanup is restricted to two generated folders inside this repository.
+$BuildPrefix = [IO.Path]::GetFullPath($BuildRoot) + [IO.Path]::DirectorySeparatorChar
+foreach ($GeneratedPath in @($WorkRoot, $BundleRoot)) {
+    $Full = [IO.Path]::GetFullPath($GeneratedPath)
+    if (-not $Full.StartsWith($BuildPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw "Refusing to clean a path outside the IUC build directory: $Full"
+    }
+    if (Test-Path -LiteralPath $Full) {
+        Remove-Item -LiteralPath $Full -Recurse -Force
+    }
+}
+New-Item -ItemType Directory -Force -Path $WorkRoot, $BundleRoot | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $BundleRoot "tessdata") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $BundleRoot "licenses") | Out-Null
+
+Write-Host "===== Fetch pinned Tesseract source ====="
+Invoke-Native -File git -Arguments @(
+    "clone", "--depth", "1", "--branch", $TesseractTag, "--single-branch",
+    "https://github.com/tesseract-ocr/tesseract.git", $SourceRoot
+)
+$ActualTesseractCommit = (& git -C $SourceRoot rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $ActualTesseractCommit -ne $TesseractCommit) {
+    throw "Tesseract source commit mismatch: $ActualTesseractCommit"
+}
+
+Write-Host "===== Fetch pinned vcpkg and Leptonica ====="
+Invoke-Native -File git -Arguments @(
+    "clone", "--filter=blob:none",
+    "https://github.com/microsoft/vcpkg.git", $VcpkgRoot
+)
+Invoke-Native -File git -Arguments @("-C", $VcpkgRoot, "checkout", $VcpkgCommit)
+$ActualVcpkgCommit = (& git -C $VcpkgRoot rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $ActualVcpkgCommit -ne $VcpkgCommit) {
+    throw "vcpkg source commit mismatch: $ActualVcpkgCommit"
+}
+$Bootstrap = Join-Path $VcpkgRoot "bootstrap-vcpkg.bat"
+Invoke-Native -File cmd.exe -Arguments @("/d", "/c", $Bootstrap, "-disableMetrics")
+$VcpkgExe = Join-Path $VcpkgRoot "vcpkg.exe"
+Invoke-Native -File $VcpkgExe -Arguments @(
+    "install", "leptonica:x64-windows", "--disable-metrics"
+)
+
+Write-Host "===== Configure and build Tesseract x64 ====="
+$Toolchain = Join-Path $VcpkgRoot "scripts/buildsystems/vcpkg.cmake"
+$CMakeArgs = @(
+    "-S", $SourceRoot,
+    "-B", $CMakeBuild,
+    "-G", "Visual Studio 17 2022",
+    "-A", "x64",
+    "-DCMAKE_TOOLCHAIN_FILE=$Toolchain",
+    "-DVCPKG_TARGET_TRIPLET=x64-windows",
+    "-DCMAKE_INSTALL_PREFIX=$InstallRoot",
+    "-DOPENMP_BUILD=OFF",
+    "-DBUILD_TRAINING_TOOLS=OFF",
+    "-DBUILD_TESTS=OFF",
+    "-DGRAPHICS_DISABLED=ON",
+    "-DDISABLED_LEGACY_ENGINE=ON",
+    "-DDISABLE_ARCHIVE=ON",
+    "-DDISABLE_CURL=ON"
+)
+Invoke-Native -File cmake -Arguments $CMakeArgs
+Invoke-Native -File cmake -Arguments @(
+    "--build", $CMakeBuild, "--config", "Release", "--target", "install", "--parallel", "2"
+)
+
+$TesseractExe = Join-Path $InstallRoot "bin/tesseract.exe"
+if (-not (Test-Path -LiteralPath $TesseractExe -PathType Leaf)) {
+    throw "The pinned Tesseract build did not produce bin/tesseract.exe"
+}
+Copy-Item -LiteralPath $TesseractExe -Destination $BundleRoot
+$InstallBin = Join-Path $InstallRoot "bin"
+Get-ChildItem -LiteralPath $InstallBin -File -Filter "*.dll" |
+    Copy-Item -Destination $BundleRoot -Force
+
+$VcpkgBin = Join-Path $VcpkgInstallRoot "bin"
+if (-not (Test-Path -LiteralPath $VcpkgBin -PathType Container)) {
+    throw "The vcpkg Leptonica runtime directory is missing"
+}
+Get-ChildItem -LiteralPath $VcpkgBin -File -Filter "*.dll" |
+    Copy-Item -Destination $BundleRoot -Force
+
+Write-Host "===== Fetch pinned English and Myanmar LSTM data ====="
+Invoke-Native -File git -Arguments @(
+    "clone", "--filter=blob:none",
+    "https://github.com/tesseract-ocr/tessdata_fast.git", $DataRoot
+)
+Invoke-Native -File git -Arguments @("-C", $DataRoot, "checkout", $TessdataCommit)
+$ActualTessdataCommit = (& git -C $DataRoot rev-parse HEAD).Trim()
+if ($LASTEXITCODE -ne 0 -or $ActualTessdataCommit -ne $TessdataCommit) {
+    throw "tessdata_fast source commit mismatch: $ActualTessdataCommit"
+}
+$ActualEngBlob = (& git -C $DataRoot rev-parse "HEAD:eng.traineddata").Trim()
+$ActualMyaBlob = (& git -C $DataRoot rev-parse "HEAD:mya.traineddata").Trim()
+if ($LASTEXITCODE -ne 0 -or $ActualEngBlob -ne $ExpectedEngBlob) {
+    throw "English traineddata Git blob SHA mismatch: $ActualEngBlob"
+}
+if ($LASTEXITCODE -ne 0 -or $ActualMyaBlob -ne $ExpectedMyaBlob) {
+    throw "Myanmar traineddata Git blob SHA mismatch: $ActualMyaBlob"
+}
+Copy-Item -LiteralPath (Join-Path $DataRoot "eng.traineddata") -Destination (Join-Path $BundleRoot "tessdata/eng.traineddata")
+Copy-Item -LiteralPath (Join-Path $DataRoot "mya.traineddata") -Destination (Join-Path $BundleRoot "tessdata/mya.traineddata")
+
+Write-Host "===== Collect redistribution notices ====="
+Copy-Item -LiteralPath (Join-Path $SourceRoot "LICENSE") -Destination (Join-Path $BundleRoot "licenses/Tesseract-LICENSE.txt")
+Copy-Item -LiteralPath (Join-Path $DataRoot "LICENSE") -Destination (Join-Path $BundleRoot "licenses/tessdata_fast-LICENSE.txt")
+$VcpkgShare = Join-Path $VcpkgInstallRoot "share"
+$LicenseCount = 0
+Get-ChildItem -LiteralPath $VcpkgShare -Directory | ForEach-Object {
+    $Notice = Join-Path $_.FullName "copyright"
+    if (Test-Path -LiteralPath $Notice -PathType Leaf) {
+        $SafeName = ($_.Name -replace '[^A-Za-z0-9_.-]', '_')
+        Copy-Item -LiteralPath $Notice -Destination (Join-Path $BundleRoot "licenses/vcpkg-$SafeName-copyright.txt")
+        $LicenseCount++
+    }
+}
+if ($LicenseCount -lt 2) {
+    throw "Expected Leptonica and transitive vcpkg copyright notices; found $LicenseCount"
+}
+$VcpkgPackageList = & $VcpkgExe list
+if ($LASTEXITCODE -ne 0) { throw "Could not obtain the vcpkg package inventory" }
+$VcpkgPackageList | Set-Content -LiteralPath (Join-Path $BundleRoot "licenses/vcpkg-packages.txt") -Encoding utf8
+
+Write-Host "===== Verify the bundled executable and language models ====="
+$env:PATH = "$BundleRoot;$env:SystemRoot\System32"
+$VersionOutput = & (Join-Path $BundleRoot "tesseract.exe") --version 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or $VersionOutput -notmatch "tesseract 5\.5\.5") {
+    throw "Bundled Tesseract version verification failed: $VersionOutput"
+}
+$LanguageOutput = & (Join-Path $BundleRoot "tesseract.exe") --list-langs --tessdata-dir (Join-Path $BundleRoot "tessdata") 2>&1 | Out-String
+if ($LASTEXITCODE -ne 0 -or $LanguageOutput -notmatch "(?m)^eng$" -or $LanguageOutput -notmatch "(?m)^mya$") {
+    throw "Bundled OCR language-data verification failed: $LanguageOutput"
+}
+
+Write-Host "===== Generate the complete runtime SHA-256 inventory ====="
+$Files = [ordered]@{}
+Get-ChildItem -LiteralPath $BundleRoot -File -Recurse |
+    Sort-Object FullName |
+    ForEach-Object {
+        $Relative = $_.FullName.Substring($BundleRoot.Length).TrimStart('\').Replace('\', '/')
+        $Hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $Files[$Relative] = @{
+            sha256 = $Hash
+            size = [int64]$_.Length
+        }
+    }
+foreach ($Required in @("tesseract.exe", "tessdata/eng.traineddata", "tessdata/mya.traineddata")) {
+    if (-not $Files.Contains($Required)) {
+        throw "OCR runtime inventory is missing a required file: $Required"
+    }
+}
+$Manifest = @{
+    runtime = "tesseract"
+    version = $TesseractTag
+    architecture = "x64"
+    source = @{
+        repository = "https://github.com/tesseract-ocr/tesseract"
+        commit = $TesseractCommit
+    }
+    vcpkg = @{
+        repository = "https://github.com/microsoft/vcpkg"
+        commit = $VcpkgCommit
+        triplet = "x64-windows"
+    }
+    tessdata_fast = @{
+        repository = "https://github.com/tesseract-ocr/tessdata_fast"
+        commit = $TessdataCommit
+        eng_blob = $ActualEngBlob
+        mya_blob = $ActualMyaBlob
+    }
+    languages = @("eng", "mya")
+    files = $Files
+}
+$Manifest | ConvertTo-Json -Depth 12 |
+    Set-Content -LiteralPath (Join-Path $BundleRoot "runtime-manifest.json") -Encoding utf8
+
+Write-Host "OCR runtime built and verified:"
+Write-Host "  Tesseract: $TesseractTag ($TesseractCommit)"
+Write-Host "  tessdata_fast: $TessdataCommit"
+Write-Host "  Languages: eng, mya"
+Write-Host "  Runtime files: $($Files.Count)"
+Write-Host "  License notices: $LicenseCount"
