@@ -141,7 +141,7 @@ def collect_runtime_licenses() -> dict[str, object]:
 
     packages: list[dict[str, object]] = []
     missing: list[str] = []
-    pdfium_build_license_count = 0
+    pdfium_binary_license_count = 0
 
     for distribution_name in RUNTIME_DISTRIBUTIONS:
         try:
@@ -174,10 +174,18 @@ def collect_runtime_licenses() -> dict[str, object]:
                 continue
 
             source = Path(distribution.locate_file(entry))
-            if not source.is_file():
-                continue
             try:
-                payload = source.read_bytes()
+                if source.is_symlink() or not source.is_file():
+                    continue
+                source_root = Path(distribution.locate_file("")).resolve()
+                resolved_source = source.resolve(strict=True)
+                if not resolved_source.is_relative_to(source_root):
+                    raise ValueError(
+                        f"Wheel license path escaped its distribution: {entry!s}"
+                    )
+                payload = resolved_source.read_bytes()
+            except FileNotFoundError:
+                continue
             except OSError:
                 continue
             if not payload or b"\x00" in payload:
@@ -188,9 +196,12 @@ def collect_runtime_licenses() -> dict[str, object]:
             target.write_bytes(payload)
             copied.append(target.relative_to(LICENSE_DIR).as_posix())
             if distribution_name == "pypdfium2" and any(
-                "build_licenses" in part for part in folded_parts
+                part in {"licenses", "build_licenses"}
+                for part in folded_parts
             ):
-                pdfium_build_license_count += 1
+                # Current wheels may use a LICENSES folder rather than the
+                # source-tree BUILD_LICENSES name.
+                pdfium_binary_license_count += 1
 
         packages.append(
             {
@@ -200,7 +211,9 @@ def collect_runtime_licenses() -> dict[str, object]:
                 "license_files": copied,
             }
         )
-        if not copied:
+        if not copied and distribution_name != "PySide6":
+            # PySide6 is a dependency metapackage; its Essentials/Addons
+            # distributions carry the actual Qt runtime and license payloads.
             missing.append(distribution_name)
 
     if missing:
@@ -208,10 +221,10 @@ def collect_runtime_licenses() -> dict[str, object]:
             "Could not locate license files in installed runtime wheels: "
             + ", ".join(missing)
         )
-    if pdfium_build_license_count == 0:
+    if pdfium_binary_license_count == 0:
         raise RuntimeError(
-            "pypdfium2 BUILD_LICENSES were not found; refusing to package PDFium "
-            "without the bundled PDFium dependency notices"
+            "The pypdfium2 wheel contains no recognizable bundled license directory; "
+            "refusing to package PDFium without its dependency notices"
         )
 
     python_license_candidates = (
@@ -233,7 +246,7 @@ def collect_runtime_licenses() -> dict[str, object]:
     summary = {
         "runtime_distributions": packages,
         "python_license_file": python_license_record,
-        "pdfium_build_license_files": pdfium_build_license_count,
+        "pdfium_binary_license_files": pdfium_binary_license_count,
         "all_required_wheel_license_files_found": True,
     }
     (LICENSE_DIR / "license-audit.json").write_text(
@@ -260,7 +273,7 @@ def collect_runtime_licenses() -> dict[str, object]:
     notice.extend(
         [
             "",
-            f"PDFium BUILD_LICENSES files copied: {pdfium_build_license_count}.",
+            f"PDFium bundled license files copied from the wheel: {pdfium_binary_license_count}.",
             "",
             "This generated inventory is not a substitute for the release-specific legal review.",
         ]
@@ -286,7 +299,7 @@ def main() -> int:
         "source_commit": os.environ.get("GITHUB_SHA", "local"),
         "icon_sha256": hashlib.sha256(icon.read_bytes()).hexdigest(),
         "runtime_license_packages": len(licenses["runtime_distributions"]),
-        "pdfium_build_license_files": licenses["pdfium_build_license_files"],
+        "pdfium_binary_license_files": licenses["pdfium_binary_license_files"],
     }
     (BUILD_DIR / "build-info.json").write_text(
         json.dumps(build_manifest, indent=2) + "\n",
@@ -298,8 +311,8 @@ def main() -> int:
     print(f"Icon: {icon}")
     print(f"Version resource: {version_file}")
     print(
-        "Runtime license files collected; PDFium BUILD_LICENSES: "
-        f"{licenses['pdfium_build_license_files']}"
+        "Runtime license files collected; PDFium wheel notices: "
+        f"{licenses['pdfium_binary_license_files']}"
     )
     return 0
 
