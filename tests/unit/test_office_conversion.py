@@ -53,7 +53,12 @@ def _make_package(
     return path
 
 
-def _docx(path: Path, *, document_xml: str | None = None) -> Path:
+def _docx(
+    path: Path,
+    *,
+    document_xml: str | None = None,
+    extra_entries: dict[str, bytes] | None = None,
+) -> Path:
     document_xml = document_xml or """<?xml version="1.0" encoding="UTF-8"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
@@ -71,6 +76,7 @@ def _docx(path: Path, *, document_xml: str | None = None) -> Path:
         main="word/document.xml",
         content_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
         main_xml=document_xml,
+        extra_entries=extra_entries,
     )
 
 
