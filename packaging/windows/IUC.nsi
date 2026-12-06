@@ -25,7 +25,6 @@ Name "${PRODUCT_NAME} ${APP_VERSION}"
 OutFile "${OUTPUT_DIR}\IUC-Setup-${APP_VERSION}.exe"
 InstallDir "$LOCALAPPDATA\Programs\IUC"
 RequestExecutionLevel user
-SetShellVarContext current
 SetCompressor /SOLID lzma
 ShowInstDetails show
 ShowUninstDetails show
