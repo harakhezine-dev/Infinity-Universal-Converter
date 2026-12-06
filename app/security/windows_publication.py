@@ -61,7 +61,8 @@ class _FILE_RENAME_INFO(ctypes.Structure):
         ("ReplaceIfExists", ctypes.c_ubyte),
         ("RootDirectory", ctypes.c_void_p),
         ("FileNameLength", ctypes.c_ulong),
-        ("FileName", ctypes.c_wchar * 1),
+        # WCHAR is always a 16-bit UTF-16 code unit, even on POSIX hosts.
+        ("FileName", ctypes.c_uint16 * 1),
     ]
 
 
