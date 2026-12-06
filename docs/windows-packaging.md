@@ -79,16 +79,32 @@ failure when it exists.
 
 The packaging step copies license texts found in the exact Windows wheels
 for PySide6, shiboken6, Pillow, pypdf and pypdfium2, and checks for the
-pypdfium2 wheel's bundled PDFium license directory. The resulting inventory
-is generated under the packaged `_licenses` directory.
+pypdfium2 wheel's bundled PDFium license directory. The generated inventory
+records the SPDX `License-Expression` from wheel metadata when available,
+falling back to the legacy `License` field, and is included under
+`_licenses`.
 
-A successful automated copy step is not a legal opinion and is not proof
-that every notice obligation has been satisfied. The precise wheel contents,
-Qt/PySide6 modules, PDFium build notices and dependency notices still require
-release-specific review. The application repository currently has no root
-source-code `LICENSE` file. The project owner must choose and approve an
-application source license before any public source redistribution or
-official public release; this workflow intentionally does not invent one.
+PySide6 6.12.1 on PyPI is published with the license expression
+`LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`. The PySide6 project states
+that the PyPI wheel contents are valid for both its open-source and
+commercial licensing paths. The bundled wheel also contains a
+`LicenseRef-Qt-Commercial.txt` notice; that file is retained in the audit
+but does not, by itself, describe every available licensing option or prove
+that this application has satisfied the requirements of a selected option.
+See the [PySide6 PyPI licensing statement](https://pypi.org/project/PySide6/6.12.1/)
+and [Qt licensing terms](https://doc.qt.io/qt-6/licensing.html).
+
+For an open-source Qt path, LGPLv3/GPL requirements must be followed for the
+specific Qt modules and the way the application is distributed. Some Qt
+modules are GPL-only rather than LGPL. A commercial Qt license is another
+available option. This project must record which path applies and complete
+the associated compliance review before public binary distribution. This
+documentation is not legal advice.
+
+The application repository currently has no root source-code `LICENSE`
+file. The project owner must choose and add an application source license
+before granting public rights to use, modify or redistribute the project's
+own source code. The packaging workflow does not invent that license.
 
 ## Remaining release checks
 

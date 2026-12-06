@@ -207,7 +207,7 @@ def collect_runtime_licenses() -> dict[str, object]:
             {
                 "name": package_label,
                 "version": distribution.version,
-                "license_metadata": distribution.metadata.get("License", ""),
+                "license_metadata": (\n                    distribution.metadata.get("License-Expression")\n                    or distribution.metadata.get("License", "")\n                ),
                 "license_files": copied,
             }
         )
