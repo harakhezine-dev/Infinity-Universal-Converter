@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from app.core.errors import OutputExistsError
+from app.core.errors import ConversionError, OutputExistsError
 from app.engines.base import BaseConversionEngine, ConversionRequest, ConversionResult
 from app.engines.registry import EngineRegistry
 from app.services.conversion_service import ConversionService

@@ -329,6 +329,19 @@ class MainWindow(QMainWindow):
         self.browse_output_button.setEnabled(not busy)
         self.output_directory_edit.setEnabled(not busy)
         self.output_format_combo.setEnabled(not busy)
+        self.quality_spin.setEnabled(
+            not busy and self.output_format_combo.currentData() in {"jpg", "webp"}
+        )
+        self.background_edit.setEnabled(
+            not busy and self.output_format_combo.currentData() in {"jpg", "bmp"}
+        )
+        self.lossless_checkbox.setEnabled(
+            not busy and self.output_format_combo.currentData() == "webp"
+        )
+        self.select_frame_checkbox.setEnabled(not busy)
+        self.frame_index_spin.setEnabled(
+            not busy and self.select_frame_checkbox.isChecked()
+        )
 
     def _sync_option_visibility(self) -> None:
         output_format = self.output_format_combo.currentData()

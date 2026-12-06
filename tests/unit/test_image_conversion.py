@@ -8,6 +8,7 @@ pytest.importorskip("PIL")
 from PIL import Image
 
 from app.core.errors import ConversionError, OutputExistsError
+from app.jobs import JobCancelledError
 from app.engines.base import ConversionRequest
 from app.engines.builtin import create_default_engine_registry
 from app.engines.image import ImageConversionEngine
@@ -276,7 +277,7 @@ def test_cancel_check_after_encoding_removes_partial_output(tmp_path):
             from app.jobs import JobCancelledError
             raise JobCancelledError("test cancellation")
 
-    with pytest.raises(Exception, match="test cancellation"):
+    with pytest.raises(JobCancelledError, match="test cancellation"):
         ImageConversionEngine().convert(
             ConversionRequest(
                 source,
