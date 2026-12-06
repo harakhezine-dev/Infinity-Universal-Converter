@@ -230,8 +230,8 @@ $LanguageCommandExitCode = $LASTEXITCODE
 # Tesseract 5.5.x prints language identifiers indented or on the same line
 # after the count header on some Windows builds. Match complete tokens rather
 # than requiring each language to occupy an unindented line by itself.
-$HasEnglishModel = $LanguageOutput -match "(?i)\\beng\\b"
-$HasMyanmarModel = $LanguageOutput -match "(?i)\\bmya\\b"
+$HasEnglishModel = $LanguageOutput -match "(?i)\beng\b"
+$HasMyanmarModel = $LanguageOutput -match "(?i)\bmya\b"
 if ($LanguageCommandExitCode -ne 0 -or -not $HasEnglishModel -or -not $HasMyanmarModel) {
     throw "Bundled OCR language-data verification failed (exit=$LanguageCommandExitCode, eng=$HasEnglishModel, mya=$HasMyanmarModel): $LanguageOutput"
 }
