@@ -179,10 +179,16 @@ CI artifact creation is not a substitute for:
 - Completion of Office conversion and OCR. A privacy-aware SQLite job metadata
   history store is now integrated; the history UI, export/deletion controls and
   configurable retention settings remain to be completed.
-- Windows handle-relative, no-replace output publication is implemented in the
-  current development branch using pinned native file/directory handles.
-  Its Windows CI race tests and independent security review must pass before
-  this can be treated as a closed security gate. Existing destination overwrite
+- Windows handle-relative, no-replace output publication currently uses
+  pinned native file/directory handles and `ntdll!NtSetInformationFile`
+  with `FileRenameInformation` (information class 10). The Win32
+  `SetFileInformationByHandle` wrapper returned `ERROR_INVALID_PARAMETER`
+  when passed a non-NULL `RootDirectory` on the hosted Windows runner, so the
+  implementation uses the native NT entry point rather than a path-based
+  fallback. The latest verified Windows CI run passed the focused publication
+  regression tests. Because this is an NT API dependency, test it on the
+  supported Windows client matrix and retain fail-closed behavior if it fails.
+  Independent security review is still required. Existing destination overwrite
   on Windows remains deliberately fail-closed.
 - Completion of the staged requirements in
   [release-readiness.md](release-readiness.md), including bundled Office/OCR
