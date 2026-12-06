@@ -127,3 +127,28 @@ def test_worker_rejects_empty_batch():
     manager = JobManager()
     with pytest.raises(ValueError, match="At least one"):
         ImageConversionBatchWorker([], manager, FakeConversionService())
+
+
+
+def test_worker_keeps_completed_result_when_cancel_arrives_after_publish(tmp_path):
+    manager, jobs = make_jobs(tmp_path, count=1)
+    token = manager.get_cancellation_token(jobs[0].job_id)
+
+    class LateCancelService:
+        def convert(self, request):
+            request.output_path.parent.mkdir(parents=True, exist_ok=True)
+            request.output_path.write_bytes(b"published")
+            token.request_cancel()
+            return type(
+                "Result",
+                (),
+                {"output_path": request.output_path},
+            )()
+
+    worker = ImageConversionBatchWorker(
+        jobs, manager, LateCancelService()
+    )
+    worker.run()
+
+    assert manager.get_job(jobs[0].job_id).status is JobStatus.COMPLETED
+    assert jobs[0].output_path.read_bytes() == b"published"

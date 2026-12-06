@@ -66,7 +66,10 @@ class ImageConversionBatchWorker(QRunnable):
                         cancellation_check=token.raise_if_cancelled,
                     )
                     result = self.service.convert(request)
-                    token.raise_if_cancelled()
+                    # ConversionService checks cancellation immediately before
+                    # publication. Once it returns, output is committed and the
+                    # job must finish as completed rather than be retroactively
+                    # marked cancelled by a late UI click.
                     self.manager.complete_job(job.job_id)
                     self.signals.job_succeeded.emit(
                         job.job_id, str(result.output_path)

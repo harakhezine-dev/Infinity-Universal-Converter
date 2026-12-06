@@ -29,7 +29,7 @@ def test_main_window_uses_myanmar_default_and_has_file_picker(qapp):
         app = create_application([])
         assert app.applicationName() == APP_SHORT_NAME
         assert app.applicationDisplayName() == APP_DISPLAY_NAME
-        assert window.add_files_button.text() == "ဖိုင်များရွေးရန်"
+        assert window.add_files_button.text() == "ပုံဖိုင်များထည့်ရန်"
         assert window.file_list.count() == 0
         assert not window.empty_label.isHidden()
     finally:
