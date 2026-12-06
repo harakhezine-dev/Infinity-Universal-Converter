@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import stat
+import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -12,6 +14,7 @@ from app.core.errors import SettingsError
 from app.core.paths import get_app_data_dir
 
 SETTINGS_SCHEMA_VERSION = 1
+MAX_SETTINGS_BYTES = 1024 * 1024
 SUPPORTED_LANGUAGES = {"my", "en"}
 SUPPORTED_THEMES = {"system", "light", "dark"}
 
@@ -68,38 +71,174 @@ class AppSettings:
 
 
 class SettingsStore:
-    """Load and save settings using an atomic replace in the same directory."""
+    """Load and save settings without following links or predictable temp paths."""
 
     def __init__(self, path: Path | str | None = None) -> None:
         self.path = Path(path) if path is not None else get_app_data_dir() / "settings.json"
 
+    @staticmethod
+    def _is_regular_non_reparse(info: os.stat_result) -> bool:
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+        return (
+            stat.S_ISREG(info.st_mode)
+            and not (getattr(info, "st_file_attributes", 0) & reparse_flag)
+        )
+
+    @staticmethod
+    def _same_identity(left: os.stat_result, right: os.stat_result) -> bool:
+        return bool(left.st_ino and right.st_ino) and (
+            left.st_dev,
+            left.st_ino,
+        ) == (right.st_dev, right.st_ino)
+
     def load(self) -> AppSettings:
-        if not self.path.exists():
-            return AppSettings()
         try:
-            raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise SettingsError(f"Could not read settings file: {self.path}") from exc
-        if not isinstance(raw, dict):
-            raise SettingsError("Settings file must contain a JSON object")
-        return AppSettings.from_dict(raw)
+            try:
+                expected = self.path.lstat()
+            except FileNotFoundError:
+                return AppSettings()
+
+            if not self._is_regular_non_reparse(expected):
+                raise SettingsError(
+                    "Settings path must be a regular non-symlink file"
+                )
+            if not expected.st_ino or expected.st_size > MAX_SETTINGS_BYTES:
+                raise SettingsError(
+                    "Settings file identity is unavailable or its size exceeds the limit"
+                )
+
+            flags = (
+                os.O_RDONLY
+                | getattr(os, "O_BINARY", 0)
+                | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_NONBLOCK", 0)
+            )
+            descriptor = os.open(self.path, flags)
+            try:
+                with os.fdopen(descriptor, "rb") as stream:
+                    descriptor = -1
+                    opened = os.fstat(stream.fileno())
+                    if (
+                        not self._is_regular_non_reparse(opened)
+                        or not self._same_identity(expected, opened)
+                        or opened.st_size != expected.st_size
+                        or getattr(opened, "st_mtime_ns", None)
+                        != getattr(expected, "st_mtime_ns", None)
+                        or getattr(opened, "st_ctime_ns", None)
+                        != getattr(expected, "st_ctime_ns", None)
+                    ):
+                        raise SettingsError(
+                            "Settings file changed or is unsafe while opening"
+                        )
+
+                    payload = stream.read(MAX_SETTINGS_BYTES + 1)
+                    if len(payload) > MAX_SETTINGS_BYTES:
+                        raise SettingsError("Settings file exceeds the 1 MiB size limit")
+
+                    after = os.fstat(stream.fileno())
+                    if (
+                        not self._same_identity(opened, after)
+                        or after.st_size != opened.st_size
+                        or getattr(after, "st_mtime_ns", None)
+                        != getattr(opened, "st_mtime_ns", None)
+                        or getattr(after, "st_ctime_ns", None)
+                        != getattr(opened, "st_ctime_ns", None)
+                        or len(payload) != after.st_size
+                    ):
+                        raise SettingsError(
+                            "Settings file changed while it was being read"
+                        )
+            finally:
+                if descriptor >= 0:
+                    os.close(descriptor)
+
+            try:
+                raw = json.loads(payload.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise SettingsError(
+                    f"Could not decode settings file: {self.path}"
+                ) from exc
+
+            if not isinstance(raw, dict):
+                raise SettingsError("Settings file must contain a JSON object")
+            return AppSettings.from_dict(raw)
+        except SettingsError:
+            raise
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise SettingsError(f"Could not safely read settings file: {self.path}") from exc
 
     def save(self, settings: AppSettings) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        temporary_path = self.path.with_name(self.path.name + ".tmp")
+        if not isinstance(settings, AppSettings):
+            raise SettingsError("settings must be an AppSettings instance")
+
+        temporary_path: Path | None = None
+        descriptor: int | None = None
         try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            parent_info = self.path.parent.lstat()
+            reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+            if (
+                not stat.S_ISDIR(parent_info.st_mode)
+                or getattr(parent_info, "st_file_attributes", 0) & reparse_flag
+                or not parent_info.st_ino
+            ):
+                raise SettingsError(
+                    "Settings directory must be a real directory with a stable identity"
+                )
+
+            try:
+                current_target = self.path.lstat()
+            except FileNotFoundError:
+                current_target = None
+            if (
+                current_target is not None
+                and not self._is_regular_non_reparse(current_target)
+            ):
+                raise SettingsError(
+                    "Settings destination must not be a symlink, reparse point or special file"
+                )
+
             payload = json.dumps(
                 asdict(settings), ensure_ascii=False, indent=2, sort_keys=True
+            ) + "\n"
+            encoded = payload.encode("utf-8")
+            if len(encoded) > MAX_SETTINGS_BYTES:
+                raise SettingsError("Settings payload exceeds the 1 MiB size limit")
+
+            descriptor, raw_path = tempfile.mkstemp(
+                prefix=f".{self.path.name}.",
+                suffix=".tmp",
+                dir=self.path.parent,
             )
-            with temporary_path.open("w", encoding="utf-8", newline="\n") as stream:
+            temporary_path = Path(raw_path)
+            with os.fdopen(
+                descriptor,
+                "w",
+                encoding="utf-8",
+                newline="\n",
+            ) as stream:
+                descriptor = None
                 stream.write(payload)
-                stream.write("\n")
                 stream.flush()
                 os.fsync(stream.fileno())
+
+            parent_after = self.path.parent.stat()
+            if not self._same_identity(parent_info, parent_after):
+                raise SettingsError(
+                    "Settings directory changed while writing the temporary file"
+                )
+
             os.replace(temporary_path, self.path)
-        except OSError as exc:
-            try:
-                temporary_path.unlink(missing_ok=True)
-            except OSError:
-                pass
-            raise SettingsError(f"Could not save settings file: {self.path}") from exc
+            temporary_path = None
+        except SettingsError:
+            raise
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise SettingsError(f"Could not safely save settings file: {self.path}") from exc
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
+            if temporary_path is not None:
+                try:
+                    temporary_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
