@@ -195,6 +195,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                     ocr_source,
                     ocr_output,
                     options={
+                        "operation": "ocr",
                         "languages": "eng",
                         "psm": 6,
                         "timeout_seconds": 180,
@@ -221,6 +222,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                     ocr_source,
                     ocr_pdf_output,
                     options={
+                        "operation": "ocr",
                         "languages": "eng",
                         "psm": 6,
                         "timeout_seconds": 180,
