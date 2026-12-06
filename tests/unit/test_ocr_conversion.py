@@ -350,7 +350,7 @@ def test_ocr_does_not_delete_file_created_by_another_writer(tmp_path, monkeypatc
 def test_ocr_runtime_manifest_checks_all_required_core_hashes(tmp_path):
     root = tmp_path / "runtime"
     tessdata = root / "tessdata"
-    tessdata.mkdir(parents=True)
+    (tessdata / "configs").mkdir(parents=True)
     files = {
         "tesseract.exe": b"binary",
         "tessdata/eng.traineddata": b"eng",
