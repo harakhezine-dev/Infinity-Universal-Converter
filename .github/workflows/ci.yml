@@ -60,8 +60,13 @@ jobs:
           git fetch origin "$BASE_REF"
           git diff --check "origin/$BASE_REF...HEAD"
 
+      - name: Export pinned dependency snapshot
+        run: |
+          python -c "from pathlib import Path; Path('build').mkdir(exist_ok=True)"
+          python -m pip freeze --all --exclude-editable > build/dependency-audit-requirements.txt
+
       - name: Audit installed Python dependencies
-        run: pip-audit --strict --local --skip-editable
+        run: pip-audit --strict --no-deps --requirement build/dependency-audit-requirements.txt
 
       - name: Run tests
         run: python -m pytest

@@ -63,8 +63,11 @@ The workflow performs, in order:
 2. Generation of a multi-resolution ICO from the repository's SVG.
 3. Generation of the Windows version resource from `pyproject.toml`.
 4. Collection of license files from the exact installed runtime wheels.
-5. Python package vulnerability audit against the current PyPI advisory database
-   and generation of a CycloneDX dependency report.
+5. Export of the fully installed package set (including transitive and build
+   dependencies), excluding the local editable IUC source distribution.
+6. Python package vulnerability audit against the current PyPI advisory database
+   using the exact exported versions, and generation of a CycloneDX dependency
+   report.
 6. PyInstaller one-folder build.
 6. NSIS installer build.
 7. Install/uninstall smoke test in an isolated temporary directory.

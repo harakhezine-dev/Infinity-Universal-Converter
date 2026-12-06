@@ -68,8 +68,8 @@ data directory. The pipeline creates installer, portable ZIP, source ZIP and
 SHA-256 checksums as an internal Actions artifact; it does not publish a
 GitHub Release or version tag.
 
-The CI pipeline audits Python dependencies with pip-audit and generates a
-CycloneDX dependency report. This does not replace native DLL/OS security
+The CI pipeline audits a pinned snapshot of installed Python dependencies with
+pip-audit and generates a CycloneDX dependency report. This does not replace native DLL/OS security
 review. The automated Windows packaging run is not a substitute for manual
 installation and GUI validation on actual Windows 10 and Windows 11 systems.
 
