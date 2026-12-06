@@ -299,6 +299,7 @@ class JobHistoryPanel(QWidget):
         )
         descriptor: int | None = None
         created = False
+        cleanup_created_file = False
         try:
             descriptor = os.open(
                 target,
@@ -346,11 +347,7 @@ class JobHistoryPanel(QWidget):
             self.status_label.setText(self._labels["export_exists"])
             return
         except (OSError, csv.Error, ValueError) as exc:
-            if created:
-                try:
-                    target.unlink(missing_ok=True)
-                except OSError:
-                    pass
+            cleanup_created_file = created
             self.status_label.setText(
                 f"{self._labels['unavailable']}: {exc}"
             )
@@ -358,6 +355,11 @@ class JobHistoryPanel(QWidget):
         finally:
             if descriptor is not None:
                 os.close(descriptor)
+            if cleanup_created_file:
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
         self.status_label.setText(
             f"{self._labels['export_saved']}: {target.name}"
