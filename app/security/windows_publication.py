@@ -195,7 +195,7 @@ def _rename_relative(
     # FILE_RENAME_INFO has trailing WCHAR FileName[1] and structure tail
     # padding. Allocate the native sizeof(struct) plus the variable filename
     # payload so the kernel receives a correctly sized, aligned buffer.
-    buffer_size = ctypes.sizeof(_FILE_RENAME_INFO) + len(encoded_name)
+    buffer_size = ctypes.sizeof(_FILE_RENAME_INFO_EX) + len(encoded_name)
     buffer = ctypes.create_string_buffer(buffer_size)
     information = ctypes.cast(
         buffer,
