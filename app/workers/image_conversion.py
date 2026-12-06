@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
@@ -45,6 +45,13 @@ class ImageConversionBatchWorker(QRunnable):
             job_id: dict(options)
             for job_id, options in (ephemeral_options or {}).items()
         }
+        # Take ownership of caller-provided mutable secrets immediately.
+        # This prevents a second live password copy being retained by the UI.
+        if isinstance(ephemeral_options, MutableMapping):
+            for values in ephemeral_options.values():
+                if isinstance(values, MutableMapping):
+                    values.clear()
+            ephemeral_options.clear()
         self.setAutoDelete(True)
 
     def _mark_cancelled(self, job_id: str) -> None:
