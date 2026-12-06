@@ -40,8 +40,7 @@ not as the Windows application runtime.
 Phase 4 is in progress. A built-in raster engine supports PNG, JPEG, WEBP, BMP
 and TIFF conversion. The PySide6 desktop workflow includes an image queue,
 output settings, background jobs, per-file status and cooperative cancellation.
-PDF, Office, OCR, persistent job history and Windows packaging remain in
-development; they are not claimed as completed features.
+Raster image conversion is available from the desktop UI. PDF render/split, page extraction, merge, lossless structural optimization and image-to-PDF engines are now in development and covered by tests. PDF UI integration, Office, OCR, persistent job history and Windows packaging remain incomplete.
 
 ## Author
 

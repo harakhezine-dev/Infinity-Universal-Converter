@@ -57,3 +57,21 @@ It is registered by `create_default_engine_registry()` and is invoked through
   checkpoints without coupling engine contracts to the Qt worker classes.
 - Batch progress counts completed files. It does not invent a percentage for
   internal image decode/encode work where the engine cannot report true progress.
+
+
+## Phase 5 — PDF engine
+
+The PDF engine uses pypdf for document structure operations and pypdfium2/PDFium
+for page rendering. PDF/image operations are invoked only through
+`ConversionService`. Multi-input requests are validated and snapshotted
+individually before engine execution; the service enforces a 1 GiB combined
+input ceiling and rejects duplicate file identities or output/input aliases.
+
+PDF render and split operations produce a ZIP archive because the conversion
+service publishes one verified output file per job. Each archive contains a
+manifest and numbered files. The UI must label these outputs as ZIP packages,
+not as a single image/PDF.
+
+Existing-output overwrite remains disabled on Windows. PDF rewriting may
+invalidate digital signatures or remove unsupported interactive structures;
+the original source is never modified.

@@ -1,0 +1,39 @@
+# Third-party notices — IUC desktop
+
+This file records the direct PDF-engine dependencies and release obligations.
+It is not a substitute for packaging the license files shipped by the actual
+wheel distributions used for a release.
+
+## Direct dependencies
+
+| Package | Pinned version | License |
+|---|---:|---|
+| pypdf | 7.2.0 | BSD-3-Clause |
+| pypdfium2 | 5.15.2 | Apache-2.0 / BSD-3-Clause |
+| PDFium bundled by pypdfium2 | Wheel-specific | BSD-style license plus third-party dependency licenses |
+| Pillow | 13.0.0 | MIT-CMU |
+
+## Binary redistribution requirement
+
+The pypdfium2 project explicitly states that PDFium's license and the licenses
+of PDFium's bundled dependencies must accompany binary distributions. The exact
+license inventory can vary with the wheel/build configuration.
+
+Before producing IUC EXE/installer/source release artifacts:
+
+1. Inspect the exact wheels installed in the Windows build environment.
+2. Copy the license texts and binary-build notices shipped by pypdfium2 into the
+   application third-party notices directory.
+3. Include pypdf's BSD-3-Clause license and Pillow's MIT-CMU license.
+4. Include Qt/PySide6 notices for the exact Qt modules and binaries bundled.
+5. Generate a complete, version-specific dependency inventory and verify that
+   all required notices are present in the installer and source ZIP.
+
+Do not claim the final installer is license-complete until this audit is done.
+
+## Upstream references
+
+- https://pypi.org/project/pypdf/
+- https://pypi.org/project/pypdfium2/
+- https://pypi.org/project/pillow/
+- https://pypdfium2-team.github.io/pypdfium2/readme.html
