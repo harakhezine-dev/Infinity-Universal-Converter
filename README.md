@@ -37,10 +37,34 @@ not as the Windows application runtime.
 
 ## Project Status
 
-Phase 4 is in progress. A built-in raster engine supports PNG, JPEG, WEBP, BMP
-and TIFF conversion. The PySide6 desktop workflow includes an image queue,
-output settings, background jobs, per-file status and cooperative cancellation.
-Raster image conversion is available from the desktop UI. PDF render/split, page extraction, merge, lossless structural optimization and image-to-PDF engines are now in development and covered by tests. PDF UI integration, Office, OCR, persistent job history and Windows packaging remain incomplete.
+The project is in active development. The current desktop application includes:
+
+- A PySide6 image-conversion tab for PNG, JPEG, WEBP, BMP and TIFF.
+- A separate PDF Tools tab integrated into the main window.
+- PDF-to-image rendering and PDF splitting as verified ZIP packages.
+- PDF page extraction, multi-file merge and lossless structural optimization.
+- Multi-image to multi-page PDF conversion.
+- Background batch jobs, per-file states, progress and cooperative cancellation.
+- Offline conversion engines using Pillow, pypdf and PDFium.
+
+The image and PDF workflows are covered by automated tests on Ubuntu and
+Windows GitHub Actions runners. Automated tests do not replace manual
+validation on supported Windows 10/11 installations or verification with
+representative business documents.
+
+The following release work remains incomplete:
+
+- Office document conversion (DOCX, XLSX, PPTX, CSV, TXT and Markdown).
+- English/Myanmar OCR and searchable-PDF workflows.
+- Persistent conversion history and retention management.
+- Windows EXE and installer packaging, startup checks and offline deployment tests.
+- Exact binary dependency license notices for the packaged Windows runtime.
+- Manual Windows 10/11 GUI validation, extended stress and memory testing.
+
+**Security limitation:** replacing an existing output file is deliberately
+unsupported on Windows at this stage. The application fails closed and asks
+the user to choose a new output filename rather than risk overwriting a file
+that may have changed concurrently.
 
 ## Author
 
