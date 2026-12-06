@@ -69,6 +69,20 @@ class JobManager:
         with self._lock:
             return self._repository.clear_terminal()
 
+    def delete_terminal_job(self, job_id: str) -> None:
+        """Delete a single completed/failed/cancelled job; preserve active work."""
+        with self._lock:
+            job = self._repository.get(job_id)
+            if job.status not in {
+                JobStatus.COMPLETED,
+                JobStatus.FAILED,
+                JobStatus.CANCELLED,
+            }:
+                raise JobError("Active job history cannot be deleted")
+            if not self._repository.delete_terminal(job_id):
+                raise JobError("Job history record is no longer terminal")
+            self._tokens.pop(job_id, None)
+
     def set_history_limit(self, max_entries: int) -> None:
         """Set the maximum retained terminal history record count."""
         with self._lock:
