@@ -125,6 +125,15 @@ class BaseConversionEngine(ABC):
             and target in self.supported_output_formats
         )
 
+    def can_convert_request(
+        self,
+        input_format: str,
+        output_format: str,
+        options: Mapping[str, Any] | None = None,
+    ) -> bool:
+        """Allow request-aware routing without changing the default format contract."""
+        return self.can_convert(input_format, output_format)
+
     @abstractmethod
     def convert(self, request: ConversionRequest) -> ConversionResult:
         """Write the requested output and report its exact byte size."""
