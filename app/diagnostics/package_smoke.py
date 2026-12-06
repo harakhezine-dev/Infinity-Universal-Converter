@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tempfile
+import traceback
 import zipfile
 from pathlib import Path
 
@@ -76,6 +77,11 @@ def run() -> int:
         application.processEvents()
         return 0
     except Exception:
+        error_path = Path(tempfile.gettempdir()) / "IUC-package-smoke-error.log"
+        try:
+            error_path.write_text(traceback.format_exc(), encoding="utf-8")
+        except OSError:
+            pass
         return 1
     finally:
         if window is not None:
