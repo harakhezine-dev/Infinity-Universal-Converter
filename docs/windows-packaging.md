@@ -46,12 +46,13 @@ later (x64) and Windows 11 (x64). Qt 6.12 is the last Qt release line that
 supports Windows 10; this is a technical compatibility statement, not an
 extension of Microsoft's Windows 10 lifecycle.
 
-Microsoft ended standard Windows 10 support on 2025-10-14. Eligible consumer
-devices enrolled in the Consumer Extended Security Updates (ESU) programme
-can receive security updates through 2027-10-12. Eligible commercial/education
-devices covered by ESU can receive critical/important security updates for up
-to three years, ending 2028-10-10. Devices not enrolled in an applicable ESU
-programme no longer receive standard Windows 10 security updates.
+Microsoft ended standard Windows 10 support on 2025-10-14. The Consumer
+Extended Security Updates (ESU) period ended on 2026-10-13. The later ESU dates
+(Year 2 through 2027-10-12 and Year 3 through 2028-10-10) apply to qualifying
+Windows 10 Enterprise, Education and Pro editions in commercial use with the
+appropriate ESU coverage; they do not extend ordinary consumer Windows 10
+coverage. Devices without an applicable lifecycle or commercial ESU path no
+longer receive regular Windows 10 security updates.
 
 Windows 11 x64 is the recommended target for ordinary deployment. Windows 10
 should only be used where the device remains covered by the applicable ESU
@@ -63,6 +64,7 @@ Sources:
 - [Qt 6.12 Windows supported configurations](https://doc.qt.io/qt-6.12/windows.html)
 - [Microsoft Windows 10 end of support](https://support.microsoft.com/en-us/windows/deployment/updates-lifecycle/windows-10-support-has-ended-on-october-14-2025)
 - [Microsoft Extended Security Updates lifecycle](https://learn.microsoft.com/en-us/lifecycle/faq/extended-security-updates)
+- [Qt's Windows 10 end-of-life guidance](https://www.qt.io/blog/windows-10-eol-plans-in-qt)
 
 ## Installer safety
 
