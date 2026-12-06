@@ -8,9 +8,7 @@ the destination parent again at the final publication step.
 from __future__ import annotations
 
 import ctypes
-import os
-import stat
-from pathlib import Path
+import osfrom pathlib import Path
 from typing import Any
 
 
@@ -215,8 +213,16 @@ def publish_no_replace(
         or Path(name).name != name
         or "/" in name
         or "\\" in name
+        or any(character in name for character in '<>:"|?*')
+        or any(ord(character) < 32 for character in name)
+        or name.endswith((" ", "."))
+        or name.split(".", 1)[0].upper() in {
+            "CON", "PRN", "AUX", "NUL",
+            *(f"COM{index}" for index in range(1, 10)),
+            *(f"LPT{index}" for index in range(1, 10)),
+        }
     ):
-        raise ValueError("Destination must have a plain filename component")
+        raise ValueError("Destination must have a valid plain Windows filename component")
     if not expected_parent_inode or not expected_stage_inode:
         raise OSError("Filesystem does not expose stable identities required for publication")
 
