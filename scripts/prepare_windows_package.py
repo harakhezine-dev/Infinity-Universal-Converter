@@ -223,6 +223,16 @@ def collect_runtime_licenses() -> dict[str, object]:
             "Could not locate license files in installed runtime wheels: "
             + ", ".join(missing)
         )
+
+    runtime_requirements = [
+        f"{package['name']}=={package['version']}" for package in packages
+    ]
+    runtime_requirements_path = BUILD_DIR / "runtime-dependency-requirements.txt"
+    runtime_requirements_path.write_text(
+        chr(10).join(runtime_requirements) + chr(10),
+        encoding="utf-8",
+        newline="",
+    )
     if pdfium_binary_license_count == 0:
         raise RuntimeError(
             "The pypdfium2 wheel contains no recognizable bundled license directory; "

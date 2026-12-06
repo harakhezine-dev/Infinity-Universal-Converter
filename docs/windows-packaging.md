@@ -88,24 +88,46 @@ The workflow performs, in order:
 2. Generation of a multi-resolution ICO from the repository's SVG.
 3. Generation of the Windows version resource from `pyproject.toml`.
 4. Collection of license files from the exact installed runtime wheels.
-5. Export of the fully installed package set (including transitive and build
-   dependencies), excluding the local editable IUC source distribution.
-6. Python package vulnerability audit against the current PyPI advisory database
-   using the exact exported versions, and generation of a CycloneDX dependency
-   report.
-7. PyInstaller one-folder build and inspection of its warning report.
-8. NSIS installer build.
-9. Install/uninstall smoke test in an isolated temporary directory.
-10. Shortcut target checks and execution of `IUC.exe --smoke-test`.
-11. PNG-to-JPEG, normal PDF-to-image ZIP and AES-256-encrypted PDF-to-image ZIP
+5. Export of the full installed build environment (including transitive,
+   test and build tools), excluding the local editable IUC source.
+6. Python package vulnerability audit and a build-environment CycloneDX SBOM
+   from that exact installed-package snapshot.
+7. Export of the exact eight pinned runtime distributions used by the frozen
+   application, including Qt Essentials, pypdf, cryptography and their runtime
+   support packages.
+8. Python package vulnerability audit and a separate runtime-only CycloneDX
+   SBOM from that exact eight-package snapshot.
+9. PyInstaller one-folder build and inspection of its warning report.
+10. NSIS installer build.
+11. Install/uninstall smoke test in an isolated temporary directory.
+12. Shortcut target checks and execution of `IUC.exe --smoke-test`.
+13. PNG-to-JPEG, normal PDF-to-image ZIP and AES-256-encrypted PDF-to-image ZIP
     conversions from the frozen executable.
-12. Verification that a sentinel file in the per-user application data
+14. Verification that a sentinel file in the per-user application data
     directory survives installation and uninstallation.
-13. Portable/source ZIP creation and SHA-256 checksum generation.
+15. Portable/source ZIP creation and SHA-256 checksum generation.
 
 A failed frozen-app smoke test writes its Python traceback to
 `%TEMP%\IUC-package-smoke-error.log`; the workflow uploads this file on
 failure when it exists.
+
+## Dependency SBOM scope
+
+Two separate CycloneDX documents are uploaded:
+
+- `build-environment-dependencies.cdx.json` represents the full installed
+  build/test environment from a pinned `pip freeze --all` snapshot. It
+  includes runtime, transitive, test and build packages; the local editable
+  IUC source distribution itself is excluded.
+- `runtime-dependencies.cdx.json` represents only the eight exact runtime
+  distributions bundled for the application. Its matching
+  `runtime-dependency-requirements.txt` is generated from the installed
+  wheel metadata during packaging.
+
+Both snapshots are audited against the current PyPI advisory database. The
+runtime-only SBOM is the relevant Python package inventory for the frozen
+application; the larger build-environment SBOM is retained for CI/toolchain
+provenance. Neither report scans native Qt/PDFium DLLs or Windows OS binaries.
 
 ## License and redistribution gates
 

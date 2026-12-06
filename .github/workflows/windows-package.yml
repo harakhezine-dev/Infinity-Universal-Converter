@@ -77,18 +77,26 @@ jobs:
           if (-not (Test-Path "build/windows/version_info.txt")) { throw "Version resource was not generated." }
           if (-not (Test-Path "build/windows/third_party_licenses/license-audit.json")) { throw "Runtime license audit was not generated." }
 
-      - name: Export pinned dependency snapshot
+      - name: Export build-environment dependency snapshot
         shell: pwsh
         run: |
-          python -m pip freeze --all --exclude-editable | Set-Content -LiteralPath "build/windows/dependency-audit-requirements.txt" -Encoding ascii
+          python -m pip freeze --all --exclude-editable | Set-Content -LiteralPath "build/windows/build-environment-dependency-requirements.txt" -Encoding ascii
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Audit Python dependencies and generate CycloneDX SBOM
+      - name: Audit build environment and generate CycloneDX SBOM
         shell: pwsh
         run: |
-          pip-audit --strict --no-deps --requirement build/windows/dependency-audit-requirements.txt --format cyclonedx-json --output build/windows/dependency-audit.cdx.json
+          pip-audit --strict --no-deps --requirement build/windows/build-environment-dependency-requirements.txt --format cyclonedx-json --output build/windows/build-environment-dependencies.cdx.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path "build/windows/dependency-audit.cdx.json" -PathType Leaf)) { throw "Dependency audit SBOM was not generated." }
+          if (-not (Test-Path "build/windows/build-environment-dependencies.cdx.json" -PathType Leaf)) { throw "Build-environment dependency SBOM was not generated." }
+
+      - name: Audit runtime dependencies and generate runtime SBOM
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "build/windows/runtime-dependency-requirements.txt" -PathType Leaf)) { throw "Runtime dependency snapshot was not generated." }
+          pip-audit --strict --no-deps --requirement build/windows/runtime-dependency-requirements.txt --format cyclonedx-json --output build/windows/runtime-dependencies.cdx.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "build/windows/runtime-dependencies.cdx.json" -PathType Leaf)) { throw "Runtime dependency SBOM was not generated." }
 
       - name: Build PyInstaller one-folder application
         shell: pwsh
@@ -163,8 +171,10 @@ jobs:
             dist/IUC-Source-*.zip
             dist/SHA256SUMS.txt
             build/windows/build-info.json
-            build/windows/dependency-audit.cdx.json
-            build/windows/dependency-audit-requirements.txt
+            build/windows/build-environment-dependencies.cdx.json
+            build/windows/build-environment-dependency-requirements.txt
+            build/windows/runtime-dependencies.cdx.json
+            build/windows/runtime-dependency-requirements.txt
             build/IUC/warn-IUC.txt
             build/windows/third_party_licenses/
           if-no-files-found: error
@@ -178,7 +188,7 @@ jobs:
           name: IUC-Windows-Failure-Diagnostics-${{ github.run_id }}
           path: |
             ${{ runner.temp }}/IUC-package-smoke-error.log
-            build/windows/dependency-audit.cdx.json
-            build/windows/dependency-audit-requirements.txt
+            build/windows/build-environment-dependencies.cdx.json
+            build/windows/build-environment-dependency-requirements.txt
           if-no-files-found: ignore
           retention-days: 7
