@@ -466,7 +466,8 @@ class PdfToolsPanel(QWidget):
         output_file = Path(output_path)
         tooltip = output_path
         label = f"Completed · {output_file.name}"
-        if self._job_operations.get(job_id) == "compress":
+        operation = self._job_operations.get(job_id) or job.options.get("operation")
+        if operation == "compress":
             input_bytes = job.input_path.stat().st_size
             output_bytes = output_file.stat().st_size
             delta = output_bytes - input_bytes
