@@ -284,9 +284,14 @@ def publish_no_replace(
         parent_handle = _open_handle(
             kernel32,
             parent,
-            # Microsoft recommends FILE_TRAVERSE | FILE_READ_ATTRIBUTES for
-            # RootDirectory to avoid a sharing conflict during the relative open.
-            access=_FILE_TRAVERSE | _FILE_READ_ATTRIBUTES,
+            # The destination directory must be traversable and grant
+            # FILE_ADD_FILE so the handle-relative rename can create a new
+            # directory entry. FILE_READ_ATTRIBUTES is needed for identity checks.
+            access=(
+                _FILE_ADD_FILE
+                | _FILE_TRAVERSE
+                | _FILE_READ_ATTRIBUTES
+            ),
             flags=_FILE_FLAG_BACKUP_SEMANTICS | _FILE_FLAG_OPEN_REPARSE_POINT,
             share=_FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
         )
