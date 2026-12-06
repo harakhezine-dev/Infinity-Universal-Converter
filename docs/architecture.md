@@ -25,3 +25,21 @@ The PySide6 window currently supports selecting files and displaying the selecte
 ## Dependencies and licensing
 
 The desktop extra pins PySide6 6.12.1 for reproducible CI. PySide6 is available under LGPL/GPL and commercial licensing choices. Before redistribution, the project must include the required notices and license texts, preserve applicable LGPL rights (including replacement/relinking requirements where applicable), and audit every Qt module and bundled binary. “Free to download” does not remove redistribution obligations.
+
+
+## Phase 3 — raster image conversion
+
+The first concrete built-in engine is `ImageConversionEngine` (`pillow-raster`).
+It is registered by `create_default_engine_registry()` and is invoked through
+`ConversionService`, not directly by UI code.
+
+- Supported inputs and outputs: PNG, JPEG/JPG, WEBP, BMP, TIFF/TIF.
+- Pillow decoding verifies the actual image format against the input extension.
+- A 40,000,000-pixel ceiling is enforced before full pixel decoding.
+- Multi-frame inputs/pages require an explicit `frame_index`; the engine never
+  silently discards additional frames.
+- JPEG and BMP outputs flatten transparency against a configurable background.
+- EXIF/XMP and unrelated metadata are intentionally not copied to output.
+- The engine is offline and does not fetch resources or use a network API.
+- Pillow is pinned in the desktop extra and must be included in redistribution
+  notices and the final dependency/license inventory.

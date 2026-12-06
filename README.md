@@ -37,8 +37,10 @@ not as the Windows application runtime.
 
 ## Project Status
 
-Fresh foundation stage. Runtime dependencies, licensing and packaging
-will be audited before production implementation.
+Phase 3 has started. The first built-in raster image engine supports PNG, JPEG,
+WEBP, BMP and TIFF conversion through the secure conversion service. PDF, Office,
+OCR, batch workflows and Windows packaging remain in development; they are not
+claimed as completed features.
 
 ## Author
 
