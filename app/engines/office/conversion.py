@@ -584,9 +584,12 @@ class OfficeConversionEngine(BaseConversionEngine):
         value = value_node.text or ""
         if kind == "s":
             try:
-                return shared_strings[int(value)]
-            except (ValueError, IndexError) as exc:
+                index = int(value)
+            except ValueError as exc:
                 raise ConversionError("XLSX contains an invalid shared-string index") from exc
+            if index < 0 or index >= len(shared_strings):
+                raise ConversionError("XLSX contains an invalid shared-string index")
+            return shared_strings[index]
         if kind == "b":
             if value not in {"0", "1"}:
                 raise ConversionError("XLSX contains an invalid boolean cell")
