@@ -176,10 +176,13 @@ CI artifact creation is not a substitute for:
   pip-audit report covers Python packages only.
 - Review of all third-party notices and the application source license.
 - A signed installer and executable for a trusted public distribution.
-- Completion of DOCX/XLSX/PPTX conversion, English/Myanmar OCR and
-  searchable-PDF workflows. The built-in text engine currently supports
-  bounded TXT-to-Markdown, TXT-to-CSV, Markdown-to-TXT, CSV-to-TXT and
-  CSV-to-Markdown operations; it does not claim all format-pair round trips.
+- Completion of layout-preserving DOCX/XLSX/PPTX conversion and
+  Office-to-PDF workflows, plus English/Myanmar OCR and searchable-PDF.
+  Current Office support is text-only extraction: DOCX/PPTX to TXT/Markdown
+  and XLSX to CSV/TSV/Markdown or all-sheet CSV ZIP. It uses the Python
+  standard library and does not render page/slide layouts or recalculate
+  formulas. The separate text engine supports bounded TXT-to-Markdown,
+  TXT-to-CSV, Markdown-to-TXT, CSV-to-TXT and CSV-to-Markdown operations.
   A privacy-aware SQLite job metadata store and History UI are integrated:
   browse, clear terminal records, change record-count retention, delete one
   terminal record and export metadata-only CSV. Age-based retention, filtering
