@@ -33,9 +33,10 @@ tests, packaged-application tests, and Windows client acceptance evidence.
       alias checks exist in the current architecture.
 - [x] POSIX publication uses pinned directory descriptors and atomic rename
       primitives.
-- [ ] Windows publication must use pinned native directory/file handles,
-      reject reparse points, and publish atomically without replacing a file
-      that appeared concurrently.
+- [x] Windows publication implementation now uses pinned native file/directory
+      handles, rejects reparse points, and requests a no-replace atomic rename.
+      This remains provisional until Windows CI confirms the native identity
+      comparisons and all regression tests.
 - [ ] Windows race tests must cover parent-directory replacement, destination
       creation, staged-file substitution, reparse points and cleanup failures.
 - [ ] Add limits and adversarial tests for ZIP/XML package bombs, malformed
@@ -119,9 +120,11 @@ open.
       compression/optimization and encrypted PDF flows with explicit limits.
 - [ ] Implement English and Myanmar OCR to text and searchable PDF; measure
       printed-document accuracy on a fixed representative corpus.
-- [ ] Add persistent job history using a versioned local SQLite schema.
-- [ ] Implement retention settings, history deletion/export, recovery after
-      restart, and privacy-aware logs.
+- [x] Add persistent job metadata history using a versioned local SQLite schema.
+      Conversion options and passwords are intentionally excluded; interrupted
+      running jobs are marked failed on next startup.
+- [ ] Add history browsing, deletion/export, user-configurable retention,
+      and privacy-aware logs.
 - [ ] Verify cancellation terminates child processes and never publishes
       partial results.
 - [ ] Provide batch processing, queue progress, output opening/location actions,
