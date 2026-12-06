@@ -7,6 +7,7 @@ from app.core.errors import ConversionError, OutputExistsError
 from app.engines.base import BaseConversionEngine, ConversionRequest, ConversionResult
 from app.engines.registry import EngineRegistry
 from app.services.conversion_service import ConversionService
+from app.security.errors import InvalidOutputPathError
 
 
 class CopyTextEngine(BaseConversionEngine):
@@ -187,7 +188,7 @@ def test_service_rejects_duplicate_hardlink_inputs(tmp_path):
 def test_service_rejects_output_aliasing_secondary_input(tmp_path):
     first = tmp_path / "first.txt"
     second = tmp_path / "second.txt"
-    output_alias = tmp_path / "secondary-alias.txt"
+    output_alias = tmp_path / "secondary-alias.md"
     first.write_text("first", encoding="utf-8")
     second.write_text("second", encoding="utf-8")
     try:
@@ -198,7 +199,7 @@ def test_service_rejects_output_aliasing_secondary_input(tmp_path):
     registry = EngineRegistry()
     registry.register(CopyTextEngine())
 
-    with pytest.raises(Exception, match="input files"):
+    with pytest.raises(InvalidOutputPathError, match="input files"):
         ConversionService(registry).convert(
             ConversionRequest(
                 first,

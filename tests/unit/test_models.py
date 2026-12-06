@@ -141,8 +141,7 @@ def test_conversion_job_preserves_additional_input_paths(tmp_path):
     "additional",
     [
         "second.pdf",
-        (Path("first.pdf"),),
-        (Path("second.pdf"),) * 51,
+        tuple(Path(f"secondary-{index}.pdf") for index in range(51)),
     ],
 )
 def test_conversion_job_rejects_invalid_additional_inputs(tmp_path, additional):
@@ -151,4 +150,14 @@ def test_conversion_job_rejects_invalid_additional_inputs(tmp_path, additional):
             input_path=tmp_path / "first.pdf",
             output_path=tmp_path / "output.pdf",
             additional_input_paths=additional,
+        )
+
+
+def test_conversion_job_rejects_duplicate_primary_and_additional_path(tmp_path):
+    primary = tmp_path / "first.pdf"
+    with pytest.raises(ValueError, match="unique"):
+        ConversionJob(
+            input_path=primary,
+            output_path=tmp_path / "output.pdf",
+            additional_input_paths=(primary,),
         )
