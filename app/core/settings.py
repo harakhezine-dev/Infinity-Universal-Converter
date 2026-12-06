@@ -91,6 +91,29 @@ class SettingsStore:
             left.st_ino,
         ) == (right.st_dev, right.st_ino)
 
+    @staticmethod
+    def _same_snapshot(before: os.stat_result, after: os.stat_result) -> bool:
+        """Compare stable file metadata across a descriptor open/read.
+
+        Windows reports st_ctime as file creation time (and its lstat/fstat
+        precision may differ), unlike POSIX where it is metadata-change time.
+        On Windows, identity + size + mtime are used; POSIX additionally checks
+        ctime to detect metadata changes while reading.
+        """
+        if (
+            not SettingsStore._same_identity(before, after)
+            or before.st_size != after.st_size
+            or getattr(before, "st_mtime_ns", None)
+            != getattr(after, "st_mtime_ns", None)
+        ):
+            return False
+        if os.name != "nt":
+            return (
+                getattr(before, "st_ctime_ns", None)
+                == getattr(after, "st_ctime_ns", None)
+            )
+        return True
+
     def load(self) -> AppSettings:
         try:
             try:
@@ -120,12 +143,7 @@ class SettingsStore:
                     opened = os.fstat(stream.fileno())
                     if (
                         not self._is_regular_non_reparse(opened)
-                        or not self._same_identity(expected, opened)
-                        or opened.st_size != expected.st_size
-                        or getattr(opened, "st_mtime_ns", None)
-                        != getattr(expected, "st_mtime_ns", None)
-                        or getattr(opened, "st_ctime_ns", None)
-                        != getattr(expected, "st_ctime_ns", None)
+                        or not self._same_snapshot(expected, opened)
                     ):
                         raise SettingsError(
                             "Settings file changed or is unsafe while opening"
@@ -137,12 +155,7 @@ class SettingsStore:
 
                     after = os.fstat(stream.fileno())
                     if (
-                        not self._same_identity(opened, after)
-                        or after.st_size != opened.st_size
-                        or getattr(after, "st_mtime_ns", None)
-                        != getattr(opened, "st_mtime_ns", None)
-                        or getattr(after, "st_ctime_ns", None)
-                        != getattr(opened, "st_ctime_ns", None)
+                        not self._same_snapshot(opened, after)
                         or len(payload) != after.st_size
                     ):
                         raise SettingsError(
