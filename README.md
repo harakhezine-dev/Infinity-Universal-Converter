@@ -88,7 +88,10 @@ The following release work remains incomplete:
 
 - Office document conversion (DOCX, XLSX, PPTX, CSV, TXT and Markdown).
 - English/Myanmar OCR and searchable-PDF workflows.
-- Persistent conversion history and retention management.
+- A privacy-aware SQLite job metadata store is now integrated into the desktop
+  startup path. It excludes conversion options/passwords and recovers interrupted
+  running jobs; history browsing, deletion/export and user-configurable retention
+  controls remain incomplete.
 - Manual Windows 10 (1809+ with applicable ESU) / Windows 11 GUI validation,
   representative business documents, extended stress and memory testing.
 - Release-specific review of all bundled Qt, PDFium, cryptography, cffi,
@@ -98,11 +101,10 @@ The following release work remains incomplete:
   `LICENSE` file has been selected yet.
 - Code signing and an approved public release process.
 
-**Windows output security:** the current work adds handle-relative, no-replace
-publication using pinned native file and directory handles. Windows existing-file
-overwrite remains deliberately fail-closed. This implementation is awaiting
-Windows CI validation and security review; it must not be treated as production
-approved until those checks pass.
+**Windows output security:** handle-relative, no-replace publication now uses
+native Win32 file/directory identities and pinned handles. Windows existing-file
+overwrite remains deliberately fail-closed. Windows race tests and independent
+security review are still required before this gate can be closed.
 
 The staged release gates and the one-install/offline engine bundling contract are
 tracked in [docs/release-readiness.md](docs/release-readiness.md).
