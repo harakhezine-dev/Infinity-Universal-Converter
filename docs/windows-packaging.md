@@ -26,7 +26,9 @@ period. No public Release or tag is created automatically.
 The build uses:
 
 - Python 3.12 (the project runtime range).
+- Setuptools 84.2.1 for the source build backend.
 - PyInstaller 6.22.3 in one-folder mode.
+- pip-audit 2.10.1 for the Python dependency vulnerability scan.
 - The pinned PySide6-Essentials, Pillow, pypdf, cryptography, cffi, pycparser
   and pypdfium2 dependencies from `pyproject.toml`.
 - NSIS 3.13 for the self-contained per-user installer.
@@ -61,7 +63,9 @@ The workflow performs, in order:
 2. Generation of a multi-resolution ICO from the repository's SVG.
 3. Generation of the Windows version resource from `pyproject.toml`.
 4. Collection of license files from the exact installed runtime wheels.
-5. PyInstaller one-folder build.
+5. Python package vulnerability audit against the current PyPI advisory database
+   and generation of a CycloneDX dependency report.
+6. PyInstaller one-folder build.
 6. NSIS installer build.
 7. Install/uninstall smoke test in an isolated temporary directory.
 8. Shortcut target checks and execution of `IUC.exe --smoke-test`.
@@ -116,6 +120,8 @@ CI artifact creation is not a substitute for:
   the last Qt release line that supports Windows 10.
 - Verification with representative user documents and large files.
 - Long-duration stress, memory and cancellation tests.
+- Security review of native Windows DLLs and OS-level attack surfaces. The
+  pip-audit report covers Python packages only.
 - Review of all third-party notices and the application source license.
 - A signed installer and executable for a trusted public distribution.
 - Completion of Office conversion, OCR and persistent job history.

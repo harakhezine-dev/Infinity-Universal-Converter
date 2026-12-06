@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=75"]
+requires = ["setuptools==84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -15,6 +15,7 @@ dependencies = []
 [project.optional-dependencies]
 dev = [
     "pytest>=8.3,<10",
+    "pip-audit==2.10.1",
 ]
 desktop = [
     "PySide6-Essentials==6.12.1",
