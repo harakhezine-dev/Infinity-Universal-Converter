@@ -11,6 +11,8 @@ import pytest
 
 pytest.importorskip("PIL")
 from PIL import Image
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.core.errors import ConversionError, OutputExistsError, UnsupportedConversionError
 from app.engines.base import ConversionRequest
@@ -19,28 +21,48 @@ from app.engines.ocr import OCRConversionEngine, TesseractRuntime
 from app.jobs.errors import JobCancelledError
 
 
+def _write_searchable_pdf(path: Path, text: str = "OCR SEARCHABLE PDF") -> None:
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=612, height=792)
+    font = writer._add_object(
+        DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+            NameObject("/Encoding"): NameObject("/WinAnsiEncoding"),
+        })
+    )
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font})
+    })
+    stream = DecodedStreamObject()
+    stream.set_data(f"BT /F1 12 Tf 50 750 Td ({text}) Tj ET".encode("ascii"))
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    with path.open("wb") as output:
+        writer.write(output)
+
+
 class _CompletedProcess:
-    def __init__(self, args, kwargs, *, return_code=0, text="Detected English / မြန်မာစာ\n"):
+    def __init__(
+        self,
+        args,
+        kwargs,
+        *,
+        return_code=0,
+        text="Detected English / မြန်မာစာ\\n",
+        write_output=True,
+    ):
         self.args = args
         self.kwargs = kwargs
         self.return_code = return_code
         self.terminated = False
-        output_base = Path(args[2])
-        output_base.with_suffix(".txt").write_text(text, encoding="utf-8")
-
-    def poll(self):
-        return self.return_code
-
-    def terminate(self):
-        self.terminated = True
-        self.return_code = 1
-
-    def wait(self, timeout=None):
-        return self.return_code
-
-    def kill(self):
-        self.terminated = True
-        self.return_code = -9
+        if write_output:
+            output_base = Path(args[2])
+            output_format = args[-1]
+            if output_format == "pdf":
+                _write_searchable_pdf(output_base.with_suffix(".pdf"))
+            else:
+                output_base.with_suffix(".txt").write_text(text, encoding="utf-8")
 
 
 class _RunningProcess:
@@ -85,19 +107,29 @@ def _request(source: Path, output: Path, **options) -> ConversionRequest:
     return ConversionRequest(source, output, options=options)
 
 
-def test_default_registry_registers_ocr_engine_and_exact_conversion_pair():
+def test_default_registry_routes_pdf_and_searchable_ocr_without_ambiguity():
     registry = create_default_engine_registry()
     assert registry.find("png", "txt").engine_id == "tesseract-bundled-ocr"
+    assert registry.find("png", "pdf").engine_id == "pypdf-pdfium"
+    assert registry.find(
+        "png",
+        "pdf",
+        options={"operation": "ocr", "languages": "eng"},
+    ).engine_id == "tesseract-bundled-ocr"
     with pytest.raises(UnsupportedConversionError):
         registry.find("pdf", "txt")
 
 
-def test_ocr_accepts_only_raster_image_to_text():
+def test_ocr_requires_explicit_operation_for_searchable_pdf():
     engine = OCRConversionEngine()
     assert engine.can_convert("png", "txt")
     assert engine.can_convert(".jpeg", ".txt")
     assert not engine.can_convert("pdf", "txt")
     assert not engine.can_convert("png", "pdf")
+    assert engine.can_convert_request(
+        "png", "pdf", {"operation": "ocr", "languages": "eng"}
+    )
+    assert not engine.can_convert_request("png", "pdf", {"languages": "eng"})
     assert not engine.can_convert("docx", "txt")
 
 
@@ -139,7 +171,7 @@ def test_ocr_normalizes_webp_and_transparent_pixels_to_png(tmp_path):
     runtime = _runtime(tmp_path)
     observed = {}
 
-    def fake_popen(args, kwargs):
+    def fake_popen(args, **kwargs):
         with Image.open(args[1]) as normalized:
             observed["format"] = normalized.format
             observed["mode"] = normalized.mode
@@ -154,6 +186,48 @@ def test_ocr_normalizes_webp_and_transparent_pixels_to_png(tmp_path):
     assert observed["mode"] == "RGB"
     assert observed["pixel"] == (255, 255, 255)
     assert output.is_file()
+
+
+def test_ocr_writes_a_verified_searchable_pdf(tmp_path):
+    source = _png(tmp_path / "source.png")
+    output = tmp_path / "searchable.pdf"
+    runtime = _runtime(tmp_path)
+    calls = {}
+
+    def fake_popen(args, **kwargs):
+        calls["args"] = args
+        return _CompletedProcess(args, kwargs)
+
+    engine = OCRConversionEngine(runtime, popen_factory=fake_popen)
+    result = engine.convert(
+        _request(source, output, operation="ocr", languages="eng", psm=6)
+    )
+
+    reader = PdfReader(output, strict=True)
+    assert len(reader.pages) == 1
+    assert "OCR SEARCHABLE PDF" in reader.pages[0].extract_text()
+    assert calls["args"][-1] == "pdf"
+    assert result.bytes_written == output.stat().st_size
+
+
+def test_ocr_rejects_searchable_pdf_without_text_layer(tmp_path):
+    source = _png(tmp_path / "source.png")
+    output = tmp_path / "empty.pdf"
+    runtime = _runtime(tmp_path)
+
+    def fake_popen(args, **kwargs):
+        writer = PdfWriter()
+        writer.add_blank_page(width=612, height=792)
+        with Path(args[2]).with_suffix(".pdf").open("wb") as stream:
+            writer.write(stream)
+        return _CompletedProcess(args, kwargs, write_output=False)
+
+    engine = OCRConversionEngine(runtime, popen_factory=fake_popen)
+    with pytest.raises(ConversionError, match="searchable text"):
+        engine.convert(
+            _request(source, output, operation="ocr", languages="eng")
+        )
+    assert not output.exists()
 
 
 def test_ocr_never_overwrites_existing_output(tmp_path):
@@ -320,7 +394,7 @@ def test_ocr_runtime_manifest_rejects_modified_language_data(tmp_path):
         }),
         encoding="utf-8",
     )
-    (runtime.tessdata / "mya.traineddata").write_bytes(b"tampered data")
+    (runtime.tessdata / "mya.traineddata").write_bytes(b"bad")
 
     with pytest.raises(ConversionError, match="integrity validation"):
         TesseractRuntime.from_root(runtime.root)
