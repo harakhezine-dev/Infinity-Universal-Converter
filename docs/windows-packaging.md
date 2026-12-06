@@ -176,7 +176,9 @@ CI artifact creation is not a substitute for:
   pip-audit report covers Python packages only.
 - Review of all third-party notices and the application source license.
 - A signed installer and executable for a trusted public distribution.
-- Completion of Office conversion, OCR and persistent job history.
+- Completion of Office conversion and OCR. A privacy-aware SQLite job metadata
+  history store is now integrated; the history UI, export/deletion controls and
+  configurable retention settings remain to be completed.
 - Windows handle-relative, no-replace output publication is implemented in the
   current development branch using pinned native file/directory handles.
   Its Windows CI race tests and independent security review must pass before
