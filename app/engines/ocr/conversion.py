@@ -385,6 +385,8 @@ class OCRConversionEngine(BaseConversionEngine):
         cancellation_check: Callable[[], None] | None,
         output_format: str,
     ) -> None:
+        if output_format not in {"txt", "pdf"}:
+            raise ConversionError(f"Unsupported OCR output format: {output_format}")
         args = [
             str(runtime.executable),
             str(input_path),
@@ -397,8 +399,11 @@ class OCRConversionEngine(BaseConversionEngine):
             str(psm),
             "--tessdata-dir",
             str(runtime.tessdata),
-            output_format,
         ]
+        # Tesseract writes UTF-8 text by default. The "pdf" config is needed
+        # only for searchable PDF output; "txt" is not a valid config file.
+        if output_format == "pdf":
+            args.append("pdf")
         creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
             process = self._popen(
