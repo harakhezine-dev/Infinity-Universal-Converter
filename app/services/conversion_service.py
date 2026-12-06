@@ -14,6 +14,10 @@ from app.engines.base import ConversionRequest, ConversionResult
 from app.engines.registry import EngineRegistry
 from app.security.errors import InvalidOutputPathError
 from app.security.path_validator import PathValidator, ValidatedOutput
+from app.security.windows_publication import (
+    get_windows_file_identity,
+    publish_no_replace,
+)
 
 
 class _StagingRecoveryRequired(ConversionError):
@@ -94,6 +98,13 @@ class ConversionService:
         ):
             raise InvalidOutputPathError(
                 "Output directory identity changed during conversion"
+            )
+        if (
+            initial.parent_native_identity is not None
+            and current.parent_native_identity != initial.parent_native_identity
+        ):
+            raise InvalidOutputPathError(
+                "Native Windows output-directory identity changed during conversion"
             )
 
         if initial.exists:
@@ -241,23 +252,10 @@ class ConversionService:
             )
 
         if os.name == "nt":
-            # os.replace would overwrite a destination created after validation.
-            # Windows has no compare-and-swap replacement in the stdlib; fail
-            # closed for existing targets and publish new targets no-replace.
             if destination.exists:
                 raise OutputExistsError(
                     "Secure overwrite of an existing output is not supported "
                     "on Windows yet; choose a new output filename"
-                )
-
-            parent_info = parent.stat()
-            if not ConversionService._same_identity(
-                destination.parent_device,
-                destination.parent_inode,
-                parent_info,
-            ):
-                raise InvalidOutputPathError(
-                    "Output directory changed before publication"
                 )
 
             current_stage = staged_output.lstat()
@@ -271,10 +269,35 @@ class ConversionService:
                     "Staged output changed immediately before publication"
                 )
 
-            # Windows os.rename is atomic and fails if the destination exists.
-            # Keep this no-replace behavior; secure existing-target replacement
-            # remains deliberately unsupported on Windows.
-            os.rename(staged_output, final_path)
+            # The Windows publisher pins both the staged file and destination
+            # directory with native handles. It performs a no-replace rename
+            # relative to the pinned directory handle, closing the path-based
+            # parent replacement race left by os.rename().
+            try:
+                publish_no_replace(
+                    staged_output,
+                    final_path,
+                    expected_parent_identity=(
+                        destination.parent_native_identity
+                        if destination.parent_native_identity is not None
+                        else get_windows_file_identity(
+                            parent,
+                            expect_directory=True,
+                        )
+                    ),
+                    expected_stage_identity=get_windows_file_identity(
+                        staged_output,
+                        expect_directory=False,
+                    ),
+                )
+            except FileExistsError as exc:
+                raise OutputExistsError(
+                    f"Output file appeared during conversion: {final_path}"
+                ) from exc
+            except OSError as exc:
+                raise InvalidOutputPathError(
+                    f"Safe Windows output publication failed: {exc}"
+                ) from exc
         else:
             supports_dir_fd = getattr(os, "supports_dir_fd", set())
             required_dir_fd_functions = (os.open, os.stat, os.unlink)
@@ -506,6 +529,7 @@ class ConversionService:
         engine = self._registry.find(
             request.input_format,
             request.output_format,
+            options=request.options,
         )
 
         source_paths = (request.input_path, *request.additional_input_paths)

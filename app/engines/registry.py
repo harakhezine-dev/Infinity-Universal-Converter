@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any, Mapping
+
 from app.core.errors import (
     AmbiguousEngineError,
     DuplicateEngineError,
@@ -33,13 +35,21 @@ class EngineRegistry:
     def all(self) -> tuple[BaseConversionEngine, ...]:
         return tuple(self._engines.values())
 
-    def find(self, input_format: str, output_format: str) -> BaseConversionEngine:
+    def find(
+        self,
+        input_format: str,
+        output_format: str,
+        *,
+        options: Mapping[str, Any] | None = None,
+    ) -> BaseConversionEngine:
+        """Resolve an engine using formats plus explicit request intent."""
         source = normalize_format(input_format)
         target = normalize_format(output_format)
+        request_options = dict(options or {})
         matches = [
             engine
             for engine in self._engines.values()
-            if engine.can_convert(source, target)
+            if engine.can_convert_request(source, target, request_options)
         ]
         if not matches:
             raise UnsupportedConversionError(

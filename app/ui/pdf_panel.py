@@ -63,6 +63,9 @@ class PdfToolsPanel(QWidget):
         self._active_worker: ConversionBatchWorker | None = None
         self._active_jobs: list[str] = []
         self._job_items: dict[str, list[QListWidgetItem]] = {}
+        # Runtime-only operation labels keep history storage free of options
+        # (including ephemeral secrets) while preserving completion reporting.
+        self._job_operations: dict[str, str] = {}
         self.setAcceptDrops(True)
         self._my = settings.language == "my"
         self._labels = {
@@ -397,6 +400,10 @@ class PdfToolsPanel(QWidget):
             return
 
         self._active_jobs = [job.job_id for job in jobs]
+        operation = self._operation()
+        self._job_operations = {
+            job.job_id: operation for job in jobs
+        }
         self._job_items.clear()
         if len(jobs) == 1 and len(self._selected_paths()) > 1:
             items = [self.file_list.item(i) for i in range(self.file_list.count())]
@@ -459,7 +466,8 @@ class PdfToolsPanel(QWidget):
         output_file = Path(output_path)
         tooltip = output_path
         label = f"Completed · {output_file.name}"
-        if job.options.get("operation") == "compress":
+        operation = self._job_operations.get(job_id) or job.options.get("operation")
+        if operation == "compress":
             input_bytes = job.input_path.stat().st_size
             output_bytes = output_file.stat().st_size
             delta = output_bytes - input_bytes
@@ -496,6 +504,7 @@ class PdfToolsPanel(QWidget):
     def _on_finished(self) -> None:
         self._active_worker = None
         self._active_jobs = []
+        self._job_operations.clear()
         self._update_controls()
         self.progress_label.setText(self._labels["batch_done"])
 

@@ -1,0 +1,333 @@
+"""Prepare reproducible Windows packaging resources."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import sys
+import tomllib
+from importlib import metadata
+from pathlib import Path, PurePosixPath
+
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD_DIR = ROOT / "build" / "windows"
+LICENSE_DIR = BUILD_DIR / "third_party_licenses"
+RUNTIME_DISTRIBUTIONS = (
+    "PySide6_Essentials",
+    "shiboken6",
+    "Pillow",
+    "pypdf",
+    "cryptography",
+    "cffi",
+    "pycparser",
+    "pypdfium2",
+)
+LICENSE_MARKERS = ("license", "licence", "copying", "copyright", "notice")
+
+
+def project_version() -> str:
+    """Read and validate the version from the project configuration."""
+    with (ROOT / "pyproject.toml").open("rb") as stream:
+        project = tomllib.load(stream)["project"]
+    version = str(project["version"])
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        raise ValueError(f"Unsupported release version format: {version!r}")
+    return version
+
+
+def create_icon() -> Path:
+    """Render the repository SVG into a multi-resolution Windows ICO."""
+    from io import BytesIO
+
+    from PIL import Image as PillowImage
+    from PySide6.QtCore import QBuffer, QIODevice, Qt
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
+    from PySide6.QtWidgets import QApplication
+
+    QApplication.instance() or QApplication(["IUC-build-assets"])
+    svg_path = ROOT / "app" / "assets" / "iuc.svg"
+    if not svg_path.is_file():
+        raise FileNotFoundError(f"Application SVG icon not found: {svg_path}")
+
+    renderer = QSvgRenderer(str(svg_path))
+    if not renderer.isValid():
+        raise RuntimeError("The application SVG icon is invalid")
+
+    image = QImage(1024, 1024, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(image)
+    try:
+        renderer.render(painter)
+    finally:
+        painter.end()
+
+    buffer = QBuffer()
+    if not buffer.open(QIODevice.OpenModeFlag.WriteOnly):
+        raise RuntimeError("Could not allocate an in-memory PNG buffer")
+    try:
+        if not image.save(buffer, "PNG"):
+            raise RuntimeError("Could not render the SVG icon to PNG")
+        png_data = bytes(buffer.data())
+    finally:
+        buffer.close()
+
+    BUILD_DIR.mkdir(parents=True, exist_ok=True)
+    icon_path = BUILD_DIR / "IUC.ico"
+    with PillowImage.open(BytesIO(png_data)) as rendered:
+        rendered.save(
+            icon_path,
+            format="ICO",
+            sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+        )
+    return icon_path
+
+
+def create_version_resource(version: str) -> Path:
+    """Generate PyInstaller's Windows executable version resource."""
+    version_tuple = tuple(int(item) for item in version.split(".")) + (0,)
+    version_info = f'''# UTF-8 version resource generated from pyproject.toml.
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers={version_tuple},
+    prodvers={version_tuple},
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0)
+  ),
+  kids=[
+    StringFileInfo([
+      StringTable(
+        '040904B0',
+        [
+          StringStruct('CompanyName', 'Aung Myint Mo'),
+          StringStruct('FileDescription', 'Infinity Universal Converter'),
+          StringStruct('FileVersion', '{version}'),
+          StringStruct('InternalName', 'IUC'),
+          StringStruct('LegalCopyright', 'Copyright (c) Aung Myint Mo'),
+          StringStruct('OriginalFilename', 'IUC.exe'),
+          StringStruct('ProductName', 'Infinity Universal Converter'),
+          StringStruct('ProductVersion', '{version}')
+        ]
+      )
+    ]),
+    VarFileInfo([VarStruct('Translation', [1033, 1200])])
+  ]
+)
+'''
+    output = BUILD_DIR / "version_info.txt"
+    output.write_text(version_info, encoding="utf-8", newline="\n")
+    return output
+
+
+def _safe_relative_path(value: str) -> PurePosixPath:
+    relative = PurePosixPath(value.replace("\\", "/"))
+    if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
+        raise ValueError(f"Unsafe installed distribution file path: {value!r}")
+    return relative
+
+
+def collect_runtime_licenses() -> dict[str, object]:
+    """Copy license texts shipped by the exact installed runtime wheels."""
+    if LICENSE_DIR.exists():
+        shutil.rmtree(LICENSE_DIR)
+    LICENSE_DIR.mkdir(parents=True, exist_ok=True)
+
+    packages: list[dict[str, object]] = []
+    missing: list[str] = []
+    pdfium_binary_license_count = 0
+
+    for distribution_name in RUNTIME_DISTRIBUTIONS:
+        try:
+            distribution = metadata.distribution(distribution_name)
+        except metadata.PackageNotFoundError as exc:
+            raise RuntimeError(
+                f"Required runtime distribution is not installed: {distribution_name}"
+            ) from exc
+
+        package_label = distribution.metadata.get("Name") or distribution_name
+        destination_root = LICENSE_DIR / re.sub(
+            r"[^A-Za-z0-9_.-]+", "_", package_label
+        )
+        copied: list[str] = []
+
+        for entry in distribution.files or ():
+            try:
+                relative = _safe_relative_path(str(entry))
+            except ValueError:
+                # Ignore unsafe metadata entries. Never copy a path that could
+                # escape the isolated license directory.
+                continue
+            folded_parts = tuple(part.casefold() for part in relative.parts)
+            filename = relative.name.casefold()
+            is_license = (
+                any("licenses" == part or "build_licenses" in part for part in folded_parts)
+                or any(marker in filename for marker in LICENSE_MARKERS)
+            )
+            if not is_license:
+                continue
+
+            source = Path(distribution.locate_file(entry))
+            try:
+                if source.is_symlink() or not source.is_file():
+                    continue
+                source_root = Path(distribution.locate_file("")).resolve()
+                resolved_source = source.resolve(strict=True)
+                if not resolved_source.is_relative_to(source_root):
+                    raise ValueError(
+                        f"Wheel license path escaped its distribution: {entry!s}"
+                    )
+                payload = resolved_source.read_bytes()
+            except FileNotFoundError:
+                continue
+            except OSError:
+                continue
+            if not payload or b"\x00" in payload:
+                continue
+
+            target = destination_root.joinpath(*relative.parts)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(payload)
+            copied.append(target.relative_to(LICENSE_DIR).as_posix())
+            if distribution_name == "pypdfium2" and any(
+                part in {"licenses", "build_licenses"}
+                for part in folded_parts
+            ):
+                # Current wheels may use a LICENSES folder rather than the
+                # source-tree BUILD_LICENSES name.
+                pdfium_binary_license_count += 1
+
+        packages.append(
+            {
+                "name": package_label,
+                "version": distribution.version,
+                "license_metadata": (
+                    distribution.metadata.get("License-Expression")
+                    or distribution.metadata.get("License", "")
+                ),
+                "license_files": copied,
+            }
+        )
+        if not copied:
+            missing.append(distribution_name)
+
+    if missing:
+        raise RuntimeError(
+            "Could not locate license files in installed runtime wheels: "
+            + ", ".join(missing)
+        )
+
+    runtime_requirements = [
+        f"{package['name']}=={package['version']}" for package in packages
+    ]
+    runtime_requirements_path = BUILD_DIR / "runtime-dependency-requirements.txt"
+    runtime_requirements_path.write_text(
+        chr(10).join(runtime_requirements) + chr(10),
+        encoding="utf-8",
+        newline="",
+    )
+    if pdfium_binary_license_count == 0:
+        raise RuntimeError(
+            "The pypdfium2 wheel contains no recognizable bundled license directory; "
+            "refusing to package PDFium without its dependency notices"
+        )
+
+    python_license_candidates = (
+        Path(sys.base_prefix) / "LICENSE.txt",
+        Path(sys.base_prefix) / "LICENSE",
+        Path(sys.prefix) / "LICENSE.txt",
+    )
+    python_license = next(
+        (path for path in python_license_candidates if path.is_file()),
+        None,
+    )
+    python_license_record: str | None = None
+    if python_license is not None:
+        target = LICENSE_DIR / "Python" / python_license.name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(python_license, target)
+        python_license_record = target.relative_to(LICENSE_DIR).as_posix()
+
+    summary = {
+        "runtime_distributions": packages,
+        "python_license_file": python_license_record,
+        "pdfium_binary_license_files": pdfium_binary_license_count,
+        "all_required_wheel_license_files_found": True,
+    }
+    (LICENSE_DIR / "license-audit.json").write_text(
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    notice = [
+        "# Third-party runtime notices",
+        "",
+        "This inventory was generated from the exact Windows runtime wheels used for this build.",
+        "The license texts supplied by those wheels are retained under this directory.",
+        "",
+        "| Distribution | Version | License metadata | Copied notice files |",
+        "|---|---:|---|---:|",
+    ]
+    for package in packages:
+        license_text = str(package["license_metadata"]).replace("|", "\\|") or "See included files"
+        notice.append(
+            f"| {package['name']} | {package['version']} | {license_text} | "
+            f"{len(package['license_files'])} |"
+        )
+    notice.extend(
+        [
+            "",
+            f"PDFium bundled license files copied from the wheel: {pdfium_binary_license_count}.",
+            "",
+            "This generated inventory is not a substitute for the release-specific legal review.",
+        ]
+    )
+    (LICENSE_DIR / "THIRD_PARTY_NOTICES.md").write_text(
+        "\n".join(notice) + "\n", encoding="utf-8", newline="\n"
+    )
+    return summary
+
+
+def main() -> int:
+    version = project_version()
+    icon = create_icon()
+    version_file = create_version_resource(version)
+    licenses = collect_runtime_licenses()
+
+    build_manifest = {
+        "product": "Infinity Universal Converter",
+        "executable": "IUC.exe",
+        "version": version,
+        "architecture": "x86_64",
+        "python": sys.version,
+        "source_commit": os.environ.get("GITHUB_SHA", "local"),
+        "icon_sha256": hashlib.sha256(icon.read_bytes()).hexdigest(),
+        "runtime_license_packages": len(licenses["runtime_distributions"]),
+        "pdfium_binary_license_files": licenses["pdfium_binary_license_files"],
+    }
+    (BUILD_DIR / "build-info.json").write_text(
+        json.dumps(build_manifest, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    print(f"Prepared IUC {version} Windows resources.")
+    print(f"Icon: {icon}")
+    print(f"Version resource: {version_file}")
+    print(
+        "Runtime license files collected; PDFium wheel notices: "
+        f"{licenses['pdfium_binary_license_files']}"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

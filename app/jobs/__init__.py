@@ -10,6 +10,7 @@ from app.jobs.errors import (
 )
 from app.jobs.manager import JobManager
 from app.jobs.repository import InMemoryJobRepository, JobRepository
+from app.jobs.sqlite_repository import SQLiteJobRepository
 from app.jobs.state_machine import JobStateMachine
 
 __all__ = [
@@ -23,4 +24,5 @@ __all__ = [
     "JobNotFoundError",
     "JobRepository",
     "JobStateMachine",
+    "SQLiteJobRepository",
 ]

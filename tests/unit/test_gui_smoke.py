@@ -121,21 +121,32 @@ def test_main_window_runs_real_image_conversion_in_background(qapp, tmp_path):
 
 
 def test_main_window_exposes_pdf_tools_tab(qapp, tmp_path):
-    window = MainWindow(AppSettings(output_directory=str(tmp_path)))
+    window = MainWindow(
+        AppSettings(language="en", output_directory=str(tmp_path))
+    )
     try:
-        assert window.tab_widget.count() == 2
+        assert window.tab_widget.count() == 5
         assert window.tab_widget.widget(1) is window.pdf_tools_panel
         assert window.tab_widget.tabText(1) == "PDF Tools"
+        assert window.tab_widget.widget(2) is window.office_tools_panel
+        assert window.tab_widget.tabText(2) == "Office Tools"
+        assert window.tab_widget.widget(3) is window.ocr_tools_panel
+        assert window.tab_widget.tabText(3) == "OCR Tools"
+        assert window.tab_widget.widget(4) is window.history_panel
+        assert window.tab_widget.tabText(4) == "History"
         assert window.pdf_tools_panel.operation_combo.count() == 6
+        assert window.office_tools_panel.output_format_combo.count() == 0
     finally:
         window.close()
 
 
 
 def test_main_window_uses_one_shared_background_conversion_slot(qapp, tmp_path):
-    window = MainWindow(AppSettings(output_directory=str(tmp_path)))
+    window = MainWindow(AppSettings(language="en", output_directory=str(tmp_path)))
     try:
         assert window._thread_pool.maxThreadCount() == 1
         assert window.pdf_tools_panel.thread_pool is window._thread_pool
+        assert window.office_tools_panel.thread_pool is window._thread_pool
+        assert window.ocr_tools_panel.thread_pool is window._thread_pool
     finally:
         window.close()

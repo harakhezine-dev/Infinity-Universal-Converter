@@ -10,6 +10,8 @@ from collections.abc import Sequence
 from PySide6.QtWidgets import QApplication
 
 from app.core.logging_config import configure_logging
+from app.core.paths import get_app_data_dir
+from app.jobs import JobManager, SQLiteJobRepository
 from app.core.settings import AppSettings, SettingsStore
 from app.core.identity import (
     APP_DISPLAY_NAME,
@@ -44,7 +46,26 @@ def run(argv: Sequence[str] | None = None) -> int:
         settings = AppSettings()
 
     application = create_application(argv)
-    window = MainWindow(settings)
+    try:
+        history_repository = SQLiteJobRepository(
+            get_app_data_dir() / "job-history.sqlite3",
+            max_history_entries=settings.job_history_limit,
+        )
+        job_manager = JobManager(repository=history_repository)
+        history_warning = None
+    except Exception:
+        logger.exception(
+            "Persistent job history is unavailable; using session-only history"
+        )
+        job_manager = JobManager()
+        history_warning = (
+            "Persistent job history is unavailable. Conversion will continue "
+            "with session-only history; check the application log."
+        )
+
+    window = MainWindow(settings, job_manager=job_manager)
+    if history_warning:
+        window.statusBar().showMessage(history_warning, 15000)
 
     def save_settings() -> None:
         try:
