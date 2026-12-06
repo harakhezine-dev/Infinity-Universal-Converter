@@ -252,3 +252,30 @@ def test_sqlite_history_database_is_private_to_the_user(tmp_path):
     database = tmp_path / "history.sqlite3"
     SQLiteJobRepository(database)
     assert database.stat().st_mode & 0o777 == 0o600
+
+
+
+def test_sqlite_repository_deletes_only_terminal_records(tmp_path):
+    repo = SQLiteJobRepository(tmp_path / "history.sqlite3")
+    completed = _job(
+        tmp_path,
+        job_id="completed-record",
+        status=JobStatus.COMPLETED,
+        progress=ConversionProgress(100, "Completed"),
+    )
+    active_created_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    active = _job(
+        tmp_path,
+        job_id="active-record",
+        status=JobStatus.RUNNING,
+        created_at=active_created_at,
+        started_at=active_created_at + timedelta(seconds=1),
+    )
+    repo.add(completed)
+    repo.add(active)
+
+    assert repo.delete_terminal("active-record") is False
+    assert repo.get("active-record").status is JobStatus.RUNNING
+    assert repo.delete_terminal("completed-record") is True
+    assert [job.job_id for job in repo.list_all()] == ["active-record"]
+    assert repo.delete_terminal("completed-record") is False
