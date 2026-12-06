@@ -146,8 +146,9 @@ open.
 - [ ] Complete representative Myanmar OCR accuracy tests for printed railway/
       business documents, including image quality, fonts and mixed-language
       documents. Current source/UI work does not establish recognition accuracy.
-- [ ] Implement searchable-PDF OCR with bounded page/DPI/pixel processing and
-      preserve the original source; verify text layer alignment and PDF integrity.
+- [ ] Implement OCR of existing multi-page PDF files with bounded page/DPI/
+      pixel processing, per-page image rendering and verified PDF page merging.
+      Preserve the original source and validate text-layer alignment/integrity.
 - [x] Add persistent job metadata history using a versioned local SQLite schema.
       Conversion options and passwords are intentionally excluded; interrupted
       running jobs are marked failed on next startup.
