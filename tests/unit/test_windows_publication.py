@@ -6,7 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from app.security.windows_publication import publish_no_replace
+from app.security.windows_publication import (
+    get_windows_file_identity,
+    publish_no_replace,
+)
 
 
 pytestmark = pytest.mark.skipif(
@@ -16,15 +19,17 @@ pytestmark = pytest.mark.skipif(
 
 
 def _publish(source: Path, destination: Path) -> None:
-    parent_info = destination.parent.stat()
-    stage_info = source.lstat()
     publish_no_replace(
         source,
         destination,
-        expected_parent_device=parent_info.st_dev,
-        expected_parent_inode=parent_info.st_ino,
-        expected_stage_device=stage_info.st_dev,
-        expected_stage_inode=stage_info.st_ino,
+        expected_parent_identity=get_windows_file_identity(
+            destination.parent,
+            expect_directory=True,
+        ),
+        expected_stage_identity=get_windows_file_identity(
+            source,
+            expect_directory=False,
+        ),
     )
 
 
@@ -68,17 +73,24 @@ def test_rejects_a_parent_identity_mismatch(tmp_path):
     staged_file = staging / "document.bin"
     destination = output / "document.bin"
     staged_file.write_bytes(b"new-content")
-    parent_info = output.stat()
-    stage_info = staged_file.stat()
+    parent_identity = get_windows_file_identity(
+        output,
+        expect_directory=True,
+    )
+    stage_identity = get_windows_file_identity(
+        staged_file,
+        expect_directory=False,
+    )
 
     with pytest.raises(OSError, match="identity changed"):
         publish_no_replace(
             staged_file,
             destination,
-            expected_parent_device=parent_info.st_dev + 1,
-            expected_parent_inode=parent_info.st_ino,
-            expected_stage_device=stage_info.st_dev,
-            expected_stage_inode=stage_info.st_ino,
+            expected_parent_identity=(
+                parent_identity[0] + 1,
+                parent_identity[1],
+            ),
+            expected_stage_identity=stage_identity,
         )
 
     assert not destination.exists()
@@ -100,8 +112,14 @@ def test_parent_path_replacement_cannot_redirect_or_leave_published_file(
     destination = output / "document.bin"
     staged_file.write_bytes(b"verified-output")
 
-    parent_info = output.stat()
-    stage_info = staged_file.stat()
+    parent_identity = get_windows_file_identity(
+        output,
+        expect_directory=True,
+    )
+    stage_identity = get_windows_file_identity(
+        staged_file,
+        expect_directory=False,
+    )
     original_rename = windows_publication._rename_relative
     raced = {"done": False}
 
@@ -134,10 +152,8 @@ def test_parent_path_replacement_cannot_redirect_or_leave_published_file(
         publish_no_replace(
             staged_file,
             destination,
-            expected_parent_device=parent_info.st_dev,
-            expected_parent_inode=parent_info.st_ino,
-            expected_stage_device=stage_info.st_dev,
-            expected_stage_inode=stage_info.st_ino,
+            expected_parent_identity=parent_identity,
+            expected_stage_identity=stage_identity,
         )
 
     assert not destination.exists()
