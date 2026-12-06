@@ -226,8 +226,14 @@ if ($LASTEXITCODE -ne 0 -or $VersionOutput -notmatch "tesseract 5\.5\.5") {
     throw "Bundled Tesseract version verification failed: $VersionOutput"
 }
 $LanguageOutput = & (Join-Path $BundleRoot "tesseract.exe") --list-langs --tessdata-dir (Join-Path $BundleRoot "tessdata") 2>&1 | Out-String
-if ($LASTEXITCODE -ne 0 -or $LanguageOutput -notmatch "(?m)^eng$" -or $LanguageOutput -notmatch "(?m)^mya$") {
-    throw "Bundled OCR language-data verification failed: $LanguageOutput"
+$LanguageCommandExitCode = $LASTEXITCODE
+# Tesseract 5.5.x prints language identifiers indented or on the same line
+# after the count header on some Windows builds. Match complete tokens rather
+# than requiring each language to occupy an unindented line by itself.
+$HasEnglishModel = $LanguageOutput -match "(?i)\\beng\\b"
+$HasMyanmarModel = $LanguageOutput -match "(?i)\\bmya\\b"
+if ($LanguageCommandExitCode -ne 0 -or -not $HasEnglishModel -or -not $HasMyanmarModel) {
+    throw "Bundled OCR language-data verification failed (exit=$LanguageCommandExitCode, eng=$HasEnglishModel, mya=$HasMyanmarModel): $LanguageOutput"
 }
 
 Write-Host "===== Generate the complete runtime SHA-256 inventory ====="
