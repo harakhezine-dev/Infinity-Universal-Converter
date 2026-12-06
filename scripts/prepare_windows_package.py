@@ -33,7 +33,7 @@ def project_version() -> str:
     with (ROOT / "pyproject.toml").open("rb") as stream:
         project = tomllib.load(stream)["project"]
     version = str(project["version"])
-    if not re.fullmatch(r"\\d+\\.\\d+\\.\\d+", version):
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError(f"Unsupported release version format: {version!r}")
     return version
 
@@ -127,7 +127,7 @@ VSVersionInfo(
 
 
 def _safe_relative_path(value: str) -> PurePosixPath:
-    relative = PurePosixPath(value.replace("\\\\", "/"))
+    relative = PurePosixPath(value.replace("\\", "/"))
     if relative.is_absolute() or any(part in {"", ".", ".."} for part in relative.parts):
         raise ValueError(f"Unsafe installed distribution file path: {value!r}")
     return relative
@@ -175,7 +175,7 @@ def collect_runtime_licenses() -> dict[str, object]:
                 payload = source.read_bytes()
             except OSError:
                 continue
-            if not payload or b"\\x00" in payload:
+            if not payload or b"\x00" in payload:
                 continue
 
             target = destination_root.joinpath(*relative.parts)
@@ -232,9 +232,9 @@ def collect_runtime_licenses() -> dict[str, object]:
         "all_required_wheel_license_files_found": True,
     }
     (LICENSE_DIR / "license-audit.json").write_text(
-        json.dumps(summary, indent=2, ensure_ascii=False) + "\\n",
+        json.dumps(summary, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",
-        newline="\\n",
+        newline="\n",
     )
 
     notice = [
@@ -261,7 +261,7 @@ def collect_runtime_licenses() -> dict[str, object]:
         ]
     )
     (LICENSE_DIR / "THIRD_PARTY_NOTICES.md").write_text(
-        "\\n".join(notice) + "\\n", encoding="utf-8", newline="\\n"
+        "\n".join(notice) + "\n", encoding="utf-8", newline="\n"
     )
     return summary
 
@@ -284,9 +284,9 @@ def main() -> int:
         "pdfium_build_license_files": licenses["pdfium_build_license_files"],
     }
     (BUILD_DIR / "build-info.json").write_text(
-        json.dumps(build_manifest, indent=2) + "\\n",
+        json.dumps(build_manifest, indent=2) + "\n",
         encoding="utf-8",
-        newline="\\n",
+        newline="\n",
     )
 
     print(f"Prepared IUC {version} Windows resources.")
