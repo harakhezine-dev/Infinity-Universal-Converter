@@ -27,6 +27,10 @@ class JobRepository(Protocol):
     def clear_terminal(self) -> int:
         ...
 
+    def delete_terminal(self, job_id: str) -> bool:
+        ...
+
+
     def set_retention_limit(self, max_entries: int) -> None:
         ...
 
@@ -101,6 +105,17 @@ class InMemoryJobRepository:
             for job_id in terminal_ids:
                 self._jobs.pop(job_id, None)
             return len(terminal_ids)
+
+    def delete_terminal(self, job_id: str) -> bool:
+        """Delete one terminal record; active and unknown records are preserved."""
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is None or job.status.value not in {
+                "completed", "failed", "cancelled"
+            }:
+                return False
+            del self._jobs[job_id]
+            return True
 
     def set_retention_limit(self, max_entries: int) -> None:
         """Keep at most max_entries terminal records, preserving active jobs."""
