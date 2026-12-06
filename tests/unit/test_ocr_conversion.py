@@ -58,7 +58,7 @@ class _CompletedProcess:
         self.terminated = False
         if write_output:
             output_base = Path(args[2])
-            output_format = args[-1]
+            output_format = "pdf" if args[-1] == "pdf" else "txt"
             if output_format == "pdf":
                 _write_searchable_pdf(output_base.with_suffix(".pdf"))
             else:
@@ -160,6 +160,7 @@ def test_ocr_runs_bundled_engine_and_writes_utf8_text(tmp_path, monkeypatch):
     assert calls["args"][2].endswith("recognized")
     assert calls["args"][calls["args"].index("-l") + 1] == "eng+mya"
     assert calls["args"][calls["args"].index("--psm") + 1] == "6"
+    assert "txt" not in calls["args"]
     assert calls["kwargs"]["shell"] is False
     assert calls["kwargs"]["stdin"] is not None
     assert "SECRET_ENVIRONMENT_TOKEN" not in calls["kwargs"]["env"]
