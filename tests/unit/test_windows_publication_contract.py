@@ -39,3 +39,6 @@ def test_rename_information_buffer_matches_native_variable_length_layout(filenam
 def test_rename_information_buffer_rejects_empty_name():
     with pytest.raises(ValueError, match="non-empty UTF-16"):
         publication._build_rename_information_buffer(0x1234, "")
+
+def test_destination_directory_requests_file_add_file_access():
+    assert publication._FILE_ADD_FILE == 0x00000002
