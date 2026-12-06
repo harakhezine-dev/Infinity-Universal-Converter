@@ -98,10 +98,14 @@ The following release work remains incomplete:
   `LICENSE` file has been selected yet.
 - Code signing and an approved public release process.
 
-**Security limitation:** replacing an existing output file is deliberately
-unsupported on Windows at this stage. The application fails closed and asks
-the user to choose a new output filename rather than risk overwriting a file
-that may have changed concurrently.
+**Windows output security:** the current work adds handle-relative, no-replace
+publication using pinned native file and directory handles. Windows existing-file
+overwrite remains deliberately fail-closed. This implementation is awaiting
+Windows CI validation and security review; it must not be treated as production
+approved until those checks pass.
+
+The staged release gates and the one-install/offline engine bundling contract are
+tracked in [docs/release-readiness.md](docs/release-readiness.md).
 
 ## Author
 
