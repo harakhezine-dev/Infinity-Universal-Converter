@@ -223,7 +223,7 @@ def test_xlsx_single_sheet_exports_csv_and_preserves_negative_numbers(tmp_path):
 
     _convert(source, output)
 
-    assert output.read_text(encoding="utf-8") == "Name,Amount\r\nAung Myint Mo,-25\r\n"
+    assert output.read_bytes() == b"Name,Amount\r\nAung Myint Mo,-25\r\n"
 
 
 def test_xlsx_multiple_sheets_requires_selection_or_exports_all_to_zip(tmp_path):
