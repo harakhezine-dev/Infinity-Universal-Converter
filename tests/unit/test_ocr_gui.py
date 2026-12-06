@@ -64,6 +64,19 @@ def test_ocr_panel_creates_language_specific_jobs(qapp, tmp_path, index, languag
         panel.close()
 
 
+def test_ocr_panel_can_select_searchable_pdf_output(qapp, tmp_path):
+    source = _image(tmp_path / "source.png")
+    panel = _panel(tmp_path)
+    try:
+        panel._add_files([str(source)])
+        panel.output_format_combo.setCurrentIndex(1)
+        job = panel._build_jobs()[0]
+        assert job.output_path.suffix == ".pdf"
+        assert job.options == {"languages": "eng+mya", "psm": 6}
+    finally:
+        panel.close()
+
+
 def test_ocr_panel_deduplicates_paths_and_ignores_unsupported_files(qapp, tmp_path):
     image = _image(tmp_path / "source.png")
     text_file = tmp_path / "ignored.txt"
