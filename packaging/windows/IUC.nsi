@@ -13,6 +13,9 @@
 !ifndef OUTPUT_DIR
   !error "OUTPUT_DIR must be passed by the build workflow"
 !endif
+!ifndef ICON_FILE
+  !error "ICON_FILE must be passed by the build workflow"
+!endif
 
 !define PRODUCT_NAME "Infinity Universal Converter"
 !define PRODUCT_SHORT_NAME "IUC"
@@ -38,8 +41,8 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (c) Aung Myint Mo"
 
 !define MUI_ABORTWARNING
-!define MUI_ICON "${DIST_DIR}\..\build\windows\IUC.ico"
-!define MUI_UNICON "${DIST_DIR}\..\build\windows\IUC.ico"
+!define MUI_ICON "${ICON_FILE}"
+!define MUI_UNICON "${ICON_FILE}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\IUC.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch Infinity Universal Converter"
 
@@ -88,7 +91,7 @@ Section "Uninstall"
 
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
 
-  ; This fixed, app-owned path is the only recursively removed directory.
+  ; Only the installer-owned $INSTDIR is recursively removed.
   ; %LOCALAPPDATA%\InfinityUniversalConverter and user output folders are never deleted.
-  RMDir /r "$LOCALAPPDATA\Programs\IUC"
+  RMDir /r "$INSTDIR"
 SectionEnd
