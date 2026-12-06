@@ -137,6 +137,38 @@ if ($LASTEXITCODE -ne 0 -or $ActualMyaBlob -ne $ExpectedMyaBlob) {
 Copy-Item -LiteralPath (Join-Path $DataRoot "eng.traineddata") -Destination (Join-Path $BundleRoot "tessdata/eng.traineddata")
 Copy-Item -LiteralPath (Join-Path $DataRoot "mya.traineddata") -Destination (Join-Path $BundleRoot "tessdata/mya.traineddata")
 
+Write-Host "===== Bundle Tesseract OCR output configurations ====="
+# Tesseract's searchable PDF renderer is a config file installed under
+# share/tessdata/configs/pdf. Without this directory the "pdf" CLI config
+# cannot be loaded by a relocated, offline runtime.
+$InstalledTessdata = Join-Path $InstallRoot "share/tessdata"
+$InstalledConfigs = Join-Path $InstalledTessdata "configs"
+$InstalledTessConfigs = Join-Path $InstalledTessdata "tessconfigs"
+$BundledConfigs = Join-Path $BundleRoot "tessdata/configs"
+$BundledTessConfigs = Join-Path $BundleRoot "tessdata/tessconfigs"
+
+foreach ($RequiredConfig in @("pdf", "txt")) {
+    $ConfigPath = Join-Path $InstalledConfigs $RequiredConfig
+    if (-not (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
+        throw "Required Tesseract output configuration is missing: $ConfigPath"
+    }
+}
+if (-not (Test-Path -LiteralPath $InstalledTessdata -PathType Container)) {
+    throw "Tesseract data installation directory is missing: $InstalledTessdata"
+}
+New-Item -ItemType Directory -Force -Path $BundledConfigs | Out-Null
+Copy-Item -Path (Join-Path $InstalledConfigs "*") -Destination $BundledConfigs -Recurse -Force
+if (-not (Test-Path -LiteralPath $InstalledTessConfigs -PathType Container)) {
+    throw "Tesseract auxiliary configuration directory is missing: $InstalledTessConfigs"
+}
+New-Item -ItemType Directory -Force -Path $BundledTessConfigs | Out-Null
+Copy-Item -Path (Join-Path $InstalledTessConfigs "*") -Destination $BundledTessConfigs -Recurse -Force
+foreach ($RequiredConfig in @("pdf", "txt")) {
+    if (-not (Test-Path -LiteralPath (Join-Path $BundledConfigs $RequiredConfig) -PathType Leaf)) {
+        throw "Bundled Tesseract configuration is missing: $RequiredConfig"
+    }
+}
+
 Write-Host "===== Collect redistribution notices ====="
 Copy-Item -LiteralPath (Join-Path $SourceRoot "LICENSE") -Destination (Join-Path $BundleRoot "licenses/Tesseract-LICENSE.txt")
 Copy-Item -LiteralPath (Join-Path $DataRoot "LICENSE") -Destination (Join-Path $BundleRoot "licenses/tessdata_fast-LICENSE.txt")
