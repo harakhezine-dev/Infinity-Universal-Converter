@@ -74,9 +74,9 @@ conversion and selected PDF operations.
 | Raster images | Pillow | Python wheel, image codecs/plugins, native DLLs |
 | PDF structure | pypdf | Python wheel and dependencies |
 | PDF rendering | pypdfium2 | PDFium DLL, bindings and notices |
-| DOCX | python-docx plus OOXML package validation | python-docx, lxml and transitive wheels |
-| XLSX | openpyxl | openpyxl, et-xmlfile and transitive wheels |
-| PPTX | python-pptx | python-pptx, lxml, Pillow and dependencies |
+| DOCX | Built-in bounded OOXML structural text extraction | Python standard library only; no extra Office engine payload |
+| XLSX | Built-in bounded worksheet/shared-string extraction to CSV/TSV/Markdown/ZIP | Python standard library only; no extra Office engine payload |
+| PPTX | Built-in presentation-order slide text extraction | Python standard library only; no extra Office engine payload |
 | Office fidelity / Office-to-PDF | Isolated LibreOffice headless engine | Pinned Windows distribution, all runtime DLLs, fonts and notices |
 | TXT / CSV / Markdown | Built-in Python codecs and parsers | No external converter process |
 | OCR English | Tesseract LSTM | Tesseract, Leptonica/native DLLs, eng model |
@@ -128,8 +128,15 @@ open.
       and CSV-to-Markdown. These operations use UTF-8, input/row/column/output
       limits and cooperative cancellation; arbitrary round-trip conversion is
       not claimed.
-- [ ] Implement and test DOCX, XLSX and PPTX structural and layout-aware
-      conversion workflows, including explicit lossy-conversion warnings.
+- [x] Implement and test bounded DOCX/PPTX text extraction and XLSX
+      worksheet extraction to TXT/Markdown/CSV/TSV/CSV-ZIP using Python's
+      standard library. ZIP/XML paths, macros/embedded objects, DTD/entities,
+      expansion size, cell counts, duplicate references, output overwrite,
+      CSV formula injection and cancellation are covered by tests.
+- [ ] Implement layout-preserving DOCX/XLSX/PPTX conversion and Office-to-PDF
+      using a separately selected and bundled rendering engine; preserve or
+      explicitly warn about images, charts, fonts, formulas, animations and
+      unsupported document structures.
 - [x] Implement PDF merge, split, page extraction, image conversion,
       lossless structural optimization and encrypted PDF input with explicit
       resource limits. PDF rewrite limitations are documented.
