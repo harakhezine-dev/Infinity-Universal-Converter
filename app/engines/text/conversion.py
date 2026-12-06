@@ -180,9 +180,9 @@ class TextConversionEngine(BaseConversionEngine):
         )
         fence = _TICK * max(3, longest + 1)
         body = source
-        if body and not body.endswith(("\\n", "\\r")):
-            body += "\\n"
-        return f"{fence}text\\n{body}{fence}\\n"
+        if body and not body.endswith(("\n", "\r")):
+            body += "\n"
+        return f"{fence}text\n{body}{fence}\n"
 
     @staticmethod
     def _csv_rows(source: str, request: ConversionRequest) -> list[list[str]]:
