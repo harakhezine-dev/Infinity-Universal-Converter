@@ -63,10 +63,18 @@ The current desktop application includes:
 - A PySide6 image-conversion tab for PNG, JPEG, WEBP, BMP and TIFF.
 - A separate PDF Tools tab integrated into the main window.
 - PDF-to-image rendering and PDF splitting as ZIP packages.
-- PDF page extraction, multi-file merge and lossless structural optimization.
+- PDF page extraction, multi-file merge, encrypted PDF input and lossless structural optimization.
 - Multi-image to multi-page PDF conversion.
+- Bounded UTF-8 text conversion operations: TXT-to-Markdown, TXT-to-CSV,
+  Markdown-to-TXT, CSV-to-TXT (tab-separated) and CSV-to-Markdown.
 - Background batch jobs, per-file states, progress and cooperative cancellation.
-- Offline conversion engines using Pillow, pypdf and PDFium.
+- Persistent SQLite job metadata history, with browsing, clearing terminal
+  records, configurable record-count retention, individual terminal-record
+  deletion and metadata-only CSV export.
+- History intentionally excludes conversion options, passwords, document
+  contents and OCR text. CSV exports contain local paths and status/error
+  metadata, so users should store exported reports appropriately.
+- Offline conversion engines using Python standard library, Pillow, pypdf and PDFium.
 
 An automated Windows x64 packaging pipeline is now implemented in
 `.github/workflows/windows-package.yml`. A successful Windows Server 2025
@@ -76,7 +84,8 @@ frozen executable, and verified PNG-to-JPEG and PDF-to-image ZIP conversion.
 The test also confirmed that uninstall preserves the per-user application
 data directory. The pipeline creates installer, portable ZIP, source ZIP and
 SHA-256 checksums as an internal Actions artifact; it does not publish a
-GitHub Release or version tag.
+GitHub Release or version tag. This is automated validation on a hosted
+Windows Server runner, not manual acceptance on Windows 10/11 client devices.
 
 The CI pipeline audits pinned Python dependency snapshots and generates two
 CycloneDX reports: a full build-environment SBOM and a separate eight-package
@@ -86,12 +95,15 @@ installation and GUI validation on actual Windows 10 and Windows 11 systems.
 
 The following release work remains incomplete:
 
-- Office document conversion (DOCX, XLSX, PPTX, CSV, TXT and Markdown).
-- English/Myanmar OCR and searchable-PDF workflows.
-- A privacy-aware SQLite job metadata store is now integrated into the desktop
-  startup path. It excludes conversion options/passwords and recovers interrupted
-  running jobs; history browsing, deletion/export and user-configurable retention
-  controls remain incomplete.
+- Office document conversion (DOCX, XLSX and PPTX), including layout-aware
+  Office-to-PDF workflows. These formats are not currently advertised as
+  supported conversion operations.
+- English/Myanmar OCR, OCR language-data/font bundling and searchable-PDF workflows.
+- The built-in text engine currently supports only the five operations listed
+  above; it does not claim arbitrary TXT/CSV/Markdown round-trip conversion.
+- Age-based history retention, history filtering and broader history recovery/
+  export validation remain future enhancements; the current retention policy
+  is a configurable maximum number of terminal records.
 - Manual Windows 10 (1809+ with applicable ESU) / Windows 11 GUI validation,
   representative business documents, extended stress and memory testing.
 - Release-specific review of all bundled Qt, PDFium, cryptography, cffi,
@@ -101,10 +113,12 @@ The following release work remains incomplete:
   `LICENSE` file has been selected yet.
 - Code signing and an approved public release process.
 
-**Windows output security:** handle-relative, no-replace publication now uses
-native Win32 file/directory identities and pinned handles. Windows existing-file
-overwrite remains deliberately fail-closed. Windows race tests and independent
-security review are still required before this gate can be closed.
+**Windows output security:** handle-relative, no-replace publication uses
+pinned native file/directory handles and `ntdll!NtSetInformationFile` with
+`FileRenameInformation` (information class 10). Existing-file overwrite on
+Windows remains deliberately fail-closed. Hosted Windows CI covers the current
+native publication regressions; supported Windows 10/11 client-matrix testing
+and independent security review are still required before this gate can close.
 
 The staged release gates and the one-install/offline engine bundling contract are
 tracked in [docs/release-readiness.md](docs/release-readiness.md).
