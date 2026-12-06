@@ -27,8 +27,8 @@ The build uses:
 
 - Python 3.12 (the project runtime range).
 - PyInstaller 6.22.3 in one-folder mode.
-- The pinned PySide6-Essentials, Pillow, pypdf and pypdfium2 dependencies
-  from `pyproject.toml`.
+- The pinned PySide6-Essentials, Pillow, pypdf, cryptography and pypdfium2
+  dependencies from `pyproject.toml`.
 - NSIS 3.13 for the self-contained per-user installer.
 
 One-folder packaging is selected so runtime DLLs, Qt plugins, PDFium,
@@ -78,7 +78,8 @@ failure when it exists.
 ## License and redistribution gates
 
 The packaging step copies license texts found in the exact Windows wheels
-for PySide6-Essentials, shiboken6, Pillow, pypdf and pypdfium2, and checks for the
+for PySide6-Essentials, shiboken6, Pillow, pypdf, cryptography and pypdfium2,
+and checks for the
 pypdfium2 wheel's bundled PDFium license directory. The generated inventory
 records the SPDX `License-Expression` from wheel metadata when available,
 falling back to the legacy `License` field, and is included under
@@ -111,7 +112,8 @@ own source code. The packaging workflow does not invent that license.
 CI artifact creation is not a substitute for:
 
 - Manual installation, launch, uninstall and upgrade testing on real
-  Windows 10 and Windows 11 machines.
+  Windows 10 (version 1809 or later) and Windows 11 x64 machines. Qt 6.12 is
+  the last Qt release line that supports Windows 10.
 - Verification with representative user documents and large files.
 - Long-duration stress, memory and cancellation tests.
 - Review of all third-party notices and the application source license.

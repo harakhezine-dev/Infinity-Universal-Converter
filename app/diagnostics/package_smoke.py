@@ -73,6 +73,38 @@ def run() -> int:
                 if "page-0001.png" not in archive.namelist():
                     raise RuntimeError("Packaged PDF render ZIP is missing its first page")
 
+            # AES-256-R5 verifies that the packaged cryptography provider is
+            # available to pypdf and that PDFium can render the decrypted file.
+            aes_pdf_source = folder / "aes-source.pdf"
+            aes_pdf_output = folder / "aes-rendered.zip"
+            aes_writer = PdfWriter()
+            aes_writer.add_blank_page(width=72, height=72)
+            aes_writer.encrypt(
+                "iuc-smoke-password",
+                algorithm="AES-256-R5",
+            )
+            with aes_pdf_source.open("wb") as stream:
+                aes_writer.write(stream)
+
+            aes_result = service.convert(
+                ConversionRequest(
+                    aes_pdf_source,
+                    aes_pdf_output,
+                    options={
+                        "operation": "render",
+                        "dpi": 72,
+                        "password": "iuc-smoke-password",
+                    },
+                )
+            )
+            if not aes_pdf_output.is_file() or aes_result.bytes_written <= 0:
+                raise RuntimeError("Packaged AES-encrypted PDF rendering produced no output")
+            with zipfile.ZipFile(aes_pdf_output) as archive:
+                if archive.testzip() is not None:
+                    raise RuntimeError("Packaged AES PDF render ZIP failed CRC validation")
+                if "page-0001.png" not in archive.namelist():
+                    raise RuntimeError("Packaged AES PDF render ZIP is missing its first page")
+
         window.close()
         application.processEvents()
         return 0

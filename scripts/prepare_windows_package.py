@@ -21,6 +21,7 @@ RUNTIME_DISTRIBUTIONS = (
     "shiboken6",
     "Pillow",
     "pypdf",
+    "cryptography",
     "pypdfium2",
 )
 LICENSE_MARKERS = ("license", "licence", "copying", "copyright", "notice")

@@ -8,7 +8,8 @@ main application interface displays the full name `Infinity Universal Converter`
 The per-user data directory remains `InfinityUniversalConverter` to keep user
 settings stable across upgrades.
 
-Free, offline-first universal file conversion application for Windows 10 and Windows 11.
+Offline-first universal file conversion application for Windows 10 (version 1809 or later)
+and Windows 11 x64. Qt 6.12 is the last Qt release line that supports Windows 10.
 
 ## Project Goals
 
@@ -23,7 +24,7 @@ PySide6-Essentials on PyPI is published with open-source licensing options
 (LGPLv3/GPLv2/GPLv3) as well as a commercial option. IUC uses the Essentials
 wheel only; it does not currently require the separate Qt Addons, Pdf or
 WebEngine packages. The packaged Essentials wheel also
-contain a `LicenseRef-Qt-Commercial.txt` notice, which is retained in the
+contains a `LicenseRef-Qt-Commercial.txt` notice, which is retained in the
 runtime audit. The project must select and comply with an appropriate Qt
 licensing path before public binary distribution; copying a notice file alone
 does not demonstrate compliance. See the
@@ -77,8 +78,8 @@ The following release work remains incomplete:
 - Persistent conversion history and retention management.
 - Manual Windows 10/11 GUI validation, representative business documents,
   extended stress and memory testing.
-- Release-specific review of all bundled Qt, PDFium and other dependency
-  redistribution notices. The generated runtime inventory is not a legal
+- Release-specific review of all bundled Qt, PDFium, cryptography and other
+  dependency redistribution notices. The generated runtime inventory is not a legal
   opinion; the current Qt wheel notices require explicit review.
 - Selection and addition of an application source-code license. No root
   `LICENSE` file has been selected yet.

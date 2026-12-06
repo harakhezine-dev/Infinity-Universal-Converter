@@ -61,8 +61,8 @@ It is registered by `create_default_engine_registry()` and is invoked through
 
 ## Phase 5 — PDF engine
 
-The PDF engine uses pypdf for document structure operations and pypdfium2/PDFium
-for page rendering. PDF/image operations are invoked only through
+The PDF engine uses pypdf for document structure operations, cryptography for
+AES-encrypted PDF handling and pypdfium2/PDFium for page rendering. PDF/image operations are invoked only through
 `ConversionService`. Multi-input requests are validated and snapshotted
 individually before engine execution; the service enforces a 1 GiB combined
 input ceiling and rejects duplicate file identities or output/input aliases.
@@ -86,6 +86,9 @@ the original source is never modified.
   validated and copied into private snapshots by ConversionService.
 - PDF passwords are supplied only in worker-owned ephemeral options; they are
   not stored in ConversionJob or SettingsStore and are cleared after use.
+- The desktop dependency set includes pypdf 7.2.0 and cryptography 51.0.1 so
+  AES-encrypted PDF operations are supported; the packaged runtime tests both
+  password validation and AES-256-R5 rendering.
 - PDF render and split operations publish ZIP packages containing numbered
   outputs and a manifest.
 - Lossless optimization reports actual input/output byte sizes; it does not
