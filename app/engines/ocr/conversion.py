@@ -1,0 +1,419 @@
+"""Offline image OCR using the application-bundled Tesseract runtime."""
+from __future__ import annotations
+
+import os
+import shutil
+import stat
+import subprocess
+import tempfile
+import time
+import warnings
+from pathlib import Path
+from typing import Any, Callable
+
+from app.core.errors import ConversionError, OutputExistsError
+from app.engines.base import (
+    BaseConversionEngine,
+    ConversionRequest,
+    ConversionResult,
+)
+from app.engines.ocr.runtime import TesseractRuntime
+from app.jobs.errors import JobCancelledError
+
+SUPPORTED_OCR_INPUT_FORMATS = frozenset(
+    {"bmp", "jpg", "jpeg", "png", "tif", "tiff", "webp"}
+)
+SUPPORTED_OCR_LANGUAGES = frozenset({"eng", "mya", "eng+mya"})
+SUPPORTED_PAGE_SEGMENTATION_MODES = frozenset({3, 6, 7, 11, 12, 13})
+MAX_OCR_INPUT_BYTES = 80 * 1024 * 1024
+MAX_OCR_IMAGE_PIXELS = 40_000_000
+MAX_OCR_OUTPUT_BYTES = 16 * 1024 * 1024
+DEFAULT_OCR_TIMEOUT_SECONDS = 180
+
+
+def _check_cancel(request: ConversionRequest) -> None:
+    if request.cancellation_check is not None:
+        request.cancellation_check()
+
+
+class OCRConversionEngine(BaseConversionEngine):
+    """Extract searchable text from one raster image using bundled Tesseract.
+
+    The OCR process is started with an absolute executable path, no shell,
+    private working directory, restricted environment and a hard timeout.
+    No network requests or runtime downloads are performed.
+    """
+
+    def __init__(
+        self,
+        runtime: TesseractRuntime | None = None,
+        *,
+        max_input_bytes: int = MAX_OCR_INPUT_BYTES,
+        max_pixels: int = MAX_OCR_IMAGE_PIXELS,
+        max_output_bytes: int = MAX_OCR_OUTPUT_BYTES,
+        default_timeout_seconds: int = DEFAULT_OCR_TIMEOUT_SECONDS,
+        popen_factory: Callable[..., Any] | None = None,
+    ) -> None:
+        for name, value in (
+            ("max_input_bytes", max_input_bytes),
+            ("max_pixels", max_pixels),
+            ("max_output_bytes", max_output_bytes),
+            ("default_timeout_seconds", default_timeout_seconds),
+        ):
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+        self.runtime = runtime
+        self.max_input_bytes = max_input_bytes
+        self.max_pixels = max_pixels
+        self.max_output_bytes = max_output_bytes
+        self.default_timeout_seconds = default_timeout_seconds
+        self._popen = popen_factory or subprocess.Popen
+
+    @property
+    def engine_id(self) -> str:
+        return "tesseract-bundled-ocr"
+
+    @property
+    def name(self) -> str:
+        return "Offline English and Myanmar OCR (Tesseract)"
+
+    @property
+    def supported_input_formats(self) -> frozenset[str]:
+        return SUPPORTED_OCR_INPUT_FORMATS
+
+    @property
+    def supported_output_formats(self) -> frozenset[str]:
+        return frozenset({"txt"})
+
+    def can_convert(self, input_format: str, output_format: str) -> bool:
+        try:
+            source = input_format.strip().lower().lstrip(".")
+            target = output_format.strip().lower().lstrip(".")
+        except AttributeError:
+            return False
+        return source in SUPPORTED_OCR_INPUT_FORMATS and target == "txt"
+
+    def _resolve_runtime(self) -> TesseractRuntime:
+        runtime = self.runtime or TesseractRuntime.resolve()
+        if not runtime.executable.is_file():
+            raise ConversionError("The bundled OCR executable is missing")
+        if not runtime.tessdata.is_dir():
+            raise ConversionError("The bundled OCR language data is missing")
+        return runtime
+
+    def _validate_input(self, path: Path, input_format: str) -> None:
+        try:
+            before = path.lstat()
+        except OSError as exc:
+            raise ConversionError("Cannot inspect the OCR input image") from exc
+        reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or getattr(before, "st_file_attributes", 0) & reparse_flag
+        ):
+            raise ConversionError("OCR input must be a regular, non-link image file")
+        if before.st_size <= 0 or before.st_size > self.max_input_bytes:
+            raise ConversionError(
+                f"OCR input must be between 1 byte and {self.max_input_bytes // (1024 * 1024)} MiB"
+            )
+
+        try:
+            from PIL import Image, UnidentifiedImageError
+        except ImportError as exc:
+            raise ConversionError("OCR image validation requires Pillow") from exc
+
+        expected = {
+            "bmp": "BMP",
+            "jpg": "JPEG",
+            "jpeg": "JPEG",
+            "png": "PNG",
+            "tif": "TIFF",
+            "tiff": "TIFF",
+            "webp": "WEBP",
+        }.get(input_format)
+        if expected is None:
+            raise ConversionError(f"Unsupported OCR input format: {input_format}")
+
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                with Image.open(path) as image:
+                    if (image.format or "").upper() != expected:
+                        raise ConversionError(
+                            "OCR image content does not match its file extension"
+                        )
+                    width, height = image.size
+                    if (
+                        width <= 0
+                        or height <= 0
+                        or width * height > self.max_pixels
+                    ):
+                        raise ConversionError(
+                            f"OCR image exceeds the {self.max_pixels:,}-pixel safety limit"
+                        )
+                    if getattr(image, "n_frames", 1) != 1:
+                        raise ConversionError(
+                            "Animated or multi-page images must be split before OCR"
+                        )
+                    image.verify()
+        except ConversionError:
+            raise
+        except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+            raise ConversionError("OCR image dimensions exceed the safe limit") from exc
+        except (UnidentifiedImageError, OSError, ValueError, SyntaxError, EOFError) as exc:
+            raise ConversionError("OCR input is not a valid supported image") from exc
+
+        try:
+            after = path.lstat()
+        except OSError as exc:
+            raise ConversionError("OCR input changed while being validated") from exc
+        if (
+            (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino)
+            or before.st_size != after.st_size
+            or getattr(before, "st_mtime_ns", None) != getattr(after, "st_mtime_ns", None)
+        ):
+            raise ConversionError("OCR input changed while being validated")
+
+    @staticmethod
+    def _validate_options(options: dict[str, Any], default_timeout: int):
+        allowed = {"languages", "psm", "timeout_seconds"}
+        unknown = set(options) - allowed
+        if unknown:
+            names = ", ".join(sorted(str(item) for item in unknown))
+            raise ConversionError(f"Unsupported OCR option(s): {names}")
+
+        languages = options.get("languages", "eng+mya")
+        if languages not in SUPPORTED_OCR_LANGUAGES:
+            raise ConversionError(
+                "OCR languages must be eng, mya or eng+mya"
+            )
+        psm = options.get("psm", 3)
+        if (
+            isinstance(psm, bool)
+            or not isinstance(psm, int)
+            or psm not in SUPPORTED_PAGE_SEGMENTATION_MODES
+        ):
+            raise ConversionError(
+                "OCR page segmentation mode must be one of 3, 6, 7, 11, 12 or 13"
+            )
+        timeout = options.get("timeout_seconds", default_timeout)
+        if (
+            isinstance(timeout, bool)
+            or not isinstance(timeout, int)
+            or not 5 <= timeout <= 300
+        ):
+            raise ConversionError("OCR timeout_seconds must be between 5 and 300")
+        return languages, psm, timeout
+
+    @staticmethod
+    def _process_environment(runtime: TesseractRuntime, workspace: Path) -> dict[str, str]:
+        """Pass only Windows loader and private temp variables to the child."""
+        if os.name == "nt":
+            system_root = os.environ.get("SystemRoot") or os.environ.get("WINDIR")
+            if not system_root:
+                raise ConversionError("Windows system runtime environment is unavailable")
+            system32 = str(Path(system_root) / "System32")
+            return {
+                "SystemRoot": system_root,
+                "WINDIR": system_root,
+                "TEMP": str(workspace),
+                "TMP": str(workspace),
+                "PATH": os.pathsep.join((str(runtime.root), system32)),
+            }
+        return {
+            "HOME": str(workspace),
+            "TMPDIR": str(workspace),
+            "PATH": str(runtime.root),
+            "LANG": "C.UTF-8",
+        }
+
+    def _run_tesseract(
+        self,
+        runtime: TesseractRuntime,
+        input_path: Path,
+        output_base: Path,
+        languages: str,
+        psm: int,
+        workspace: Path,
+        timeout_seconds: int,
+        cancellation_check: Callable[[], None] | None,
+    ) -> None:
+        args = [
+            str(runtime.executable),
+            str(input_path),
+            str(output_base),
+            "-l",
+            languages,
+            "--oem",
+            "1",
+            "--psm",
+            str(psm),
+            "--tessdata-dir",
+            str(runtime.tessdata),
+        ]
+        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        try:
+            process = self._popen(
+                args,
+                cwd=str(workspace),
+                env=self._process_environment(runtime, workspace),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                shell=False,
+                close_fds=True,
+                creationflags=creation_flags,
+            )
+        except OSError as exc:
+            raise ConversionError("Could not start the bundled OCR process") from exc
+
+        started = time.monotonic()
+        try:
+            while True:
+                if cancellation_check is not None:
+                    try:
+                        cancellation_check()
+                    except BaseException:
+                        self._stop_process(process)
+                        raise
+                return_code = process.poll()
+                if return_code is not None:
+                    if return_code != 0:
+                        raise ConversionError(
+                            f"OCR engine failed with exit code {return_code}"
+                        )
+                    return
+                if time.monotonic() - started > timeout_seconds:
+                    self._stop_process(process)
+                    raise ConversionError(
+                        f"OCR exceeded its {timeout_seconds}-second time limit"
+                    )
+                time.sleep(0.1)
+        finally:
+            if process.poll() is None:
+                self._stop_process(process)
+
+    @staticmethod
+    def _stop_process(process: Any) -> None:
+        if process.poll() is not None:
+            return
+        try:
+            process.terminate()
+        except OSError:
+            pass
+        try:
+            process.wait(timeout=2)
+        except (subprocess.TimeoutExpired, OSError):
+            try:
+                process.kill()
+            except OSError:
+                pass
+            try:
+                process.wait(timeout=2)
+            except (subprocess.TimeoutExpired, OSError):
+                pass
+
+    def convert(self, request: ConversionRequest) -> ConversionResult:
+        input_format = request.input_format
+        if not self.can_convert(input_format, request.output_format):
+            raise ConversionError(
+                f"The OCR conversion {input_format.upper()} to "
+                f"{request.output_format.upper()} is not supported"
+            )
+        if request.additional_input_paths:
+            raise ConversionError("OCR currently accepts exactly one image per job")
+
+        languages, psm, timeout = self._validate_options(
+            dict(request.options),
+            self.default_timeout_seconds,
+        )
+        _check_cancel(request)
+        self._validate_input(request.input_path, input_format)
+        _check_cancel(request)
+        runtime = self._resolve_runtime()
+
+        try:
+            output_info = request.output_path.lstat()
+        except FileNotFoundError:
+            output_info = None
+        except OSError as exc:
+            raise ConversionError("Cannot safely inspect the OCR output path") from exc
+        if output_info is not None:
+            if not stat.S_ISREG(output_info.st_mode):
+                raise ConversionError("OCR output path must be a regular non-link file")
+            raise OutputExistsError("OCR output file already exists")
+
+        try:
+            with tempfile.TemporaryDirectory(prefix="iuc-ocr-") as temporary:
+                workspace = Path(temporary)
+                output_base = workspace / "recognized"
+                self._run_tesseract(
+                    runtime,
+                    request.input_path,
+                    output_base,
+                    languages,
+                    psm,
+                    workspace,
+                    timeout,
+                    request.cancellation_check,
+                )
+                _check_cancel(request)
+                generated = output_base.with_suffix(".txt")
+                try:
+                    generated_info = generated.lstat()
+                except OSError as exc:
+                    raise ConversionError(
+                        "OCR completed without producing a text result"
+                    ) from exc
+                if (
+                    not stat.S_ISREG(generated_info.st_mode)
+                    or generated_info.st_size > self.max_output_bytes
+                ):
+                    raise ConversionError("OCR text output is invalid or exceeds the size limit")
+                try:
+                    text = generated.read_bytes().decode("utf-8")
+                except (OSError, UnicodeError) as exc:
+                    raise ConversionError("OCR output is not valid UTF-8 text") from exc
+                if "\x00" in text:
+                    raise ConversionError("OCR output contains invalid NUL characters")
+                _check_cancel(request)
+
+                try:
+                    with request.output_path.open("xb") as stream:
+                        payload = text.encode("utf-8")
+                        stream.write(payload)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                except FileExistsError as exc:
+                    raise OutputExistsError("OCR output file already exists") from exc
+                except OSError as exc:
+                    raise ConversionError("Could not write the OCR text result") from exc
+
+        except (ConversionError, OutputExistsError, JobCancelledError):
+            try:
+                request.output_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        except OSError as exc:
+            try:
+                request.output_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise ConversionError("OCR conversion could not access its temporary files") from exc
+
+        try:
+            final_info = request.output_path.lstat()
+        except OSError as exc:
+            raise ConversionError("OCR text output disappeared after writing") from exc
+        if (
+            not stat.S_ISREG(final_info.st_mode)
+            or final_info.st_size > self.max_output_bytes
+        ):
+            raise ConversionError("OCR text output failed final validation")
+        return ConversionResult(
+            input_path=request.input_path,
+            output_path=request.output_path,
+            engine_id=self.engine_id,
+            bytes_written=final_info.st_size,
+        )
