@@ -158,7 +158,12 @@ def collect_runtime_licenses() -> dict[str, object]:
         copied: list[str] = []
 
         for entry in distribution.files or ():
-            relative = _safe_relative_path(str(entry))
+            try:
+                relative = _safe_relative_path(str(entry))
+            except ValueError:
+                # Ignore unsafe metadata entries. Never copy a path that could
+                # escape the isolated license directory.
+                continue
             folded_parts = tuple(part.casefold() for part in relative.parts)
             filename = relative.name.casefold()
             is_license = (
