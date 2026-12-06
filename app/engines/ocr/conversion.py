@@ -462,6 +462,7 @@ class OCRConversionEngine(BaseConversionEngine):
                 if "\x00" in text:
                     raise ConversionError("OCR output contains invalid NUL characters")
                 _check_cancel(request)
+                payload = text.encode("utf-8")
 
                 descriptor: int | None = None
                 output_identity: tuple[int, int] | None = None
