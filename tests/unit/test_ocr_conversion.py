@@ -98,6 +98,10 @@ def _runtime(tmp_path: Path) -> TesseractRuntime:
     executable.write_bytes(b"test executable placeholder")
     (tessdata / "eng.traineddata").write_bytes(b"english test model")
     (tessdata / "mya.traineddata").write_bytes(b"myanmar test model")
+    configs = tessdata / "configs"
+    configs.mkdir()
+    (configs / "pdf").write_text("test PDF config", encoding="utf-8")
+    (configs / "txt").write_text("test TXT config", encoding="utf-8")
     return TesseractRuntime(root, executable, tessdata, {})
 
 
@@ -351,6 +355,8 @@ def test_ocr_runtime_manifest_checks_all_required_core_hashes(tmp_path):
         "tesseract.exe": b"binary",
         "tessdata/eng.traineddata": b"eng",
         "tessdata/mya.traineddata": b"mya",
+        "tessdata/configs/pdf": b"pdf config",
+        "tessdata/configs/txt": b"txt config",
     }
     entries = {}
     for relative, payload in files.items():
@@ -393,6 +399,8 @@ def test_ocr_runtime_manifest_rejects_modified_language_data(tmp_path):
                     "tesseract.exe",
                     "tessdata/eng.traineddata",
                     "tessdata/mya.traineddata",
+                    "tessdata/configs/pdf",
+                    "tessdata/configs/txt",
                 )
             },
         }),
