@@ -161,11 +161,54 @@ class TesseractRuntime:
 
 
 def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with Path(path).open("rb") as stream:
-        while True:
-            block = stream.read(1024 * 1024)
-            if not block:
-                break
-            digest.update(block)
-    return digest.hexdigest()
+    """Hash one regular file without following a symbolic link/reparse point."""
+    path = Path(path)
+    try:
+        before = path.lstat()
+    except OSError as exc:
+        raise ConversionError("The OCR runtime file cannot be inspected") from exc
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    if (
+        not stat.S_ISREG(before.st_mode)
+        or getattr(before, "st_file_attributes", 0) & reparse_flag
+    ):
+        raise ConversionError("The OCR runtime file is not a regular non-link file")
+
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_BINARY", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
+    descriptor: int | None = None
+    try:
+        descriptor = os.open(path, flags)
+        opened = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino)
+            or opened.st_size != before.st_size
+            or getattr(opened, "st_mtime_ns", None) != getattr(before, "st_mtime_ns", None)
+        ):
+            raise ConversionError("The OCR runtime file changed while being opened")
+        digest = hashlib.sha256()
+        with os.fdopen(descriptor, "rb") as stream:
+            descriptor = None
+            while True:
+                block = stream.read(1024 * 1024)
+                if not block:
+                    break
+                digest.update(block)
+            after = os.fstat(stream.fileno())
+        if (
+            (after.st_dev, after.st_ino) != (opened.st_dev, opened.st_ino)
+            or after.st_size != opened.st_size
+            or getattr(after, "st_mtime_ns", None) != getattr(opened, "st_mtime_ns", None)
+        ):
+            raise ConversionError("The OCR runtime file changed during integrity validation")
+        return digest.hexdigest()
+    except OSError as exc:
+        raise ConversionError("The OCR runtime file could not be hashed safely") from exc
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
