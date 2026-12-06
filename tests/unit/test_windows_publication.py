@@ -48,6 +48,41 @@ def test_publishes_file_relative_to_pinned_parent_handle(tmp_path):
     assert not staged_file.exists()
 
 
+def test_file_rename_info_ex_absolute_path_control(tmp_path):
+    """A/B control: verify the same native structure with RootDirectory=NULL."""
+    from app.security import windows_publication as publication
+
+    staged_file = tmp_path / "staged.bin"
+    destination = tmp_path / "absolute-target.bin"
+    staged_file.write_bytes(b"control-output")
+
+    kernel32 = publication._load_kernel32()
+    stage_handle = publication._open_handle(
+        kernel32,
+        staged_file,
+        access=(
+            publication._GENERIC_READ
+            | publication._DELETE
+            | publication._FILE_READ_ATTRIBUTES
+        ),
+        flags=publication._FILE_FLAG_OPEN_REPARSE_POINT,
+        share=publication._FILE_SHARE_READ,
+    )
+    try:
+        publication._rename_relative(
+            kernel32,
+            stage_handle,
+            0,
+            str(destination),
+            destination,
+        )
+    finally:
+        kernel32.CloseHandle(stage_handle)
+
+    assert destination.read_bytes() == b"control-output"
+    assert not staged_file.exists()
+
+
 def test_never_replaces_a_destination_that_already_exists(tmp_path):
     staging = tmp_path / "staging"
     output = tmp_path / "output"
