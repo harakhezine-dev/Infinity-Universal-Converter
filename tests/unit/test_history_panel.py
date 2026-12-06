@@ -11,6 +11,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from app.core.settings import AppSettings
@@ -42,7 +43,7 @@ def _add_completed_job(manager: JobManager, tmp_path: Path, *, options=None):
 def _row_for_job(panel: JobHistoryPanel, job_id: str) -> int:
     for row in range(panel.table.rowCount()):
         item = panel.table.item(row, 0)
-        if item is not None and item.data(256) == job_id:
+        if item is not None and item.data(Qt.ItemDataRole.UserRole) == job_id:
             return row
     raise AssertionError(f"Job was not displayed in history: {job_id}")
 
