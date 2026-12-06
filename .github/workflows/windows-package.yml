@@ -2,7 +2,7 @@ name: IUC Windows Packaging Validation
 
 on:
   push:
-    branches: [feature/windows-packaging]
+    branches: [main, feature/windows-packaging]
   workflow_dispatch:
 
 permissions:
