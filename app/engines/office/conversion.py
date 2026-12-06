@@ -47,7 +47,7 @@ _S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _REL = "http://schemas.openxmlformats.org/package/2006/relationships"
 _CT = "http://schemas.openxmlformats.org/package/2006/content-types"
 
-_XML_DOCTYPE = re.compile(br"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+_XML_DOCTYPE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _CELL_REFERENCE = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
 _NUMERIC_CELL = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?$")
 _UNSAFE_SHEET_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
@@ -61,17 +61,17 @@ def _decode_xml_for_security(raw: bytes) -> str:
         encoding = "utf-16"
     elif raw.startswith(codecs.BOM_UTF8):
         encoding = "utf-8-sig"
-    elif raw.startswith(b"\\x00\\x00\\x00<"):
+    elif raw.startswith(b"\x00\x00\x00<"):
         encoding = "utf-32-be"
-    elif raw.startswith(b"<\\x00\\x00\\x00"):
+    elif raw.startswith(b"<\x00\x00\x00"):
         encoding = "utf-32-le"
-    elif raw.startswith(b"\\x00<\\x00"):
+    elif raw.startswith(b"\x00<\x00"):
         encoding = "utf-16-be"
-    elif raw.startswith(b"<\\x00?"):
+    elif raw.startswith(b"<\x00?"):
         encoding = "utf-16-le"
-    elif raw.startswith(b"<\\x00"):
+    elif raw.startswith(b"<\x00"):
         encoding = "utf-16-le"
-    elif raw.startswith(b"\\x00<"):
+    elif raw.startswith(b"\x00<"):
         encoding = "utf-16-be"
     else:
         encoding = "utf-8-sig"
@@ -229,8 +229,8 @@ class _OOXMLPackage:
             raise ConversionError("Office XML containing DTD or entity declarations is not supported")
         try:
             return ET.fromstring(raw)
-        except ET.ParseError as exc:
-            raise ConversionError(f"Office XML part is malformed: {name}") from exc
+        except (ET.ParseError, LookupError, UnicodeError, ValueError) as exc:
+            raise ConversionError(f"Office XML part is malformed or uses an unsupported encoding: {name}") from exc
 
     @staticmethod
     def relationship_part(source_part: str) -> str:
