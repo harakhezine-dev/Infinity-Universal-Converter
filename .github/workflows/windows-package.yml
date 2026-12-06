@@ -17,7 +17,7 @@ concurrency:
 jobs:
   windows-package:
     name: Build and test Windows x64 installer
-    runs-on: windows-latest
+    runs-on: windows-2022
     timeout-minutes: 90
     env:
       QT_QPA_PLATFORM: offscreen
