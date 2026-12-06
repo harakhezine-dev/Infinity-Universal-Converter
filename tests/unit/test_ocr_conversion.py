@@ -49,7 +49,7 @@ class _CompletedProcess:
         kwargs,
         *,
         return_code=0,
-        text="Detected English / မြန်မာစာ\\n",
+        text="Detected English / မြန်မာစာ\n",
         write_output=True,
     ):
         self.args = args
