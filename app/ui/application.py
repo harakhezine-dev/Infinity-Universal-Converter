@@ -48,7 +48,8 @@ def run(argv: Sequence[str] | None = None) -> int:
     application = create_application(argv)
     try:
         history_repository = SQLiteJobRepository(
-            get_app_data_dir() / "job-history.sqlite3"
+            get_app_data_dir() / "job-history.sqlite3",
+            max_history_entries=settings.job_history_limit,
         )
         job_manager = JobManager(repository=history_repository)
         history_warning = None
