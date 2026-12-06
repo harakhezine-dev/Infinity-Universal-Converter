@@ -2,7 +2,6 @@
 ; conversion outputs, any previous converter, or user-selected document folders.
 
 !include "MUI2.nsh"
-!include "LogicLib.nsh"
 
 !ifndef APP_VERSION
   !error "APP_VERSION must be passed by the build workflow"
@@ -75,12 +74,6 @@ Section "Install IUC" SEC_INSTALL
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 SectionEnd
-
-Function un.onInit
-  SetShellVarContext current
-  MessageBox MB_ICONQUESTION|MB_YESNO|MB_DEFBUTTON2 "Remove Infinity Universal Converter from this Windows account?" IDYES +2
-  Abort
-FunctionEnd
 
 Section "Uninstall"
   SetShellVarContext current
