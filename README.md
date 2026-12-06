@@ -108,12 +108,13 @@ The following release work remains incomplete:
   including DOCX/XLSX/PPTX visual fidelity, charts, images, animations,
   embedded objects and Office round-trip writing. Current Office support is
   limited to structural text extraction into the output formats listed above.
-- OCR source and Desktop workflow are being integrated using a pinned
-  Tesseract runtime. The runtime build, English/Myanmar language-data hashes,
-  frozen executable smoke test and offline Windows deployment validation must
-  all pass before OCR is advertised as a released feature.
-- Searchable-PDF OCR and representative Myanmar document accuracy validation
-  remain incomplete.
+- Image-to-text and image-to-searchable-PDF OCR engine/UI source is integrated
+  with English, Myanmar and combined-language selection. It uses a pinned
+  Tesseract runtime builder; the native runtime build, full SHA-256/license
+  inventory, frozen OCR smoke tests and offline Windows deployment validation
+  must pass before OCR is advertised as a released feature.
+- OCR of existing multi-page PDF files, plus representative Myanmar document
+  accuracy validation, remain incomplete.
 - The built-in text engine currently supports only the five operations listed
   above; it does not claim arbitrary TXT/CSV/Markdown round-trip conversion.
 - Age-based history retention, history filtering and broader history recovery/
