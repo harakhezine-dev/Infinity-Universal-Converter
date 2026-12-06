@@ -183,14 +183,11 @@ def get_windows_file_identity(
         kernel32.CloseHandle(handle)
 
 
-def _rename_relative(
-    kernel32: Any,
-    source_handle: int,
+def _build_rename_information_buffer(
     destination_directory_handle: int,
     destination_name: str,
-    destination_path: Path,
-) -> None:
-    """Rename an already-open file relative to an already-open directory."""
+):
+    """Build the exact variable-length Win32 FILE_RENAME_INFO_EX buffer."""
     encoded_name = destination_name.encode("utf-16-le")
     if not encoded_name or len(encoded_name) % 2:
         raise ValueError("Windows rename filename must be non-empty UTF-16 data")
@@ -199,8 +196,7 @@ def _rename_relative(
     # FILE_RENAME_INFORMATION_EX has a 20-byte fixed prefix on x64 and a
     # minimum total size of 24 bytes. FileName[1] is a placeholder, not an
     # additional payload WCHAR: allocate max(24, offset + filename bytes).
-    # Adding sizeof(struct) to the filename length would overstate the native
-    # structure by two WCHARs and can make SetFileInformationByHandle fail.
+    # Adding sizeof(struct) to the filename length overstates the buffer.
     buffer_size = max(
         ctypes.sizeof(_FILE_RENAME_INFO_EX),
         name_offset + len(encoded_name),
@@ -220,6 +216,21 @@ def _rename_relative(
         ctypes.addressof(buffer) + name_offset,
         encoded_name,
         len(encoded_name),
+    )
+    return buffer, buffer_size
+
+
+def _rename_relative(
+    kernel32: Any,
+    source_handle: int,
+    destination_directory_handle: int,
+    destination_name: str,
+    destination_path: Path,
+) -> None:
+    """Rename an already-open file relative to an already-open directory."""
+    buffer, buffer_size = _build_rename_information_buffer(
+        destination_directory_handle,
+        destination_name,
     )
 
     if not kernel32.SetFileInformationByHandle(
