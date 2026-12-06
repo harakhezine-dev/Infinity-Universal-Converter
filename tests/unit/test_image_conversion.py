@@ -261,3 +261,28 @@ def test_engine_does_not_modify_source(tmp_path):
     )
 
     assert source.read_bytes() == original
+
+
+
+def test_cancel_check_after_encoding_removes_partial_output(tmp_path):
+    source = tmp_path / "source.png"
+    output = tmp_path / "partial.jpg"
+    make_image(source)
+    checks = {"count": 0}
+
+    def cancel_after_save():
+        checks["count"] += 1
+        if checks["count"] == 4:
+            from app.jobs import JobCancelledError
+            raise JobCancelledError("test cancellation")
+
+    with pytest.raises(Exception, match="test cancellation"):
+        ImageConversionEngine().convert(
+            ConversionRequest(
+                source,
+                output,
+                cancellation_check=cancel_after_save,
+            )
+        )
+
+    assert not output.exists()

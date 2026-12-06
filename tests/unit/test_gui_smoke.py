@@ -34,3 +34,50 @@ def test_main_window_uses_myanmar_default_and_has_file_picker(qapp):
         assert not window.empty_label.isHidden()
     finally:
         window.close()
+
+
+
+def test_image_conversion_controls_are_available(qapp, tmp_path):
+    window = MainWindow(AppSettings(output_directory=str(tmp_path)))
+    image_path = tmp_path / "one.png"
+    image_path.write_bytes(b"not decoded by the queue control test")
+    try:
+        assert window.output_format_combo.count() == 5
+        assert window.output_format_combo.currentData() == "png"
+        assert window.start_button.text() == "ပြောင်းလဲရန် စတင်မည်"
+        assert not window.cancel_button.isEnabled()
+        assert window.file_list.count() == 0
+        assert window._add_input_files([str(image_path)]) == 1
+        assert window.file_list.count() == 1
+        assert window._add_input_files([str(image_path)]) == 0
+        assert window._add_input_files([str(tmp_path / "not-a-pdf.pdf")]) == 0
+
+        window.output_format_combo.setCurrentIndex(1)
+        assert window.quality_spin.isEnabled()
+        assert window.background_edit.isEnabled()
+        options = window._conversion_options()
+        assert options["quality"] == 90
+        assert options["background"] == "#FFFFFF"
+
+        window.output_format_combo.setCurrentIndex(2)
+        assert window.lossless_checkbox.isEnabled()
+    finally:
+        window.close()
+
+
+def test_main_window_builds_unique_non_overwriting_batch_outputs(qapp, tmp_path):
+    window = MainWindow(AppSettings(output_directory=str(tmp_path / "out")))
+    source_a = tmp_path / "first.png"
+    source_b = tmp_path / "second.png"
+    source_a.write_bytes(b"not decoded by the job planning test")
+    source_b.write_bytes(b"not decoded by the job planning test")
+    try:
+        window._add_input_files([str(source_a), str(source_b)])
+        jobs = window._build_jobs()
+        assert len(jobs) == 2
+        assert jobs[0].output_path != jobs[1].output_path
+        assert all(job.output_path.parent == tmp_path / "out" for job in jobs)
+        assert all(job.output_path.suffix == ".png" for job in jobs)
+        assert all(not job.options for job in jobs)
+    finally:
+        window.close()

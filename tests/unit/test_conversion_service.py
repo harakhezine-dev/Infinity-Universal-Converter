@@ -64,3 +64,50 @@ def test_service_refuses_overwrite_by_default(tmp_path):
         ConversionService(registry).convert(
             ConversionRequest(source, destination)
         )
+
+
+
+def test_cancellation_requested_during_engine_prevents_publication(tmp_path):
+    from app.jobs import CancellationToken, JobCancelledError
+
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "output.md"
+    source.write_text("source", encoding="utf-8")
+    token = CancellationToken()
+
+    class CancellingEngine(CopyTextEngine):
+        def convert(self, request):
+            request.output_path.write_text("staged", encoding="utf-8")
+            token.request_cancel()
+            return ConversionResult(
+                request.input_path,
+                request.output_path,
+                self.engine_id,
+                request.output_path.stat().st_size,
+            )
+
+    registry = EngineRegistry()
+    registry.register(CancellingEngine())
+    service = ConversionService(registry)
+
+    with pytest.raises(ConversionError):
+        service.convert(
+            ConversionRequest(
+                source,
+                destination,
+                cancellation_check=token.raise_if_cancelled,
+            )
+        )
+
+    assert token.is_cancelled
+    assert not destination.exists()
+    assert not list(tmp_path.glob(".infinity-converter-*"))
+
+
+def test_conversion_request_rejects_non_callable_cancellation_check(tmp_path):
+    with pytest.raises(ValueError, match="cancellation_check"):
+        ConversionRequest(
+            tmp_path / "source.txt",
+            tmp_path / "output.md",
+            cancellation_check="not-callable",
+        )

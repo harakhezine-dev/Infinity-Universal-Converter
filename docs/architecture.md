@@ -43,3 +43,17 @@ It is registered by `create_default_engine_registry()` and is invoked through
 - The engine is offline and does not fetch resources or use a network API.
 - Pillow is pinned in the desktop extra and must be included in redistribution
   notices and the final dependency/license inventory.
+
+
+## Desktop image workflow
+
+- `MainWindow` collects local raster inputs, format/options and output folder.
+- `JobManager` owns immutable job snapshots and thread-safe cancellation tokens.
+- `ImageConversionBatchWorker` executes queued jobs sequentially in
+  `QThreadPool.globalInstance()`; it emits Qt signals that update the GUI thread.
+- `ConversionService` snapshots inputs, validates output paths, invokes the
+  registered engine and publishes only verified staging outputs.
+- `ConversionRequest.cancellation_check` provides cooperative cancellation
+  checkpoints without coupling engine contracts to the Qt worker classes.
+- Batch progress counts completed files. It does not invent a percentage for
+  internal image decode/encode work where the engine cannot report true progress.

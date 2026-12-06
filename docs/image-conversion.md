@@ -58,3 +58,25 @@ release license expression as MIT-CMU and lists Python 3.12 support. Include the
 Pillow copyright/license notice in the final third-party notices inventory.
 See the [Pillow package](https://pypi.org/project/pillow/) and
 [Pillow Python support documentation](https://pillow.readthedocs.io/en/stable/installation/python-support.html).
+
+
+## Desktop workflow
+
+The PySide6 image workflow is exposed through `MainWindow` and
+`ImageConversionBatchWorker`.
+
+1. Add local image files using the picker or drag-and-drop.
+2. Choose an output directory and raster output format.
+3. Configure JPEG/WEBP quality, JPEG/BMP background, WEBP lossless mode, or
+   explicitly select a frame/page index for multi-frame inputs.
+4. Start the batch. Jobs execute sequentially on Qt's global thread pool, not
+   on the GUI thread.
+5. Observe per-file queued/running/completed/failed/cancelled status and batch
+   completion count. The progress bar represents completed files, not guessed
+   decoder percentage.
+6. Cancel requests are cooperative. The engine checks the token around
+   decoding and encoding stages and the service checks again before publishing.
+
+A cancellation request cannot interrupt an individual Pillow C-level decode
+operation while that call is executing. The request is observed immediately
+after the operation returns; cancelled staged output is not published.
