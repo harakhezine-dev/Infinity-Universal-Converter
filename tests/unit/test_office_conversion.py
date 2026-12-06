@@ -358,6 +358,69 @@ def test_office_engine_rejects_unknown_options_and_unsupported_pairs(tmp_path):
         _convert(source, tmp_path / "out.pdf")
 
 
+def test_office_package_validation_checks_cancellation_during_crc_scan(tmp_path):
+    source = _docx(tmp_path / "source.docx")
+    calls = {"count": 0}
+
+    def cancel_during_validation():
+        calls["count"] += 1
+        if calls["count"] >= 2:
+            raise RuntimeError("cancelled during Office package validation")
+
+    with pytest.raises(RuntimeError, match="cancelled during Office package validation"):
+        OfficeConversionEngine().convert(
+            ConversionRequest(
+                source,
+                tmp_path / "cancelled.txt",
+                cancellation_check=cancel_during_validation,
+            )
+        )
+    assert calls["count"] >= 2
+    assert not (tmp_path / "cancelled.txt").exists()
+
+
+def test_xlsx_rejects_negative_shared_string_index(tmp_path):
+    source = _xlsx(tmp_path / "negative-index.xlsx")
+    with zipfile.ZipFile(source, "r") as original:
+        parts = {name: original.read(name) for name in original.namelist()}
+    parts["xl/worksheets/sheet1.xml"] = parts[
+        "xl/worksheets/sheet1.xml"
+    ].replace(b"<v>0</v>", b"<v>-1</v>", 1)
+    with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, value in parts.items():
+            archive.writestr(name, value)
+    with pytest.raises(ConversionError, match="shared-string index"):
+        _convert(source, tmp_path / "out.csv")
+
+
+def test_xlsx_rejects_cell_reference_that_disagrees_with_parent_row(tmp_path):
+    source = _xlsx(tmp_path / "mismatched-row.xlsx")
+    with zipfile.ZipFile(source, "r") as original:
+        parts = {name: original.read(name) for name in original.namelist()}
+    parts["xl/worksheets/sheet1.xml"] = parts[
+        "xl/worksheets/sheet1.xml"
+    ].replace(b'r="A1"', b'r="A2"', 1)
+    with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, value in parts.items():
+            archive.writestr(name, value)
+    with pytest.raises(ConversionError, match="does not match its parent row"):
+        _convert(source, tmp_path / "out.csv")
+
+
+def test_xlsx_rejects_case_insensitive_duplicate_sheet_names(tmp_path):
+    source = _xlsx(tmp_path / "duplicate-sheets.xlsx", two_sheets=True)
+    with zipfile.ZipFile(source, "r") as original:
+        parts = {name: original.read(name) for name in original.namelist()}
+    parts["xl/workbook.xml"] = parts["xl/workbook.xml"].replace(
+        b'name="Other"', b'name="data"', 1
+    )
+    with zipfile.ZipFile(source, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for name, value in parts.items():
+            archive.writestr(name, value)
+    with pytest.raises(ConversionError, match="unique"):
+        _convert(source, tmp_path / "out.zip")
+
+
 def test_office_engine_checks_cancellation_before_work(tmp_path):
     source = _docx(tmp_path / "source.docx")
     calls = {"count": 0}
