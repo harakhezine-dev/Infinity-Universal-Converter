@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from app.core.errors import ConversionError, OutputExistsError
+from app.core.errors import ConversionError, OutputExistsError, UnsupportedConversionError
 from app.engines.base import ConversionRequest
 from app.engines.builtin import create_default_engine_registry
 from app.engines.office import OfficeConversionEngine
@@ -171,7 +171,7 @@ def test_registry_registers_ooxml_engine_and_exact_pairs():
     assert registry.find("docx", "md").engine_id == "python-ooxml-extract"
     assert registry.find("pptx", "txt").engine_id == "python-ooxml-extract"
     assert registry.find("xlsx", "zip").engine_id == "python-ooxml-extract"
-    with pytest.raises(Exception):
+    with pytest.raises(UnsupportedConversionError):
         registry.find("docx", "pdf")
 
 
@@ -263,9 +263,13 @@ def test_xlsx_csv_export_neutralizes_formula_like_text(tmp_path):
 
     _convert(source, output)
 
-    assert output.read_text(encoding="utf-8").startswith(
-        '\'=HYPERLINK("https://invalid.example","click"),Amount\r\n'
-    )
+    import csv
+
+    with output.open("r", encoding="utf-8", newline="") as stream:
+        rows = list(csv.reader(stream))
+    assert rows[0][0].startswith("'=")
+    assert rows[0][1] == "Amount"
+    assert rows[1][1] == "-25"
 
 
 def test_office_engine_rejects_existing_output(tmp_path):
