@@ -17,7 +17,6 @@ _INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 _GENERIC_READ = 0x80000000
 _DELETE = 0x00010000
 _FILE_READ_ATTRIBUTES = 0x00000080
-_FILE_ADD_FILE = 0x00000002
 _FILE_TRAVERSE = 0x00000020
 _FILE_SHARE_READ = 0x00000001
 _FILE_SHARE_WRITE = 0x00000002
@@ -282,18 +281,23 @@ def publish_no_replace(
     parent_handle: int | None = None
     stage_handle: int | None = None
     try:
+        # Reject a reparse point before opening. The handle itself is opened
+        # without OPEN_REPARSE_POINT because the relative rename target open
+        # uses this directory as RootDirectory. Its native file ID must match
+        # the no-follow identity captured during initial output validation.
+        parent_path_info = parent.lstat()
+        if (
+            not stat.S_ISDIR(parent_path_info.st_mode)
+            or getattr(parent_path_info, "st_file_attributes", 0)
+            & _FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            raise OSError("Destination parent is not a real directory")
+
         parent_handle = _open_handle(
             kernel32,
             parent,
-            # The destination directory must be traversable and grant
-            # FILE_ADD_FILE so the handle-relative rename can create a new
-            # directory entry. FILE_READ_ATTRIBUTES is needed for identity checks.
-            access=(
-                _FILE_ADD_FILE
-                | _FILE_TRAVERSE
-                | _FILE_READ_ATTRIBUTES
-            ),
-            flags=_FILE_FLAG_BACKUP_SEMANTICS | _FILE_FLAG_OPEN_REPARSE_POINT,
+            access=_FILE_TRAVERSE | _FILE_READ_ATTRIBUTES,
+            flags=_FILE_FLAG_BACKUP_SEMANTICS,
             share=_FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
         )
         parent_information = _file_information(kernel32, parent_handle, parent)
@@ -304,6 +308,17 @@ def publish_no_replace(
             raise OSError("Destination parent is a reparse point")
         if _identity(parent_information) != tuple(map(int, expected_parent_identity)):
             raise OSError("Destination parent identity changed before publication")
+
+        # Re-check the path after opening the target-following directory handle.
+        # If it was swapped for a reparse point during open, reject it before
+        # any rename can be attempted.
+        parent_path_after_open = parent.lstat()
+        if (
+            not stat.S_ISDIR(parent_path_after_open.st_mode)
+            or getattr(parent_path_after_open, "st_file_attributes", 0)
+            & _FILE_ATTRIBUTE_REPARSE_POINT
+        ):
+            raise OSError("Destination parent became a reparse point")
 
         stage_handle = _open_handle(
             kernel32,
