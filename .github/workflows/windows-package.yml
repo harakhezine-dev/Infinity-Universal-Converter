@@ -73,6 +73,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/IUC/IUC.exe")) { throw "PyInstaller did not create dist/IUC/IUC.exe." }
 
+      - name: Inspect PyInstaller analysis warnings
+        shell: pwsh
+        run: |
+          $warnings = "build/IUC/warn-IUC.txt"
+          if (-not (Test-Path $warnings -PathType Leaf)) { throw "PyInstaller warning report is missing." }
+          Write-Host "===== PyInstaller analysis warnings ====="
+          Get-Content -LiteralPath $warnings
+          Write-Host "===== End PyInstaller analysis warnings ====="
+
       - name: Set up NSIS 3.13
         uses: nsis-dev/setup-nsis@99783963764acafc24a5e3335ddfce26d03c20a2 # v1.2.1
         with:
@@ -121,7 +130,7 @@ jobs:
           $lines | Set-Content -LiteralPath "dist/SHA256SUMS.txt" -Encoding ascii
 
       - name: Upload Windows validation artifacts
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: IUC-Windows-x64-${{ github.sha }}
           path: |
@@ -130,6 +139,7 @@ jobs:
             dist/IUC-Source-*.zip
             dist/SHA256SUMS.txt
             build/windows/build-info.json
+            build/IUC/warn-IUC.txt
             build/windows/third_party_licenses/
           if-no-files-found: error
           retention-days: 14
@@ -137,7 +147,7 @@ jobs:
 
       - name: Upload frozen application failure diagnostics
         if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: IUC-Windows-Failure-Diagnostics-${{ github.run_id }}
           path: ${{ runner.temp }}/IUC-package-smoke-error.log
