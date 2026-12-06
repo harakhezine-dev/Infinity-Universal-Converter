@@ -36,6 +36,7 @@ from app.models.contracts import ConversionJob
 from app.services.conversion_service import ConversionService
 from app.workers.image_conversion import ImageConversionBatchWorker
 from app.ui.pdf_panel import PdfToolsPanel
+from app.ui.office_panel import OfficeToolsPanel
 from app.ui.history_panel import JobHistoryPanel
 
 _TRANSLATIONS = {
@@ -266,6 +267,16 @@ class MainWindow(QMainWindow):
             self._thread_pool,
         )
         self.tab_widget.addTab(self.pdf_tools_panel, "PDF Tools")
+        self.office_tools_panel = OfficeToolsPanel(
+            self.settings,
+            self.job_manager,
+            self.conversion_service,
+            self._thread_pool,
+        )
+        self.tab_widget.addTab(
+            self.office_tools_panel,
+            "Office Tools" if self.settings.language == "en" else "Office ဖိုင်များ",
+        )
         self.history_panel = JobHistoryPanel(
             self.settings,
             self.job_manager,
