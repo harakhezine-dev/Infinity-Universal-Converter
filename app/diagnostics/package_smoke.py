@@ -214,6 +214,33 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                     + ocr_output.read_text(encoding="utf-8")[:300]
                 )
 
+            # The same raster source must also produce a searchable PDF.
+            ocr_pdf_output = folder / "ocr-searchable.pdf"
+            ocr_pdf_result = service.convert(
+                ConversionRequest(
+                    ocr_source,
+                    ocr_pdf_output,
+                    options={
+                        "languages": "eng",
+                        "psm": 6,
+                        "timeout_seconds": 180,
+                    },
+                )
+            )
+            if not ocr_pdf_output.is_file() or ocr_pdf_result.bytes_written <= 0:
+                raise RuntimeError("Packaged searchable-PDF OCR did not produce output")
+            from pypdf import PdfReader
+            ocr_pdf = PdfReader(ocr_pdf_output, strict=True)
+            if len(ocr_pdf.pages) != 1:
+                raise RuntimeError("Packaged searchable-PDF OCR returned an unexpected page count")
+            searchable_text = "".join(
+                character
+                for character in ocr_pdf.pages[0].extract_text().upper()
+                if character.isalnum()
+            )
+            if not all(token in searchable_text for token in ("INFINITY", "OCR", "TEST")):
+                raise RuntimeError("Packaged searchable-PDF OCR text layer failed validation")
+
             # AES-256-R5 verifies that the packaged cryptography provider is
             # available to pypdf and that PDFium can render the decrypted file.
             aes_pdf_source = folder / "aes-source.pdf"
