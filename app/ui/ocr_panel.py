@@ -58,6 +58,9 @@ class OCRToolsPanel(QWidget):
             "remove": "ရွေးထားသည်ကို ဖယ်ရှားရန်" if self._my else "Remove selected",
             "clear": "Queue ရှင်းရန်" if self._my else "Clear queue",
             "language": "OCR ဘာသာစကား" if self._my else "OCR language",
+            "format": "ထွက်ရှိမည့်ပုံစံ" if self._my else "Output format",
+            "text": "Plain text (.txt)" if self._my else "Plain text (.txt)",
+            "pdf": "Searchable PDF (.pdf)" if self._my else "Searchable PDF (.pdf)",
             "output": "သိမ်းဆည်းမည့် Folder" if self._my else "Output folder",
             "browse": "ရွေးချယ်ရန်" if self._my else "Browse",
             "start": "OCR စတင်ရန်" if self._my else "Start OCR",
@@ -76,7 +79,7 @@ class OCRToolsPanel(QWidget):
             "no_files": "OCR လုပ်ရန် ပုံဖိုင်များထည့်ပါ။" if self._my else "Add images before starting OCR.",
             "too_many": "ဖိုင် ၅၁ ဖိုင်ထက် မကျော်ရပါ။" if self._my else "A batch may contain at most 51 images.",
             "folder_error": "Output Folder ကို အသုံးပြု၍မရပါ" if self._my else "The output folder is unavailable",
-            "privacy": "ပုံဖိုင်များကို စက်တွင်းတွင်သာ လုပ်ဆောင်သည်။ OCR ရလဒ်များကို သီးခြား TXT ဖိုင်အဖြစ် သိမ်းဆည်းသည်။" if self._my else "Images are processed locally. Recognized text is saved into separate TXT files.",
+            "privacy": "ပုံဖိုင်များကို စက်တွင်းတွင်သာ လုပ်ဆောင်ပြီး TXT သို့မဟုတ် searchable PDF အဖြစ် သိမ်းဆည်းသည်။" if self._my else "Images are processed locally. Results can be saved as plain text or searchable PDF.",
             "lang_eng": "English",
             "lang_mya": "မြန်မာ",
             "lang_both": "English + မြန်မာ",
@@ -126,6 +129,12 @@ class OCRToolsPanel(QWidget):
         self.language_combo.addItem(self._labels["lang_mya"], "mya")
         options.addWidget(QLabel(self._labels["language"]))
         options.addWidget(self.language_combo, 1)
+        self.output_format_combo = QComboBox()
+        self.output_format_combo.setAccessibleName(self._labels["format"])
+        self.output_format_combo.addItem(self._labels["text"], "txt")
+        self.output_format_combo.addItem(self._labels["pdf"], "pdf")
+        options.addWidget(QLabel(self._labels["format"]))
+        options.addWidget(self.output_format_combo, 1)
         root.addLayout(options)
 
         output_row = QHBoxLayout()
@@ -225,11 +234,16 @@ class OCRToolsPanel(QWidget):
         self.empty_label.setVisible(self.file_list.count() == 0)
 
     @staticmethod
-    def _unique_output_path(stem: str, folder: Path, reserved: set[Path]) -> Path:
-        candidate = folder / f"{stem}.txt"
+    def _unique_output_path(
+        stem: str,
+        folder: Path,
+        reserved: set[Path],
+        extension: str,
+    ) -> Path:
+        candidate = folder / f"{stem}.{extension}"
         index = 1
         while candidate.exists() or candidate.resolve(strict=False) in reserved:
-            candidate = folder / f"{stem}_{index}.txt"
+            candidate = folder / f"{stem}_{index}.{extension}"
             index += 1
         reserved.add(candidate.resolve(strict=False))
         return candidate
@@ -248,6 +262,7 @@ class OCRToolsPanel(QWidget):
             raise ValueError(self._labels["folder_error"])
         self.settings.output_directory = str(output_folder)
 
+        output_format = str(self.output_format_combo.currentData())
         options = {
             "languages": str(self.language_combo.currentData()),
             "psm": 6,
@@ -255,7 +270,12 @@ class OCRToolsPanel(QWidget):
         reserved: set[Path] = set()
         jobs: list[ConversionJob] = []
         for source in paths:
-            output = self._unique_output_path(source.stem, output_folder, reserved)
+            output = self._unique_output_path(
+                source.stem,
+                output_folder,
+                reserved,
+                output_format,
+            )
             jobs.append(self.job_manager.create_job(source, output, options=options))
         return tuple(jobs)
 
@@ -342,6 +362,7 @@ class OCRToolsPanel(QWidget):
         self.start_button.setEnabled(has_files and not busy)
         self.cancel_button.setEnabled(busy)
         self.language_combo.setEnabled(not busy)
+        self.output_format_combo.setEnabled(not busy)
         self.output_directory_edit.setEnabled(not busy)
         self.browse_output_button.setEnabled(not busy)
 
