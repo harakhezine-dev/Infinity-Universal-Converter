@@ -45,3 +45,23 @@ Do not claim the final installer is license-complete until this audit is done.
 - https://pypi.org/project/pypdfium2/
 - https://pypi.org/project/pillow/
 - https://pypdfium2-team.github.io/pypdfium2/readme.html
+
+
+## Offline OCR runtime (Windows x64)
+
+The Windows packaging workflow builds the OCR runtime from pinned source rather
+than downloading or bundling an unverified third-party installer:
+
+- Tesseract OCR 5.5.5 source, Apache-2.0.
+- `tessdata_fast` English (`eng`) and Myanmar (`mya`) LSTM trained data,
+  Apache-2.0.
+- Leptonica and native transitive libraries built through the pinned vcpkg
+  checkout. Their exact package copyright notices are copied into
+  `build/windows/ocr-runtime/licenses/` from the installed vcpkg ports.
+- The bundled OCR runtime contains a SHA-256 and size inventory for every
+  executable, DLL, language-data and license file.
+
+The actual runtime notice inventory must be inspected from the Windows build
+artifact for each release. Presence of a license file or an SPDX identifier is
+not by itself legal clearance. Review each bundled DLL's copyright/redistribution
+terms and retain all required notices before distributing the installer.
