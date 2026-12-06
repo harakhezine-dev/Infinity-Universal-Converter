@@ -76,6 +76,24 @@ Existing-output overwrite remains disabled on Windows. PDF rewriting may
 invalidate digital signatures or remove unsupported interactive structures;
 the original source is never modified.
 
+## Windows output publication security boundary
+
+Windows publication opens and validates the staged file and destination
+directory as native handles, compares their volume/file identities, rejects
+reparse points, and publishes with no-replace semantics. The final relative
+rename uses `ntdll!NtSetInformationFile` with
+`FileRenameInformation` (information class 10). The ordinary Win32
+`SetFileInformationByHandle` wrapper returned `ERROR_INVALID_PARAMETER`
+for a non-NULL `RootDirectory` on the hosted Windows runner; using the native
+entry point avoids resolving the destination directory again by path.
+
+This native NT entry point is a compatibility-sensitive boundary, not a
+portable Win32 API guarantee. Windows CI covers the current layout and race
+regressions on its hosted runner, but supported Windows 10/11 client builds,
+filesystem variants and independent security review remain release gates.
+There is deliberately no unsafe path-based fallback. If native publication
+fails, the conversion fails closed and does not overwrite an existing target.
+
 
 ## Phase 5 — PDF Tools UI
 
