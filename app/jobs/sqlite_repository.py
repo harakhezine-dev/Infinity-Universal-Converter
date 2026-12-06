@@ -29,7 +29,11 @@ def _utc_now() -> datetime:
 
 
 def _serialize_datetime(value: datetime | None) -> str | None:
-    return value.isoformat() if value is not None else None
+    return (
+        value.astimezone(timezone.utc).isoformat()
+        if value is not None
+        else None
+    )
 
 
 def _deserialize_datetime(value: str | None) -> datetime | None:
@@ -425,3 +429,40 @@ class SQLiteJobRepository:
                 "SELECT * FROM job_history ORDER BY created_at DESC, job_id DESC"
             ).fetchall()
         return tuple(self._from_row(row) for row in rows)
+
+
+    def clear_terminal(self) -> int:
+        """Delete completed, failed, and cancelled records, preserving active jobs."""
+        with self._connection() as connection:
+            self._begin(connection)
+            try:
+                cursor = connection.execute(
+                    """
+                    DELETE FROM job_history
+                    WHERE status IN ('completed', 'failed', 'cancelled')
+                    """
+                )
+                deleted = int(cursor.rowcount)
+                self._commit(connection)
+                return deleted
+            except Exception:
+                self._rollback(connection)
+                raise
+
+    def set_retention_limit(self, max_entries: int) -> None:
+        """Set the terminal-history limit and immediately prune older records."""
+        if (
+            isinstance(max_entries, bool)
+            or not isinstance(max_entries, int)
+            or max_entries < 1
+        ):
+            raise ValueError("max_entries must be a positive integer")
+        with self._connection() as connection:
+            self._begin(connection)
+            try:
+                self.max_history_entries = max_entries
+                self._prune(connection)
+                self._commit(connection)
+            except Exception:
+                self._rollback(connection)
+                raise
