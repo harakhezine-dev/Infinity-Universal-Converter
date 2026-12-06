@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from app.core.errors import ConversionError, OutputExistsError, UnsupportedConversionError
+from app.jobs.errors import JobCancelledError
 from app.engines.base import ConversionRequest
 from app.engines.builtin import create_default_engine_registry
 from app.engines.office import OfficeConversionEngine
@@ -365,7 +366,7 @@ def test_office_package_validation_checks_cancellation_during_crc_scan(tmp_path)
     def cancel_during_validation():
         calls["count"] += 1
         if calls["count"] >= 2:
-            raise RuntimeError("cancelled during Office package validation")
+            raise JobCancelledError("cancelled during Office package validation")
 
     with pytest.raises(RuntimeError, match="cancelled during Office package validation"):
         OfficeConversionEngine().convert(
