@@ -121,7 +121,9 @@ def test_main_window_runs_real_image_conversion_in_background(qapp, tmp_path):
 
 
 def test_main_window_exposes_pdf_tools_tab(qapp, tmp_path):
-    window = MainWindow(AppSettings(output_directory=str(tmp_path)))
+    window = MainWindow(
+        AppSettings(language="en", output_directory=str(tmp_path))
+    )
     try:
         assert window.tab_widget.count() == 3
         assert window.tab_widget.widget(1) is window.pdf_tools_panel
