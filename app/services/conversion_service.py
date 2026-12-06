@@ -14,7 +14,10 @@ from app.engines.base import ConversionRequest, ConversionResult
 from app.engines.registry import EngineRegistry
 from app.security.errors import InvalidOutputPathError
 from app.security.path_validator import PathValidator, ValidatedOutput
-from app.security.windows_publication import publish_no_replace
+from app.security.windows_publication import (
+    get_windows_file_identity,
+    publish_no_replace,
+)
 
 
 class _StagingRecoveryRequired(ConversionError):
@@ -95,6 +98,13 @@ class ConversionService:
         ):
             raise InvalidOutputPathError(
                 "Output directory identity changed during conversion"
+            )
+        if (
+            initial.parent_native_identity is not None
+            and current.parent_native_identity != initial.parent_native_identity
+        ):
+            raise InvalidOutputPathError(
+                "Native Windows output-directory identity changed during conversion"
             )
 
         if initial.exists:
@@ -267,10 +277,18 @@ class ConversionService:
                 publish_no_replace(
                     staged_output,
                     final_path,
-                    expected_parent_device=destination.parent_device,
-                    expected_parent_inode=destination.parent_inode,
-                    expected_stage_device=stage_info.st_dev,
-                    expected_stage_inode=stage_info.st_ino,
+                    expected_parent_identity=(
+                        destination.parent_native_identity
+                        if destination.parent_native_identity is not None
+                        else get_windows_file_identity(
+                            parent,
+                            expect_directory=True,
+                        )
+                    ),
+                    expected_stage_identity=get_windows_file_identity(
+                        staged_output,
+                        expect_directory=False,
+                    ),
                 )
             except FileExistsError as exc:
                 raise OutputExistsError(
