@@ -376,22 +376,40 @@ def test_failed_atomic_rollback_preserves_recovery_data(tmp_path, monkeypatch):
 def test_windows_does_not_overwrite_destination_created_at_publish(
     tmp_path, monkeypatch
 ):
+    from app.security import windows_publication
+
     source = tmp_path / "source.txt"
     destination = tmp_path / "output.md"
     source.write_text("new-content", encoding="utf-8")
-    original_rename = os.rename
+    original_rename = windows_publication._rename_relative
     injected = {"done": False}
 
-    def create_destination_before_rename(source_path, destination_path):
+    def create_destination_before_handle_rename(
+        kernel32,
+        source_handle,
+        destination_directory_handle,
+        destination_name,
+        destination_path,
+    ):
         if not injected["done"]:
             injected["done"] = True
-            Path(destination_path).write_text(
+            destination_path.write_text(
                 "concurrent-target",
                 encoding="utf-8",
             )
-        return original_rename(source_path, destination_path)
+        return original_rename(
+            kernel32,
+            source_handle,
+            destination_directory_handle,
+            destination_name,
+            destination_path,
+        )
 
-    monkeypatch.setattr(os, "rename", create_destination_before_rename)
+    monkeypatch.setattr(
+        windows_publication,
+        "_rename_relative",
+        create_destination_before_handle_rename,
+    )
 
     with pytest.raises(OutputExistsError):
         build_service().convert(
