@@ -139,10 +139,10 @@ $NativeDependencies = (& $Dumpbin /DEPENDENTS $TesseractExe 2>&1 | Out-String)
 if ($LASTEXITCODE -ne 0) {
     throw "Could not inspect Tesseract native dependencies: $NativeDependencies"
 }
-if ($NativeDependencies -match "(?im)^\\s*(?:VCRUNTIME|MSVCP|CONCRT)[A-Z0-9_]*\\.DLL\\s*$") {
+if ($NativeDependencies -match "(?im)^\s*(?:VCRUNTIME|MSVCP|CONCRT)[A-Z0-9_]*\.DLL\s*$") {
     throw "Tesseract still depends on a separately installed Microsoft Visual C++ runtime DLL"
 }
-if ($NativeDependencies -match "(?im)^\\s*LEPTONICA[A-Z0-9_.-]*\\.DLL\\s*$") {
+if ($NativeDependencies -match "(?im)^\s*LEPTONICA[A-Z0-9_.-]*\.DLL\s*$") {
     throw "Tesseract still depends on a separate Leptonica DLL instead of the pinned static library"
 }
 
