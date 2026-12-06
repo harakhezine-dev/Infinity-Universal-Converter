@@ -8,8 +8,15 @@ main application interface displays the full name `Infinity Universal Converter`
 The per-user data directory remains `InfinityUniversalConverter` to keep user
 settings stable across upgrades.
 
-Offline-first universal file conversion application for Windows 10 (version 1809 or later)
-and Windows 11 x64. Qt 6.12 is the last Qt release line that supports Windows 10.
+Offline-first universal file conversion application targeting Windows 10
+(version 1809 or later) and Windows 11 x64. Qt 6.12 is the last Qt release line
+that supports Windows 10. This is technical application compatibility, not a
+claim that Windows 10 itself remains in standard Microsoft support. Windows 10
+standard support ended on 2025-10-14. Eligible consumer devices enrolled in
+Microsoft's Consumer ESU can receive security updates through 2027-10-12;
+commercial ESU can extend critical/important updates through 2028-10-10.
+For normal use, Windows 11 is the recommended target; keep any Windows 10
+machine enrolled in the applicable ESU programme.
 
 ## Project Goals
 
@@ -69,8 +76,8 @@ SHA-256 checksums as an internal Actions artifact; it does not publish a
 GitHub Release or version tag.
 
 The CI pipeline audits a pinned snapshot of installed Python dependencies with
-pip-audit and generates a CycloneDX dependency report. This does not replace native DLL/OS security
-review. The automated Windows packaging run is not a substitute for manual
+pip-audit and generates a CycloneDX dependency report. This does not replace
+native DLL/OS security review. The automated Windows packaging run is not a substitute for manual
 installation and GUI validation on actual Windows 10 and Windows 11 systems.
 
 The following release work remains incomplete:
@@ -78,8 +85,8 @@ The following release work remains incomplete:
 - Office document conversion (DOCX, XLSX, PPTX, CSV, TXT and Markdown).
 - English/Myanmar OCR and searchable-PDF workflows.
 - Persistent conversion history and retention management.
-- Manual Windows 10/11 GUI validation, representative business documents,
-  extended stress and memory testing.
+- Manual Windows 10 (1809+ with applicable ESU) / Windows 11 GUI validation,
+  representative business documents, extended stress and memory testing.
 - Release-specific review of all bundled Qt, PDFium, cryptography, cffi,
   pycparser and other dependency redistribution notices. The generated runtime inventory is not a legal
   opinion; the current Qt wheel notices require explicit review.

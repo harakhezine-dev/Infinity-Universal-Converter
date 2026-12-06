@@ -39,6 +39,31 @@ PyInstaller specification explicitly collects Pillow's dynamic image
 plugins and pypdfium2's PDFium runtime/bindings. PyInstaller's built-in Qt
 hooks collect the required Qt modules and plugins.
 
+## Windows version compatibility and lifecycle
+
+The pinned Qt for Python 6.12.1 runtime supports Windows 10 version 1809 or
+later (x64) and Windows 11 (x64). Qt 6.12 is the last Qt release line that
+supports Windows 10; this is a technical compatibility statement, not an
+extension of Microsoft's Windows 10 lifecycle.
+
+Microsoft ended standard Windows 10 support on 2025-10-14. Eligible consumer
+devices enrolled in the Consumer Extended Security Updates (ESU) programme
+can receive security updates through 2027-10-12. Eligible commercial/education
+devices covered by ESU can receive critical/important security updates for up
+to three years, ending 2028-10-10. Devices not enrolled in an applicable ESU
+programme no longer receive standard Windows 10 security updates.
+
+Windows 11 x64 is the recommended target for ordinary deployment. Windows 10
+should only be used where the device remains covered by the applicable ESU
+programme. The current GitHub Actions build uses Windows Server 2025 runners;
+it does not constitute manual verification on Windows 10 or Windows 11 client
+installations.
+
+Sources:
+- [Qt 6.12 Windows supported configurations](https://doc.qt.io/qt-6.12/windows.html)
+- [Microsoft Windows 10 end of support](https://support.microsoft.com/en-us/windows/deployment/updates-lifecycle/windows-10-support-has-ended-on-october-14-2025)
+- [Microsoft Extended Security Updates lifecycle](https://learn.microsoft.com/en-us/lifecycle/faq/extended-security-updates)
+
 ## Installer safety
 
 The NSIS installer:
@@ -68,15 +93,15 @@ The workflow performs, in order:
 6. Python package vulnerability audit against the current PyPI advisory database
    using the exact exported versions, and generation of a CycloneDX dependency
    report.
-6. PyInstaller one-folder build.
-6. NSIS installer build.
-7. Install/uninstall smoke test in an isolated temporary directory.
-8. Shortcut target checks and execution of `IUC.exe --smoke-test`.
-9. Real PNG-to-JPEG conversion and PDFium PDF-to-image ZIP conversion from
-   the frozen executable.
-10. Verification that a sentinel file in the per-user application data
+7. PyInstaller one-folder build and inspection of its warning report.
+8. NSIS installer build.
+9. Install/uninstall smoke test in an isolated temporary directory.
+10. Shortcut target checks and execution of `IUC.exe --smoke-test`.
+11. PNG-to-JPEG, normal PDF-to-image ZIP and AES-256-encrypted PDF-to-image ZIP
+    conversions from the frozen executable.
+12. Verification that a sentinel file in the per-user application data
     directory survives installation and uninstallation.
-11. Portable/source ZIP creation and SHA-256 checksum generation.
+13. Portable/source ZIP creation and SHA-256 checksum generation.
 
 A failed frozen-app smoke test writes its Python traceback to
 `%TEMP%\IUC-package-smoke-error.log`; the workflow uploads this file on
