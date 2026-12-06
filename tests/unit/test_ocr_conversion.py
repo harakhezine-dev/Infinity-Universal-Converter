@@ -64,6 +64,9 @@ class _CompletedProcess:
             else:
                 output_base.with_suffix(".txt").write_text(text, encoding="utf-8")
 
+    def poll(self):
+        return self.return_code
+
 
 class _RunningProcess:
     def __init__(self, args, kwargs):
@@ -394,7 +397,9 @@ def test_ocr_runtime_manifest_rejects_modified_language_data(tmp_path):
         }),
         encoding="utf-8",
     )
-    (runtime.tessdata / "mya.traineddata").write_bytes(b"bad")
+    (runtime.tessdata / "mya.traineddata").write_bytes(
+        b"X" * len(b"myanmar test model")
+    )
 
     with pytest.raises(ConversionError, match="integrity validation"):
         TesseractRuntime.from_root(runtime.root)
