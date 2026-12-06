@@ -77,6 +77,9 @@ The PySide6 image workflow is exposed through `MainWindow` and
 6. Cancel requests are cooperative. The engine checks the token around
    decoding and encoding stages and the service checks again before publishing.
 
-A cancellation request cannot interrupt an individual Pillow C-level decode
-operation while that call is executing. The request is observed immediately
-after the operation returns; cancelled staged output is not published.
+A cancellation request cannot interrupt an individual Pillow C-level decode or
+encode operation while that call is executing. It is observed at the next
+cooperative checkpoint; cancelled staged output is not published. As with other
+cooperative systems, a request arriving after the final pre-publication check may
+be too late to stop a commit already in progress, in which case the job completes
+and reports the committed output rather than being retroactively marked cancelled.

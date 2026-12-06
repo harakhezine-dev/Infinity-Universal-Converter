@@ -60,6 +60,7 @@ _TRANSLATIONS = {
         "busy": "ပြောင်းလဲနေပါသည်။ ပြီးဆုံးသည်အထိ စောင့်ပါ သို့မဟုတ် Cancel လုပ်ပါ။",
         "started": "ပြောင်းလဲမှု စတင်နေပါသည်…",
         "completed": "ပြီးစီး",
+        "processed": "လုပ်ဆောင်ပြီး",
         "failed": "မအောင်မြင်ပါ",
         "cancelled": "ပယ်ဖျက်ပြီး",
         "batch_done": "Batch ပြီးဆုံးပါပြီ",
@@ -90,6 +91,7 @@ _TRANSLATIONS = {
         "busy": "A batch is running. Wait for it to finish or cancel it.",
         "started": "Conversion started…",
         "completed": "Completed",
+        "processed": "processed",
         "failed": "Failed",
         "cancelled": "Cancelled",
         "batch_done": "Batch finished",
@@ -502,7 +504,7 @@ class MainWindow(QMainWindow):
         percentage = int(completed * 100 / total) if total else 0
         self.progress_bar.setValue(percentage)
         self.progress_label.setText(
-            f"{completed}/{total} • {self._labels['completed']}"
+            f"{completed}/{total} • {self._labels['processed']}"
         )
 
     def _on_batch_finished(self) -> None:
