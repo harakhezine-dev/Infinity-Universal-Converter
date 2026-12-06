@@ -449,6 +449,28 @@ class SQLiteJobRepository:
                 self._rollback(connection)
                 raise
 
+    def delete_terminal(self, job_id: str) -> bool:
+        """Delete one terminal row without allowing active-job deletion."""
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise ValueError("job_id must be non-empty text")
+        with self._connection() as connection:
+            self._begin(connection)
+            try:
+                cursor = connection.execute(
+                    """
+                    DELETE FROM job_history
+                    WHERE job_id = ?
+                      AND status IN ('completed', 'failed', 'cancelled')
+                    """,
+                    (job_id,),
+                )
+                deleted = cursor.rowcount > 0
+                self._commit(connection)
+                return deleted
+            except Exception:
+                self._rollback(connection)
+                raise
+
     def set_retention_limit(self, max_entries: int) -> None:
         """Set the terminal-history limit and immediately prune older records."""
         if (
