@@ -123,23 +123,35 @@ open.
 
 ## Gate 3 — complete conversion workflows and persistence
 
-- [ ] Implement and test DOCX, XLSX, PPTX, CSV, TXT and Markdown workflows,
-      including round-trip and lossy-conversion warnings.
-- [ ] Implement PDF merge, split, page extraction, image conversion,
-      compression/optimization and encrypted PDF flows with explicit limits.
+- [x] Implement bounded offline text operations with Python standard library:
+      TXT-to-Markdown, TXT-to-CSV, Markdown-to-TXT, CSV-to-TXT (tab-separated)
+      and CSV-to-Markdown. These operations use UTF-8, input/row/column/output
+      limits and cooperative cancellation; arbitrary round-trip conversion is
+      not claimed.
+- [ ] Implement and test DOCX, XLSX and PPTX structural and layout-aware
+      conversion workflows, including explicit lossy-conversion warnings.
+- [x] Implement PDF merge, split, page extraction, image conversion,
+      lossless structural optimization and encrypted PDF input with explicit
+      resource limits. PDF rewrite limitations are documented.
 - [ ] Implement English and Myanmar OCR to text and searchable PDF; measure
       printed-document accuracy on a fixed representative corpus.
 - [x] Add persistent job metadata history using a versioned local SQLite schema.
       Conversion options and passwords are intentionally excluded; interrupted
       running jobs are marked failed on next startup.
-- [ ] Add history browsing, deletion/export, user-configurable retention,
-      and privacy-aware logs.
+- [x] Add History UI browsing, terminal-record clearing, configurable
+      record-count retention, individual terminal-record deletion and
+      metadata-only CSV export. Active pending/running records cannot be deleted;
+      export does not include document contents, OCR text or conversion options.
+- [ ] Add age-based retention, filtering/search and expanded export/recovery
+      validation.
 - [ ] Verify cancellation terminates child processes and never publishes
-      partial results.
-- [ ] Provide batch processing, queue progress, output opening/location actions,
-      and accessible error reporting.
-- [ ] Complete Myanmar Unicode/English UI strings and test Zawgyi/legacy
-      encoding detection without silently rewriting user documents.
+      partial results; current in-process image/PDF cancellation checkpoints
+      require broader stress and crash-recovery testing.
+- [x] Provide image/PDF batch processing, per-file queue status, progress and
+      cooperative cancellation. Output opening/location actions and broader
+      accessible error reporting remain to be completed.
+- [ ] Complete end-to-end Myanmar Unicode/English UI validation and test
+      Zawgyi/legacy encoding detection without silently rewriting user documents.
 
 **Acceptance:** each supported operation has unit, integration, regression and
 frozen-bundle tests. Known lossy behavior is disclosed before conversion.
