@@ -48,6 +48,7 @@ _CT = "http://schemas.openxmlformats.org/package/2006/content-types"
 
 _XML_DOCTYPE = re.compile(br"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _CELL_REFERENCE = re.compile(r"^([A-Z]{1,3})([1-9][0-9]*)$")
+_NUMERIC_CELL = re.compile(r"^[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?$")
 _UNSAFE_SHEET_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
@@ -78,11 +79,11 @@ def _safe_markdown_cell(value: str) -> str:
 
 
 def _safe_csv_text(value: str) -> str:
-    # Prevent spreadsheet formula execution when untrusted text is exported.
-    if value.lstrip(" \t\r\n").startswith(("=", "+", "-", "@")):
+    # Preserve numeric negatives while neutralizing spreadsheet formula text.
+    candidate = value.lstrip(" \t\r\n")
+    if candidate.startswith(("=", "+", "-", "@")) and not _NUMERIC_CELL.fullmatch(candidate):
         return "'" + value
     return value
-
 
 def _safe_sheet_filename(name: str, index: int, used: set[str]) -> str:
     cleaned = _UNSAFE_SHEET_CHARS.sub("_", name).strip(" .")
@@ -290,7 +291,7 @@ def _open_ooxml(path: Path) -> Iterator[_OOXMLPackage]:
     if before.st_size <= 0 or before.st_size > MAX_INPUT_BYTES:
         raise ConversionError("Office input is empty or exceeds the 128 MiB limit")
 
-    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    flags = (\n        os.O_RDONLY\n        | getattr(os, "O_BINARY", 0)\n        | getattr(os, "O_NOFOLLOW", 0)\n        | getattr(os, "O_NONBLOCK", 0)\n    )
     descriptor: int | None = None
     try:
         descriptor = os.open(path, flags)
