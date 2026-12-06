@@ -17,7 +17,7 @@ _INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 _GENERIC_READ = 0x80000000
 _DELETE = 0x00010000
 _FILE_READ_ATTRIBUTES = 0x00000080
-_FILE_ADD_FILE = 0x00000002
+_FILE_TRAVERSE = 0x00000020
 _FILE_SHARE_READ = 0x00000001
 _FILE_SHARE_WRITE = 0x00000002
 _FILE_SHARE_DELETE = 0x00000004
@@ -189,7 +189,10 @@ def _rename_relative(
     """Rename an already-open file relative to an already-open directory."""
     encoded_name = destination_name.encode("utf-16-le")
     name_offset = _FILE_RENAME_INFO.FileName.offset
-    buffer_size = name_offset + len(encoded_name)
+    # FILE_RENAME_INFO has trailing WCHAR FileName[1] and structure tail
+    # padding. Allocate the native sizeof(struct) plus the variable filename
+    # payload so the kernel receives a correctly sized, aligned buffer.
+    buffer_size = ctypes.sizeof(_FILE_RENAME_INFO) + len(encoded_name)
     buffer = ctypes.create_string_buffer(buffer_size)
     information = ctypes.cast(
         buffer,
@@ -277,7 +280,9 @@ def publish_no_replace(
         parent_handle = _open_handle(
             kernel32,
             parent,
-            access=_FILE_ADD_FILE | _FILE_READ_ATTRIBUTES,
+            # Microsoft recommends FILE_TRAVERSE | FILE_READ_ATTRIBUTES for
+            # RootDirectory to avoid a sharing conflict during the relative open.
+            access=_FILE_TRAVERSE | _FILE_READ_ATTRIBUTES,
             flags=_FILE_FLAG_BACKUP_SEMANTICS | _FILE_FLAG_OPEN_REPARSE_POINT,
             share=_FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
         )
