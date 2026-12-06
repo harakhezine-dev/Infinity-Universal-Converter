@@ -27,6 +27,7 @@ SUPPORTED_PAGE_SEGMENTATION_MODES = frozenset({3, 6, 7, 11, 12, 13})
 MAX_OCR_INPUT_BYTES = 80 * 1024 * 1024
 MAX_OCR_IMAGE_PIXELS = 40_000_000
 MAX_OCR_OUTPUT_BYTES = 16 * 1024 * 1024
+MAX_OCR_NORMALIZED_BYTES = 128 * 1024 * 1024
 DEFAULT_OCR_TIMEOUT_SECONDS = 180
 
 
@@ -253,6 +254,46 @@ class OCRConversionEngine(BaseConversionEngine):
         except (UnidentifiedImageError, OSError, ValueError, SyntaxError, EOFError) as exc:
             raise ConversionError("OCR input is not a valid supported image") from exc
 
+    def _normalize_image(self, source: Path, destination: Path) -> None:
+        """Normalize validated raster input to metadata-free, white-backed PNG."""
+        try:
+            from PIL import Image, ImageOps, UnidentifiedImageError
+        except ImportError as exc:
+            raise ConversionError("OCR image normalization requires Pillow") from exc
+
+        try:
+            with Image.open(source) as original:
+                normalized = ImageOps.exif_transpose(original)
+                if normalized.mode in {"RGBA", "LA"} or (
+                    normalized.mode == "P" and "transparency" in normalized.info
+                ):
+                    rgba = normalized.convert("RGBA")
+                    background = Image.new("RGBA", rgba.size, "white")
+                    image = Image.alpha_composite(background, rgba).convert("RGB")
+                    rgba.close()
+                    background.close()
+                else:
+                    image = normalized.convert("RGB")
+                try:
+                    image.save(destination, format="PNG", optimize=False)
+                finally:
+                    image.close()
+        except (UnidentifiedImageError, OSError, ValueError, SyntaxError, EOFError) as exc:
+            raise ConversionError("Could not normalize the validated OCR image") from exc
+
+        try:
+            info = destination.lstat()
+        except OSError as exc:
+            raise ConversionError("Normalized OCR image was not created") from exc
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or getattr(info, "st_file_attributes", 0)
+            & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+            or info.st_size <= 0
+            or info.st_size > MAX_OCR_NORMALIZED_BYTES
+        ):
+            raise ConversionError("Normalized OCR image exceeds its safe output limit")
+
     @staticmethod
     def _validate_options(options: dict[str, Any], default_timeout: int):
         allowed = {"languages", "psm", "timeout_seconds"}
@@ -431,10 +472,13 @@ class OCRConversionEngine(BaseConversionEngine):
                 )
                 self._validate_input(private_input, input_format)
                 _check_cancel(request)
+                normalized_input = workspace / "normalized.png"
+                self._normalize_image(private_input, normalized_input)
+                _check_cancel(request)
                 output_base = workspace / "recognized"
                 self._run_tesseract(
                     runtime,
-                    private_input,
+                    normalized_input,
                     output_base,
                     languages,
                     psm,
