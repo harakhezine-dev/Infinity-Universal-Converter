@@ -460,6 +460,8 @@ class ConversionService:
             )
 
     def convert(self, request: ConversionRequest) -> ConversionResult:
+        if request.cancellation_check is not None:
+            request.cancellation_check()
         engine = self._registry.find(
             request.input_format,
             request.output_format,
@@ -514,9 +516,12 @@ class ConversionService:
                     output_path=staged_output,
                     overwrite=False,
                     options=request.options,
+                    cancellation_check=request.cancellation_check,
                 )
                 try:
                     result = engine.convert(safe_request)
+                    if request.cancellation_check is not None:
+                        request.cancellation_check()
                 except ConversionError:
                     raise
                 except Exception as exc:
@@ -581,6 +586,8 @@ class ConversionService:
                     overwrite=request.overwrite,
                 )
                 try:
+                    if request.cancellation_check is not None:
+                        request.cancellation_check()
                     self._publish_output(
                         staged_output,
                         staging_directory,

@@ -299,18 +299,22 @@ class ImageConversionEngine(BaseConversionEngine):
                 raise ConversionError(
                     "Image output path must be a regular non-symlink file"
                 )
-            if not request.overwrite:
-                raise OutputExistsError(
-                    f"Output file already exists: {request.output_path}"
-                )
+            raise OutputExistsError(
+                "Image engines write only to new staging files; existing outputs "
+                "must be handled by ConversionService publication"
+            )
 
         try:
+            if request.cancellation_check is not None:
+                request.cancellation_check()
             self._open_verified_image(
                 request.input_path,
                 input_format,
                 Image,
                 UnidentifiedImageError,
             )
+            if request.cancellation_check is not None:
+                request.cancellation_check()
 
             with warnings.catch_warnings():
                 warnings.simplefilter(
@@ -341,6 +345,8 @@ class ImageConversionEngine(BaseConversionEngine):
                         )
 
                     source.load()
+                    if request.cancellation_check is not None:
+                        request.cancellation_check()
                     with ImageOps.exif_transpose(source) as oriented:
                         prepared = self._prepare_image(
                             oriented, target_format, background, Image
@@ -356,6 +362,8 @@ class ImageConversionEngine(BaseConversionEngine):
                                 format=target_format,
                                 **save_options,
                             )
+                            if request.cancellation_check is not None:
+                                request.cancellation_check()
                         finally:
                             prepared.close()
 
@@ -410,3 +418,8 @@ class ImageConversionEngine(BaseConversionEngine):
             raise ConversionError(
                 "Image conversion failed; the input or output may be invalid"
             ) from exc
+        except Exception:
+            self._remove_partial_output(
+                request.output_path, initial_output_exists
+            )
+            raise

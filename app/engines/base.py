@@ -4,7 +4,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from app.core.errors import ConversionError
 
@@ -23,6 +23,7 @@ class ConversionRequest:
     output_path: Path
     overwrite: bool = False
     options: Mapping[str, Any] = field(default_factory=dict)
+    cancellation_check: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
         input_path = Path(self.input_path)
@@ -33,6 +34,8 @@ class ConversionRequest:
             raise ValueError("overwrite must be a boolean")
         if not isinstance(self.options, Mapping):
             raise ValueError("options must be a mapping")
+        if self.cancellation_check is not None and not callable(self.cancellation_check):
+            raise ValueError("cancellation_check must be callable or None")
         object.__setattr__(self, "input_path", input_path)
         object.__setattr__(self, "output_path", output_path)
         object.__setattr__(self, "options", dict(self.options))
