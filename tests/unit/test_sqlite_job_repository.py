@@ -187,12 +187,14 @@ def test_sqlite_repository_prunes_old_terminal_records(tmp_path):
 def test_sqlite_repository_does_not_prune_active_jobs(tmp_path):
     database = tmp_path / "history.sqlite3"
     repo = SQLiteJobRepository(database, max_history_entries=1)
+    created = datetime.now(timezone.utc) - timedelta(minutes=1)
     repo.add(
         _job(
             tmp_path,
             job_id="active",
             status=JobStatus.RUNNING,
-            started_at=datetime.now(timezone.utc),
+            created_at=created,
+            started_at=created + timedelta(seconds=1),
         )
     )
     for index in range(2):
