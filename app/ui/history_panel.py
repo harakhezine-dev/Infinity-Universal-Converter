@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt
@@ -260,11 +261,16 @@ class JobHistoryPanel(QWidget):
         self.status_label.setText(self._labels["deleted"])
 
     def _export_csv(self) -> None:
-        jobs = self.job_manager.list_jobs()
+        try:
+            jobs = self.job_manager.list_jobs()
+        except Exception as exc:
+            self.status_label.setText(f"{self._labels['unavailable']}: {exc}")
+            return
         if not jobs:
             self.status_label.setText(self._labels["export_empty"])
             return
 
+        self.status_label.setText(self._labels["export_privacy"])
         filename, _ = QFileDialog.getSaveFileName(
             self,
             self._labels["export"],
@@ -291,10 +297,26 @@ class JobHistoryPanel(QWidget):
             "progress_message",
             "error_message",
         )
+        descriptor: int | None = None
+        created = False
         try:
-            # Exclusive creation prevents an existing file, symlink or other
-            # destination from being silently replaced by a history export.
-            with target.open("x", encoding="utf-8-sig", newline="") as stream:
+            descriptor = os.open(
+                target,
+                os.O_WRONLY
+                | os.O_CREAT
+                | os.O_EXCL
+                | getattr(os, "O_BINARY", 0)
+                | getattr(os, "O_NOFOLLOW", 0),
+                0o600,
+            )
+            created = True
+            with os.fdopen(
+                descriptor,
+                "w",
+                encoding="utf-8-sig",
+                newline="",
+            ) as stream:
+                descriptor = None
                 writer = csv.DictWriter(stream, fieldnames=headers)
                 writer.writeheader()
                 for job in jobs:
@@ -319,22 +341,27 @@ class JobHistoryPanel(QWidget):
                         "error_message": job.error_message or "",
                     })
                 stream.flush()
-                import os
                 os.fsync(stream.fileno())
         except FileExistsError:
             self.status_label.setText(self._labels["export_exists"])
             return
         except (OSError, csv.Error, ValueError) as exc:
-            try:
-                target.unlink(missing_ok=True)
-            except OSError:
-                pass
+            if created:
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    pass
             self.status_label.setText(
                 f"{self._labels['unavailable']}: {exc}"
             )
             return
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
 
-        self.status_label.setText(self._labels["export_saved"])
+        self.status_label.setText(
+            f"{self._labels['export_saved']}: {target.name}"
+        )
 
     def _save_retention(self) -> None:
         new_limit = self.retention_spin.value()
