@@ -181,6 +181,8 @@ class OCRConversionEngine(BaseConversionEngine):
                 or getattr(after, "st_mtime_ns", None) != getattr(opened, "st_mtime_ns", None)
             ):
                 raise ConversionError("OCR input changed while being copied")
+            # The temporary-directory owner now owns this verified snapshot.
+            created_destination = False
         except FileExistsError:
             raise ConversionError("The private OCR input snapshot already exists")
         except ConversionError:
@@ -483,6 +485,7 @@ class OCRConversionEngine(BaseConversionEngine):
                         stream.flush()
                         os.fsync(stream.fileno())
                     _check_cancel(request)
+                    output_created = False
                 except FileExistsError as exc:
                     raise OutputExistsError("OCR output file already exists") from exc
                 except (OutputExistsError, JobCancelledError):
