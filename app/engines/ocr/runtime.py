@@ -7,7 +7,7 @@ import os
 import stat
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from app.core.errors import ConversionError
@@ -67,7 +67,7 @@ class TesseractRuntime:
             manifest_raw = manifest_path.read_bytes()
             if len(manifest_raw) > 1024 * 1024:
                 raise ConversionError("The OCR runtime manifest is oversized")
-            manifest = json.loads(manifest_raw.decode("utf-8"))
+            manifest = json.loads(manifest_raw.decode("utf-8-sig"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ConversionError("The bundled OCR runtime manifest is invalid") from exc
 
@@ -82,10 +82,54 @@ class TesseractRuntime:
         if not isinstance(files, dict):
             raise ConversionError("The OCR runtime manifest does not list its files")
 
-        for filename in ("tesseract.exe", "tessdata/eng.traineddata", "tessdata/mya.traineddata"):
-            expected = files.get(filename)
+        required_files = {
+            "tesseract.exe",
+            "tessdata/eng.traineddata",
+            "tessdata/mya.traineddata",
+        }
+        if not required_files.issubset(files):
+            raise ConversionError("The OCR runtime manifest omits required executable or language files")
+        if not isinstance(manifest.get("languages"), list) or not {"eng", "mya"}.issubset(
+            set(manifest["languages"])
+        ):
+            raise ConversionError("The OCR runtime manifest does not include both required languages")
+
+        actual_files: set[str] = set()
+        for item in root.rglob("*"):
+            try:
+                item_info = item.lstat()
+            except OSError as exc:
+                raise ConversionError("The OCR runtime changed during validation") from exc
+            if (
+                getattr(item_info, "st_file_attributes", 0) & reparse_flag
+                or stat.S_ISLNK(item_info.st_mode)
+            ):
+                raise ConversionError("The OCR runtime contains a symbolic link or reparse point")
+            if stat.S_ISDIR(item_info.st_mode):
+                continue
+            if not stat.S_ISREG(item_info.st_mode):
+                raise ConversionError("The OCR runtime contains a special filesystem entry")
+            relative = item.relative_to(root).as_posix()
+            if relative != "runtime-manifest.json":
+                actual_files.add(relative)
+
+        if actual_files != set(files):
+            raise ConversionError("The OCR runtime file set does not match its signed build manifest")
+
+        for filename, expected in files.items():
+            if (
+                not isinstance(filename, str)
+                or "\\" in filename
+                or ":" in filename
+                or filename.startswith("/")
+                or filename == "runtime-manifest.json"
+            ):
+                raise ConversionError("The OCR runtime manifest contains an unsafe relative path")
+            parts = PurePosixPath(filename).parts
+            if not parts or any(part in {"", ".", ".."} for part in parts):
+                raise ConversionError("The OCR runtime manifest contains a path traversal entry")
             if not isinstance(expected, dict):
-                raise ConversionError(f"The OCR runtime manifest omits {filename}")
+                raise ConversionError(f"The OCR runtime manifest entry is invalid: {filename}")
             digest = expected.get("sha256")
             expected_size = expected.get("size")
             if (
@@ -94,10 +138,10 @@ class TesseractRuntime:
                 or any(char not in "0123456789abcdef" for char in digest.lower())
                 or isinstance(expected_size, bool)
                 or not isinstance(expected_size, int)
-                or expected_size <= 0
+                or expected_size < 0
             ):
                 raise ConversionError(f"The OCR runtime manifest entry is invalid: {filename}")
-            item_path = root / Path(filename)
+            item_path = root.joinpath(*parts)
             try:
                 item_info = item_path.lstat()
                 if (
@@ -111,6 +155,7 @@ class TesseractRuntime:
                 raise ConversionError(f"The bundled OCR runtime file is missing: {filename}") from exc
             if calculated != digest.lower():
                 raise ConversionError(f"The bundled OCR runtime file failed integrity validation: {filename}")
+
 
         return cls(root=root, executable=executable, tessdata=tessdata, manifest=manifest)
 
