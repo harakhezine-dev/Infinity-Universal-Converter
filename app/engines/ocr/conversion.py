@@ -588,11 +588,16 @@ class OCRConversionEngine(BaseConversionEngine):
             final_info = request.output_path.lstat()
         except OSError as exc:
             raise ConversionError("OCR text output disappeared after writing") from exc
+        final_output_limit = (
+            self.max_output_bytes
+            if request.output_format == "txt"
+            else MAX_OCR_PDF_OUTPUT_BYTES
+        )
         if (
             not stat.S_ISREG(final_info.st_mode)
-            or final_info.st_size > self.max_output_bytes
+            or final_info.st_size > final_output_limit
         ):
-            raise ConversionError("OCR text output failed final validation")
+            raise ConversionError("OCR output failed final validation")
         return ConversionResult(
             input_path=request.input_path,
             output_path=request.output_path,
