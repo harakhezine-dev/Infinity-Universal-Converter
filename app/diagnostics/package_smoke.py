@@ -10,7 +10,7 @@ from pathlib import Path
 
 def run() -> int:
     """Verify Qt, image conversion and PDFium from the packaged executable."""
-    from PIL import Image
+    from PIL import Image, ImageDraw, ImageFont
     from PySide6.QtWidgets import QApplication
     from pypdf import PdfWriter
 
@@ -168,6 +168,51 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 raise RuntimeError("Packaged XLSX extraction did not produce output")
             if xlsx_output.read_bytes() != b"Item,Quantity\r\nSugar,42\r\n":
                 raise RuntimeError("Packaged XLSX CSV output failed verification")
+
+                        # OCR runtime smoke test: verify the frozen binary can launch the
+            # bundled engine and recognize a high-contrast English sample.
+            ocr_source = folder / "ocr-source.png"
+            ocr_output = folder / "ocr-result.txt"
+            ocr_image = Image.new("RGB", (1800, 320), "white")
+            ocr_draw = ImageDraw.Draw(ocr_image)
+            font_path = Path(os.environ.get("SystemRoot", "C:/Windows")) / "Fonts" / "arial.ttf"
+            try:
+                ocr_font = ImageFont.truetype(str(font_path), 108)
+            except OSError:
+                ocr_font = ImageFont.load_default(size=96)
+            ocr_draw.text(
+                (60, 80),
+                "INFINITY OCR TEST",
+                fill="black",
+                font=ocr_font,
+                stroke_width=1,
+            )
+            ocr_image.save(ocr_source, format="PNG")
+            ocr_image.close()
+
+            ocr_result = service.convert(
+                ConversionRequest(
+                    ocr_source,
+                    ocr_output,
+                    options={
+                        "languages": "eng",
+                        "psm": 6,
+                        "timeout_seconds": 180,
+                    },
+                )
+            )
+            if not ocr_output.is_file() or ocr_result.bytes_written <= 0:
+                raise RuntimeError("Packaged OCR did not produce a text output")
+            recognized = "".join(
+                character
+                for character in ocr_output.read_text(encoding="utf-8").upper()
+                if character.isalnum()
+            )
+            if not all(token in recognized for token in ("INFINITY", "OCR", "TEST")):
+                raise RuntimeError(
+                    "Packaged English OCR failed recognition: "
+                    + ocr_output.read_text(encoding="utf-8")[:300]
+                )
 
             # AES-256-R5 verifies that the packaged cryptography provider is
             # available to pypdf and that PDFium can render the decrypted file.
