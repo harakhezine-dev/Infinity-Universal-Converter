@@ -18,6 +18,9 @@ dev = [
 ]
 desktop = [
     "PySide6==6.12.1",
+    "Pillow==13.0.0",
+    "pypdf==7.2.0",
+    "pypdfium2==5.15.2",
 ]
 
 [project.scripts]
@@ -25,6 +28,9 @@ infinity-converter = "app.main:main"
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.assets" = ["*.svg"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

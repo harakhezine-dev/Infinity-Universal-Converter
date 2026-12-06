@@ -1,11 +1,10 @@
 """Stable contracts shared by all file-conversion engines."""
-
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from app.core.errors import ConversionError
 
@@ -24,6 +23,8 @@ class ConversionRequest:
     output_path: Path
     overwrite: bool = False
     options: Mapping[str, Any] = field(default_factory=dict)
+    cancellation_check: Callable[[], None] | None = None
+    additional_input_paths: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         input_path = Path(self.input_path)
@@ -34,9 +35,30 @@ class ConversionRequest:
             raise ValueError("overwrite must be a boolean")
         if not isinstance(self.options, Mapping):
             raise ValueError("options must be a mapping")
+        if self.cancellation_check is not None and not callable(self.cancellation_check):
+            raise ValueError("cancellation_check must be callable or None")
+        if isinstance(self.additional_input_paths, (str, bytes)):
+            raise ValueError("additional_input_paths must be a sequence of paths")
+        try:
+            additional_inputs = tuple(
+                Path(item) for item in self.additional_input_paths
+            )
+        except (TypeError, ValueError) as exc:
+            raise ValueError("additional_input_paths must contain filesystem paths") from exc
+        if len(additional_inputs) > 50:
+            raise ValueError("A conversion may use at most 51 input files")
+        resolved_inputs = {
+            path.resolve(strict=False)
+            for path in (input_path, *additional_inputs)
+        }
+        if len(resolved_inputs) != 1 + len(additional_inputs):
+            raise ValueError("Input paths must be unique")
+        if output_path.resolve(strict=False) in resolved_inputs:
+            raise ValueError("Input and output paths must be different")
         object.__setattr__(self, "input_path", input_path)
         object.__setattr__(self, "output_path", output_path)
         object.__setattr__(self, "options", dict(self.options))
+        object.__setattr__(self, "additional_input_paths", additional_inputs)
 
     @property
     def input_format(self) -> str:
@@ -49,20 +71,28 @@ class ConversionRequest:
 
 @dataclass(frozen=True, slots=True)
 class ConversionResult:
+    """Immutable conversion metadata with a validated byte count."""
+
     input_path: Path
     output_path: Path
     engine_id: str
     bytes_written: int
 
     def __post_init__(self) -> None:
-        if self.bytes_written < 0:
-            raise ValueError("bytes_written cannot be negative")
+        if (
+            isinstance(self.bytes_written, bool)
+            or not isinstance(self.bytes_written, int)
+            or self.bytes_written < 0
+        ):
+            raise ValueError("bytes_written must be a non-negative integer")
+        if not isinstance(self.engine_id, str) or not self.engine_id.strip():
+            raise ValueError("engine_id cannot be empty")
         object.__setattr__(self, "input_path", Path(self.input_path))
         object.__setattr__(self, "output_path", Path(self.output_path))
 
 
 class BaseConversionEngine(ABC):
-    """Abstract interface implemented by concrete conversion engines."""
+    """Abstract interface implemented by concrete file conversion engines."""
 
     @property
     @abstractmethod
@@ -97,5 +127,5 @@ class BaseConversionEngine(ABC):
 
     @abstractmethod
     def convert(self, request: ConversionRequest) -> ConversionResult:
-        """Convert one file or raise a ConversionError subclass."""
+        """Write the requested output and report its exact byte size."""
         raise NotImplementedError

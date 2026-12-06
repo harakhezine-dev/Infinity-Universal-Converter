@@ -25,3 +25,73 @@ The PySide6 window currently supports selecting files and displaying the selecte
 ## Dependencies and licensing
 
 The desktop extra pins PySide6 6.12.1 for reproducible CI. PySide6 is available under LGPL/GPL and commercial licensing choices. Before redistribution, the project must include the required notices and license texts, preserve applicable LGPL rights (including replacement/relinking requirements where applicable), and audit every Qt module and bundled binary. “Free to download” does not remove redistribution obligations.
+
+
+## Phase 3 — raster image conversion
+
+The first concrete built-in engine is `ImageConversionEngine` (`pillow-raster`).
+It is registered by `create_default_engine_registry()` and is invoked through
+`ConversionService`, not directly by UI code.
+
+- Supported inputs and outputs: PNG, JPEG/JPG, WEBP, BMP, TIFF/TIF.
+- Pillow decoding verifies the actual image format against the input extension.
+- A 40,000,000-pixel ceiling is enforced before full pixel decoding.
+- Multi-frame inputs/pages require an explicit `frame_index`; the engine never
+  silently discards additional frames.
+- JPEG and BMP outputs flatten transparency against a configurable background.
+- EXIF/XMP and unrelated metadata are intentionally not copied to output.
+- The engine is offline and does not fetch resources or use a network API.
+- Pillow is pinned in the desktop extra and must be included in redistribution
+  notices and the final dependency/license inventory.
+
+
+## Desktop image workflow
+
+- `MainWindow` collects local raster inputs, format/options and output folder.
+- `JobManager` owns immutable job snapshots and thread-safe cancellation tokens.
+- `ImageConversionBatchWorker` executes queued jobs sequentially in
+  `QThreadPool.globalInstance()`; it emits Qt signals that update the GUI thread.
+- `ConversionService` snapshots inputs, validates output paths, invokes the
+  registered engine and publishes only verified staging outputs.
+- `ConversionRequest.cancellation_check` provides cooperative cancellation
+  checkpoints without coupling engine contracts to the Qt worker classes.
+- Batch progress counts completed files. It does not invent a percentage for
+  internal image decode/encode work where the engine cannot report true progress.
+
+
+## Phase 5 — PDF engine
+
+The PDF engine uses pypdf for document structure operations and pypdfium2/PDFium
+for page rendering. PDF/image operations are invoked only through
+`ConversionService`. Multi-input requests are validated and snapshotted
+individually before engine execution; the service enforces a 1 GiB combined
+input ceiling and rejects duplicate file identities or output/input aliases.
+
+PDF render and split operations produce a ZIP archive because the conversion
+service publishes one verified output file per job. Each archive contains a
+manifest and numbered files. The UI must label these outputs as ZIP packages,
+not as a single image/PDF.
+
+Existing-output overwrite remains disabled on Windows. PDF rewriting may
+invalidate digital signatures or remove unsupported interactive structures;
+the original source is never modified.
+
+
+## Phase 5 — PDF Tools UI
+
+- The MainWindow exposes separate Image Converter and PDF Tools tabs.
+- `PdfToolsPanel` uses the shared `JobManager`, `ConversionService` and
+  `QThreadPool` worker; it never calls PDF engines directly from the UI thread.
+- PDF merge and Images-to-PDF are multi-input jobs. Every source is independently
+  validated and copied into private snapshots by ConversionService.
+- PDF passwords are supplied only in worker-owned ephemeral options; they are
+  not stored in ConversionJob or SettingsStore and are cleared after use.
+- PDF render and split operations publish ZIP packages containing numbered
+  outputs and a manifest.
+- Lossless optimization reports actual input/output byte sizes; it does not
+  promise a smaller file.
+
+
+The MainWindow owns a dedicated single-slot `QThreadPool` shared by Image and
+PDF Tools. This keeps conversion execution off the GUI thread while preventing
+large raster/PDF jobs from running concurrently and increasing memory pressure.

@@ -4,6 +4,14 @@ from pathlib import Path
 from types import ModuleType
 
 from app.main import main
+from app.core.identity import (
+    APP_DATA_DIRECTORY_NAME,
+    APP_DISPLAY_NAME,
+    APP_EXECUTABLE_NAME,
+    APP_INSTALLER_NAME,
+    APP_SHORTCUT_NAME,
+    APP_SHORT_NAME,
+)
 
 
 def test_application_entry_point(monkeypatch):
@@ -28,3 +36,12 @@ def test_project_version():
         config = tomllib.load(file)
 
     assert config["project"]["version"] == "3.0.0"
+
+
+def test_application_identity_is_stable_for_windows_packaging():
+    assert APP_SHORT_NAME == "IUC"
+    assert APP_DISPLAY_NAME == "Infinity Universal Converter"
+    assert APP_EXECUTABLE_NAME == "IUC"
+    assert APP_SHORTCUT_NAME == "IUC"
+    assert APP_INSTALLER_NAME == "IUC-Setup"
+    assert APP_DATA_DIRECTORY_NAME == "InfinityUniversalConverter"

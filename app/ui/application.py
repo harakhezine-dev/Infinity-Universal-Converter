@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import logging
 import sys
+from PySide6.QtGui import QIcon
 from collections.abc import Sequence
 
 from PySide6.QtWidgets import QApplication
 
 from app.core.logging_config import configure_logging
 from app.core.settings import AppSettings, SettingsStore
+from app.core.identity import (
+    APP_DISPLAY_NAME,
+    APP_ORGANIZATION_NAME,
+    APP_SHORT_NAME,
+    APP_ICON_PATH,
+)
 from app.ui.main_window import MainWindow
 
 
@@ -18,8 +25,11 @@ def create_application(argv: Sequence[str] | None = None) -> QApplication:
     application = QApplication.instance()
     if application is None:
         application = QApplication(list(argv) if argv is not None else sys.argv)
-    application.setApplicationName("Infinity Universal Converter")
-    application.setOrganizationName("Aung Myint Mo")
+    application.setApplicationName(APP_SHORT_NAME)
+    application.setApplicationDisplayName(APP_DISPLAY_NAME)
+    application.setOrganizationName(APP_ORGANIZATION_NAME)
+    if APP_ICON_PATH.is_file():
+        application.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     return application
 
 

@@ -1,0 +1,274 @@
+"""Regression tests for PDF rendering, manipulation, merge and image-to-PDF."""
+
+from io import BytesIO
+from pathlib import Path
+import zipfile
+
+import pytest
+
+pytest.importorskip("pypdf")
+pytest.importorskip("pypdfium2")
+pytest.importorskip("PIL")
+
+from PIL import Image
+from pypdf import PdfReader, PdfWriter
+
+from app.core.errors import ConversionError
+from app.engines.base import ConversionRequest
+from app.engines.builtin import create_default_engine_registry
+from app.engines.pdf import PdfConversionEngine
+from app.services.conversion_service import ConversionService
+
+
+def make_pdf(path: Path, pages: int = 2, size=(72, 72)) -> None:
+    writer = PdfWriter()
+    for index in range(pages):
+        writer.add_blank_page(width=size[0], height=size[1])
+    writer.add_metadata({"/Title": "IUC test document"})
+    writer.write(path)
+
+
+def make_image(path: Path, color: str) -> None:
+    image = Image.new("RGB", (12, 8), color)
+    image.save(path, format="PNG")
+    image.close()
+
+
+def run_engine(source, output, **options):
+    return PdfConversionEngine().convert(
+        ConversionRequest(Path(source), Path(output), options=options)
+    )
+
+
+def test_pdf_to_images_renders_all_pages_to_verified_zip(tmp_path):
+    source = tmp_path / "sample.pdf"
+    output = tmp_path / "rendered.zip"
+    make_pdf(source, pages=2)
+
+    result = run_engine(
+        source,
+        output,
+        operation="render",
+        dpi=72,
+        image_format="png",
+    )
+
+    assert result.engine_id == "pypdf-pdfium"
+    with zipfile.ZipFile(output) as archive:
+        assert archive.testzip() is None
+        assert archive.namelist() == [
+            "page-0001.png",
+            "page-0002.png",
+            "manifest.json",
+        ]
+        for name in ("page-0001.png", "page-0002.png"):
+            with Image.open(BytesIO(archive.read(name))) as rendered:
+                assert rendered.size == (72, 72)
+                assert rendered.format == "PNG"
+
+
+def test_pdf_render_obeys_inclusive_page_range(tmp_path):
+    source = tmp_path / "sample.pdf"
+    output = tmp_path / "selected.zip"
+    make_pdf(source, pages=3)
+
+    run_engine(
+        source,
+        output,
+        operation="render",
+        page_start=2,
+        page_end=3,
+        dpi=72,
+    )
+
+    with zipfile.ZipFile(output) as archive:
+        assert archive.namelist() == [
+            "page-0002.png",
+            "page-0003.png",
+            "manifest.json",
+        ]
+
+
+def test_pdf_split_creates_one_pdf_per_page_in_zip(tmp_path):
+    source = tmp_path / "sample.pdf"
+    output = tmp_path / "split.zip"
+    make_pdf(source, pages=3)
+
+    run_engine(source, output, operation="split", page_start=1, page_end=2)
+
+    with zipfile.ZipFile(output) as archive:
+        assert archive.namelist() == [
+            "page-0001.pdf",
+            "page-0002.pdf",
+            "manifest.json",
+        ]
+        for name in ("page-0001.pdf", "page-0002.pdf"):
+            reader = PdfReader(BytesIO(archive.read(name)))
+            assert len(reader.pages) == 1
+
+
+def test_pdf_extract_writes_selected_pages_as_one_pdf(tmp_path):
+    source = tmp_path / "sample.pdf"
+    output = tmp_path / "extract.pdf"
+    make_pdf(source, pages=4)
+
+    run_engine(source, output, operation="extract", page_start=2, page_end=3)
+
+    reader = PdfReader(output)
+    assert len(reader.pages) == 2
+    assert reader.metadata.title == "IUC test document"
+
+
+def test_pdf_compress_rewrites_pdf_without_losing_pages(tmp_path):
+    source = tmp_path / "sample.pdf"
+    output = tmp_path / "compressed.pdf"
+    make_pdf(source, pages=3)
+
+    result = run_engine(source, output, operation="compress")
+
+    assert result.bytes_written == output.stat().st_size
+    assert len(PdfReader(output).pages) == 3
+
+
+def test_pdf_merge_combines_all_validated_inputs(tmp_path):
+    first = tmp_path / "first.pdf"
+    second = tmp_path / "second.pdf"
+    output = tmp_path / "merged.pdf"
+    make_pdf(first, pages=2)
+    make_pdf(second, pages=3)
+
+    result = ConversionService(create_default_engine_registry()).convert(
+        ConversionRequest(
+            first,
+            output,
+            options={"operation": "merge"},
+            additional_input_paths=(second,),
+        )
+    )
+
+    assert result.bytes_written == output.stat().st_size
+    assert len(PdfReader(output).pages) == 5
+    assert first.exists() and second.exists()
+
+
+def test_image_to_pdf_combines_multiple_images_in_order(tmp_path):
+    first = tmp_path / "first.png"
+    second = tmp_path / "second.png"
+    output = tmp_path / "images.pdf"
+    make_image(first, "red")
+    make_image(second, "blue")
+
+    result = ConversionService(create_default_engine_registry()).convert(
+        ConversionRequest(
+            first,
+            output,
+            options={"operation": "images_to_pdf", "dpi": 150},
+            additional_input_paths=(second,),
+        )
+    )
+
+    assert result.bytes_written == output.stat().st_size
+    reader = PdfReader(output)
+    assert len(reader.pages) == 2
+    assert first.exists() and second.exists()
+
+
+def test_encrypted_pdf_requires_correct_password(tmp_path):
+    source = tmp_path / "locked.pdf"
+    output = tmp_path / "rendered.zip"
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.encrypt("correct-password")
+    writer.write(source)
+
+    with pytest.raises(ConversionError, match="password"):
+        run_engine(source, output, operation="render", dpi=72)
+
+    with pytest.raises(ConversionError):
+        run_engine(
+            source,
+            output,
+            operation="render",
+            dpi=72,
+            password="incorrect-password",
+        )
+
+    run_engine(
+        source,
+        output,
+        operation="render",
+        dpi=72,
+        password="correct-password",
+    )
+    assert output.is_file()
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"operation": "render", "dpi": 0},
+        {"operation": "render", "dpi": 301},
+        {"operation": "render", "image_format": "exe"},
+        {"operation": "extract", "page_start": 0},
+        {"operation": "extract", "page_start": 3, "page_end": 2},
+        {"operation": "unknown"},
+    ],
+)
+def test_pdf_rejects_invalid_options_and_ranges(tmp_path, options):
+    source = tmp_path / "sample.pdf"
+    output = tmp_path / ("out.zip" if options.get("operation") == "render" else "out.pdf")
+    make_pdf(source, pages=2)
+
+    with pytest.raises(ConversionError):
+        run_engine(source, output, **options)
+
+
+def test_pdf_rejects_invalid_header(tmp_path):
+    source = tmp_path / "fake.pdf"
+    source.write_bytes(b"not a PDF document")
+
+    with pytest.raises(ConversionError, match="PDF header"):
+        run_engine(source, tmp_path / "out.pdf", operation="extract")
+
+
+def test_pdf_render_rejects_excessive_page_dimensions(tmp_path):
+    source = tmp_path / "huge-page.pdf"
+    output = tmp_path / "render.zip"
+    make_pdf(source, pages=1, size=(20_000, 20_000))
+
+    with pytest.raises(ConversionError, match="pixel safety limit"):
+        PdfConversionEngine(max_render_page_pixels=100_000).convert(
+            ConversionRequest(
+                source,
+                output,
+                options={"operation": "render", "dpi": 72},
+            )
+        )
+
+
+def test_image_to_pdf_rejects_extension_content_mismatch(tmp_path):
+    fake = tmp_path / "fake.jpg"
+    make_image(fake, "red")
+
+    with pytest.raises(ConversionError, match="extension"):
+        run_engine(fake, tmp_path / "out.pdf", operation="images_to_pdf")
+
+
+def test_image_to_pdf_rejects_multiframe_image(tmp_path):
+    source = tmp_path / "multi.tiff"
+    first = Image.new("RGB", (8, 8), "red")
+    second = Image.new("RGB", (8, 8), "blue")
+    first.save(source, format="TIFF", save_all=True, append_images=[second])
+    first.close()
+    second.close()
+
+    with pytest.raises(ConversionError, match="Multi-frame"):
+        run_engine(source, tmp_path / "out.pdf", operation="images_to_pdf")
+
+
+def test_default_registry_registers_pdf_tools():
+    registry = create_default_engine_registry()
+
+    assert registry.find("pdf", "zip").engine_id == "pypdf-pdfium"
+    assert registry.find("pdf", "pdf").engine_id == "pypdf-pdfium"
+    assert registry.find("png", "pdf").engine_id == "pypdf-pdfium"

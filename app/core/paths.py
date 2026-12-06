@@ -5,7 +5,9 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-APP_DIRECTORY_NAME = "InfinityUniversalConverter"
+from app.core.identity import APP_DATA_DIRECTORY_NAME
+
+APP_DIRECTORY_NAME = APP_DATA_DIRECTORY_NAME
 
 
 def get_app_data_dir() -> Path:

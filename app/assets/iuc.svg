@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#071b55"/>
+      <stop offset="0.55" stop-color="#06103b"/>
+      <stop offset="1" stop-color="#08052e"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#00e8ff"/>
+      <stop offset="0.48" stop-color="#1768ff"/>
+      <stop offset="1" stop-color="#8a35ff"/>
+    </linearGradient>
+    <linearGradient id="loop" x1="0" y1="0" x2="1" y2="0.8">
+      <stop offset="0" stop-color="#00f5e8"/>
+      <stop offset="0.28" stop-color="#00c7ff"/>
+      <stop offset="0.58" stop-color="#087bff"/>
+      <stop offset="0.82" stop-color="#7838ff"/>
+      <stop offset="1" stop-color="#d34dff"/>
+    </linearGradient>
+    <linearGradient id="highlight" x1="0" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#b5ffff" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#b5ffff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="outerGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <filter id="softShadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="12"/>
+    </filter>
+  </defs>
+
+  <rect x="52" y="52" width="920" height="920" rx="218" fill="#071cff" opacity="0.34" filter="url(#outerGlow)"/>
+  <rect x="58" y="58" width="908" height="908" rx="210" fill="url(#background)" stroke="url(#rim)" stroke-width="12"/>
+  <rect x="73" y="73" width="878" height="878" rx="196" fill="none" stroke="#173c91" stroke-opacity="0.42" stroke-width="3"/>
+
+  <path d="M 185 520 C 258 305, 425 300, 510 512 C 594 724, 770 710, 850 510 C 776 310, 608 302, 514 512 C 418 728, 250 715, 174 518"
+        fill="none" stroke="#072cbd" stroke-width="108" stroke-linecap="round" stroke-linejoin="round" opacity="0.55" filter="url(#softShadow)"/>
+  <path d="M 185 510 C 258 305, 425 300, 510 512 C 594 724, 770 710, 850 510 C 776 310, 608 302, 514 512 C 418 728, 250 715, 174 518"
+        fill="none" stroke="url(#loop)" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 185 510 C 258 305, 425 300, 510 512"
+        fill="none" stroke="url(#highlight)" stroke-width="14" stroke-linecap="round" opacity="0.52"/>
+  <path d="M 850 510 C 776 310, 608 302, 514 512"
+        fill="none" stroke="#b9ffff" stroke-width="12" stroke-linecap="round" opacity="0.42"/>
+
+  <path d="M 404 286 L 492 356 L 395 404 Z" fill="#00f4e9" opacity="0.98"/>
+  <path d="M 617 716 L 530 644 L 629 596 Z" fill="#00e6ff" opacity="0.98"/>
+</svg>

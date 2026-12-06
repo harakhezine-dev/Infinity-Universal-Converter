@@ -1,99 +1,565 @@
-"""Initial PySide6 desktop shell (conversion actions are added in later phases)."""
+"""IUC desktop interface for queued raster image conversion."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QThreadPool, Qt
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QIcon
 from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
     QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QMainWindow,
+    QMessageBox,
+    QProgressBar,
     QPushButton,
+    QSpinBox,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
 
+from app.core.identity import APP_DISPLAY_NAME, APP_ICON_PATH, APP_SHORT_NAME
 from app.core.settings import AppSettings
+from app.engines.builtin import create_default_engine_registry
+from app.jobs import JobManager
+from app.models.contracts import ConversionJob
+from app.services.conversion_service import ConversionService
+from app.workers.image_conversion import ImageConversionBatchWorker
+from app.ui.pdf_panel import PdfToolsPanel
 
 _TRANSLATIONS = {
     "my": {
-        "subtitle": "ဖိုင်များကို လုံခြုံစွာ၊ Offline ဖြင့် ပြောင်းလဲရန်",
-        "add_files": "ဖိုင်များရွေးရန်",
-        "empty": "စတင်ရန် ဖိုင်များကို ရွေးချယ်ပါ",
-        "status": "အသင့်ဖြစ်ပါပြီ • Offline",
-        "dialog": "ဖိုင်များရွေးချယ်ရန်",
+        "subtitle": "ပုံများကို လုံခြုံစွာ၊ Offline ဖြင့် ပြောင်းလဲရန်",
+        "add_files": "ပုံဖိုင်များထည့်ရန်",
+        "remove": "ရွေးထားသည်ကို ဖယ်ရှားရန်",
+        "clear": "Queue ရှင်းရန်",
+        "output": "သိမ်းဆည်းမည့် Folder",
+        "browse": "ရွေးချယ်ရန်",
+        "format": "Output Format",
+        "quality": "Quality",
+        "background": "Background",
+        "lossless": "WebP Lossless",
+        "select_frame": "Frame / Page ကို ရွေးမည်",
+        "frame": "Frame Index (0 မှစ)",
+        "start": "ပြောင်းလဲရန် စတင်မည်",
+        "cancel": "ပယ်ဖျက်ရန်",
+        "empty": "စတင်ရန် PNG, JPEG, WEBP, BMP သို့မဟုတ် TIFF ပုံများ ထည့်ပါ",
+        "ready": "အသင့်ဖြစ်ပါပြီ • Offline",
+        "dialog_files": "Image ဖိုင်များရွေးချယ်ရန်",
+        "dialog_folder": "Output Folder ရွေးချယ်ရန်",
+        "no_files": "ပြောင်းလဲရန် ပုံဖိုင်များ ထည့်သွင်းပါ။",
+        "unsupported": "မထောက်ပံ့သော Image ဖိုင်",
+        "busy": "ပြောင်းလဲနေပါသည်။ ပြီးဆုံးသည်အထိ စောင့်ပါ သို့မဟုတ် Cancel လုပ်ပါ။",
+        "started": "ပြောင်းလဲမှု စတင်နေပါသည်…",
+        "completed": "ပြီးစီး",
+        "processed": "လုပ်ဆောင်ပြီး",
+        "failed": "မအောင်မြင်ပါ",
+        "cancelled": "ပယ်ဖျက်ပြီး",
+        "batch_done": "Batch ပြီးဆုံးပါပြီ",
+        "cancelling": "ပယ်ဖျက်ရန် တောင်းဆိုထားသည်…",
+        "folder_error": "Output Folder ကို ဖန်တီး/အသုံးပြု၍ မရပါ",
     },
     "en": {
-        "subtitle": "Convert your files securely and offline",
-        "add_files": "Add files",
-        "empty": "Choose files to get started",
-        "status": "Ready • Offline",
-        "dialog": "Select files",
+        "subtitle": "Convert raster images securely and offline",
+        "add_files": "Add images",
+        "remove": "Remove selected",
+        "clear": "Clear queue",
+        "output": "Output folder",
+        "browse": "Browse",
+        "format": "Output format",
+        "quality": "Quality",
+        "background": "Background",
+        "lossless": "WebP lossless",
+        "select_frame": "Select frame / page",
+        "frame": "Frame index (zero-based)",
+        "start": "Start conversion",
+        "cancel": "Cancel batch",
+        "empty": "Add PNG, JPEG, WEBP, BMP or TIFF images to get started",
+        "ready": "Ready • Offline",
+        "dialog_files": "Select image files",
+        "dialog_folder": "Select output folder",
+        "no_files": "Add image files before starting conversion.",
+        "unsupported": "Unsupported image file",
+        "busy": "A batch is running. Wait for it to finish or cancel it.",
+        "started": "Conversion started…",
+        "completed": "Completed",
+        "processed": "processed",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "batch_done": "Batch finished",
+        "cancelling": "Cancellation requested…",
+        "folder_error": "The output folder could not be created or accessed",
     },
 }
 
+_FORMATS = (
+    ("PNG (.png)", "png"),
+    ("JPEG (.jpg)", "jpg"),
+    ("WEBP (.webp)", "webp"),
+    ("BMP (.bmp)", "bmp"),
+    ("TIFF (.tiff)", "tiff"),
+)
+_INPUT_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+
 
 class MainWindow(QMainWindow):
-    """Minimal, accessible desktop shell for the conversion workflow."""
+    """Queue, configure and run raster conversions with a responsive GUI."""
 
-    def __init__(self, settings: AppSettings | None = None) -> None:
+    def __init__(
+        self,
+        settings: AppSettings | None = None,
+        *,
+        job_manager: JobManager | None = None,
+        conversion_service: ConversionService | None = None,
+    ) -> None:
         super().__init__()
         self.settings = settings or AppSettings()
-        labels = _TRANSLATIONS[self.settings.language]
+        self._labels = _TRANSLATIONS[self.settings.language]
+        self.job_manager = job_manager or JobManager()
+        self.conversion_service = (
+            conversion_service
+            if conversion_service is not None
+            else ConversionService(create_default_engine_registry())
+        )
+        self._active_jobs: list[str] = []
+        self._job_items: dict[str, QListWidgetItem] = {}
+        self._active_worker: ImageConversionBatchWorker | None = None
+        # One conversion worker at a time across both tabs. PDF rendering can
+        # use substantial memory; sharing a single-thread pool avoids competing
+        # image/PDF batches and reduces peak memory pressure.
+        self._thread_pool = QThreadPool(self)
+        self._thread_pool.setMaxThreadCount(1)
+        self.setAcceptDrops(True)
 
-        self.setWindowTitle("Infinity Universal Converter")
-        self.setMinimumSize(820, 560)
+        self.setWindowTitle(APP_SHORT_NAME)
+        if APP_ICON_PATH.is_file():
+            self.setWindowIcon(QIcon(str(APP_ICON_PATH)))
+        self.setMinimumSize(900, 680)
 
         central = QWidget(self)
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(32, 28, 32, 24)
-        layout.setSpacing(16)
+        layout.setContentsMargins(28, 24, 28, 22)
+        layout.setSpacing(12)
 
-        title = QLabel("Infinity Universal Converter")
-        title.setObjectName("appTitle")
-        title.setStyleSheet("font-size: 25px; font-weight: 700;")
+        self.title_label = QLabel(APP_DISPLAY_NAME)
+        self.title_label.setObjectName("appTitle")
+        self.title_label.setAccessibleName(APP_DISPLAY_NAME)
+        self.title_label.setStyleSheet("font-size: 25px; font-weight: 700;")
 
-        subtitle = QLabel(labels["subtitle"])
-        subtitle.setObjectName("appSubtitle")
-        subtitle.setStyleSheet("font-size: 14px;")
+        self.subtitle_label = QLabel(self._labels["subtitle"])
+        self.subtitle_label.setObjectName("appSubtitle")
 
-        self.add_files_button = QPushButton(labels["add_files"])
-        self.add_files_button.setMinimumHeight(42)
+        file_actions = QHBoxLayout()
+        self.add_files_button = QPushButton(self._labels["add_files"])
+        self.remove_button = QPushButton(self._labels["remove"])
+        self.clear_button = QPushButton(self._labels["clear"])
+        for button in (self.add_files_button, self.remove_button, self.clear_button):
+            button.setMinimumHeight(38)
+            file_actions.addWidget(button)
         self.add_files_button.clicked.connect(self._choose_files)
+        self.remove_button.clicked.connect(self._remove_selected)
+        self.clear_button.clicked.connect(self._clear_queue)
 
         self.file_list = QListWidget()
-        self.file_list.setAccessibleName("Selected files")
-        self.file_list.setMinimumHeight(280)
+        self.file_list.setAccessibleName("Image conversion queue")
+        self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.file_list.setMinimumHeight(190)
 
-        self.empty_label = QLabel(labels["empty"])
+        self.empty_label = QLabel(self._labels["empty"])
         self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.empty_label.setObjectName("emptyState")
 
-        layout.addWidget(title)
-        layout.addWidget(subtitle)
-        layout.addSpacing(8)
-        layout.addWidget(self.add_files_button)
+        options_group = QGroupBox(self._labels["format"])
+        options = QFormLayout(options_group)
+
+        output_row = QHBoxLayout()
+        default_output = self.settings.output_directory or str(
+            Path.home() / "Pictures" / "IUC"
+        )
+        self.output_directory_edit = QLineEdit(default_output)
+        self.output_directory_edit.setAccessibleName(self._labels["output"])
+        self.browse_output_button = QPushButton(self._labels["browse"])
+        output_row.addWidget(self.output_directory_edit, 1)
+        output_row.addWidget(self.browse_output_button)
+        self.browse_output_button.clicked.connect(self._choose_output_directory)
+        options.addRow(self._labels["output"], output_row)
+
+        self.output_format_combo = QComboBox()
+        for label, extension in _FORMATS:
+            self.output_format_combo.addItem(label, extension)
+        options.addRow(self._labels["format"], self.output_format_combo)
+
+        self.quality_spin = QSpinBox()
+        self.quality_spin.setRange(1, 100)
+        self.quality_spin.setValue(90)
+        options.addRow(self._labels["quality"], self.quality_spin)
+
+        self.background_edit = QLineEdit("#FFFFFF")
+        self.background_edit.setMaxLength(7)
+        options.addRow(self._labels["background"], self.background_edit)
+
+        self.lossless_checkbox = QCheckBox(self._labels["lossless"])
+        options.addRow("", self.lossless_checkbox)
+
+        self.select_frame_checkbox = QCheckBox(self._labels["select_frame"])
+        self.frame_index_spin = QSpinBox()
+        self.frame_index_spin.setRange(0, 999999)
+        self.frame_index_spin.setEnabled(False)
+        options.addRow(self._labels["select_frame"], self.select_frame_checkbox)
+        options.addRow(self._labels["frame"], self.frame_index_spin)
+
+        self.output_format_combo.currentIndexChanged.connect(
+            self._sync_option_visibility
+        )
+        self.select_frame_checkbox.toggled.connect(
+            self.frame_index_spin.setEnabled
+        )
+
+        conversion_actions = QHBoxLayout()
+        self.start_button = QPushButton(self._labels["start"])
+        self.cancel_button = QPushButton(self._labels["cancel"])
+        self.start_button.setMinimumHeight(44)
+        self.cancel_button.setMinimumHeight(44)
+        self.cancel_button.setEnabled(False)
+        conversion_actions.addWidget(self.start_button, 2)
+        conversion_actions.addWidget(self.cancel_button, 1)
+        self.start_button.clicked.connect(self._start_conversion)
+        self.cancel_button.clicked.connect(self._cancel_batch)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_bar.setAccessibleName("Batch conversion progress")
+        self.progress_label = QLabel(self._labels["ready"])
+        self.progress_label.setObjectName("conversionStatus")
+
+        layout.addWidget(self.title_label)
+        layout.addWidget(self.subtitle_label)
+        layout.addLayout(file_actions)
         layout.addWidget(self.file_list, 1)
         layout.addWidget(self.empty_label)
+        layout.addWidget(options_group)
+        layout.addLayout(conversion_actions)
+        layout.addWidget(self.progress_bar)
+        layout.addWidget(self.progress_label)
 
-        self.setCentralWidget(central)
-        self.statusBar().showMessage(labels["status"])
+        self.tab_widget = QTabWidget()
+        self.tab_widget.addTab(
+            central,
+            "Image Converter" if self.settings.language == "en" else "ပုံဖိုင်ပြောင်းစနစ်",
+        )
+        self.pdf_tools_panel = PdfToolsPanel(
+            self.settings,
+            self.job_manager,
+            self.conversion_service,
+            self._thread_pool,
+        )
+        self.tab_widget.addTab(self.pdf_tools_panel, "PDF Tools")
+        self.setCentralWidget(self.tab_widget)
+        self.statusBar().showMessage(self._labels["ready"])
+        self._sync_option_visibility()
         self._update_empty_state()
+        self._update_queue_controls()
+
+    def _add_input_files(self, file_names: list[str] | tuple[str, ...]) -> int:
+        existing = {
+            str(
+                Path(
+                    self.file_list.item(index).data(Qt.ItemDataRole.UserRole)
+                ).resolve(strict=False)
+            )
+            for index in range(self.file_list.count())
+        }
+        added = 0
+        rejected: list[str] = []
+        for file_name in file_names:
+            path = Path(file_name).expanduser()
+            if path.suffix.lower() not in _INPUT_EXTENSIONS or not path.is_file():
+                rejected.append(path.name)
+                continue
+            identity = str(path.resolve(strict=False))
+            if identity in existing:
+                continue
+            item = QListWidgetItem(path.name)
+            item.setData(Qt.ItemDataRole.UserRole, str(path))
+            item.setToolTip(str(path))
+            self.file_list.addItem(item)
+            existing.add(identity)
+            added += 1
+
+        self._update_empty_state()
+        self._update_queue_controls()
+        if rejected:
+            self.statusBar().showMessage(
+                f"{self._labels['unsupported']}: {', '.join(rejected[:3])}",
+                7000,
+            )
+        return added
 
     def _choose_files(self) -> None:
-        labels = _TRANSLATIONS[self.settings.language]
-        selected, _ = QFileDialog.getOpenFileNames(self, labels["dialog"])
-        for file_name in selected:
-            path = Path(file_name)
-            existing = {
-                self.file_list.item(index).text()
-                for index in range(self.file_list.count())
-            }
-            if str(path) not in existing:
-                self.file_list.addItem(str(path))
+        selected, _ = QFileDialog.getOpenFileNames(
+            self,
+            self._labels["dialog_files"],
+            "",
+            "Supported images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)",
+        )
+        self._add_input_files(selected)
+
+    def _choose_output_directory(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self,
+            self._labels["dialog_folder"],
+            self.output_directory_edit.text(),
+        )
+        if selected:
+            self.output_directory_edit.setText(selected)
+            self.settings.output_directory = selected
+
+    def _remove_selected(self) -> None:
+        for item in self.file_list.selectedItems():
+            self.file_list.takeItem(self.file_list.row(item))
         self._update_empty_state()
+        self._update_queue_controls()
+
+    def _clear_queue(self) -> None:
+        self.file_list.clear()
+        self._update_empty_state()
+        self._update_queue_controls()
 
     def _update_empty_state(self) -> None:
         self.empty_label.setVisible(self.file_list.count() == 0)
+
+    def _update_queue_controls(self) -> None:
+        has_files = self.file_list.count() > 0
+        busy = self._active_worker is not None
+        self.remove_button.setEnabled(has_files and not busy)
+        self.clear_button.setEnabled(has_files and not busy)
+        self.start_button.setEnabled(has_files and not busy)
+        self.add_files_button.setEnabled(not busy)
+        self.browse_output_button.setEnabled(not busy)
+        self.output_directory_edit.setEnabled(not busy)
+        self.output_format_combo.setEnabled(not busy)
+        self.quality_spin.setEnabled(
+            not busy and self.output_format_combo.currentData() in {"jpg", "webp"}
+        )
+        self.background_edit.setEnabled(
+            not busy and self.output_format_combo.currentData() in {"jpg", "bmp"}
+        )
+        self.lossless_checkbox.setEnabled(
+            not busy and self.output_format_combo.currentData() == "webp"
+        )
+        self.select_frame_checkbox.setEnabled(not busy)
+        self.frame_index_spin.setEnabled(
+            not busy and self.select_frame_checkbox.isChecked()
+        )
+
+    def _sync_option_visibility(self) -> None:
+        output_format = self.output_format_combo.currentData()
+        self.quality_spin.setEnabled(output_format in {"jpg", "webp"})
+        self.background_edit.setEnabled(output_format in {"jpg", "bmp"})
+        self.lossless_checkbox.setEnabled(output_format == "webp")
+        if output_format != "webp":
+            self.lossless_checkbox.setChecked(False)
+
+    def _conversion_options(self) -> dict[str, object]:
+        output_format = self.output_format_combo.currentData()
+        options: dict[str, object] = {}
+        if output_format in {"jpg", "webp"}:
+            options["quality"] = self.quality_spin.value()
+        if output_format in {"jpg", "bmp"}:
+            options["background"] = self.background_edit.text().strip()
+        if output_format == "webp":
+            options["lossless"] = self.lossless_checkbox.isChecked()
+        if self.select_frame_checkbox.isChecked():
+            options["frame_index"] = self.frame_index_spin.value()
+        return options
+
+    @staticmethod
+    def _unique_output_path(
+        source: Path,
+        output_directory: Path,
+        extension: str,
+        reserved: set[Path],
+    ) -> Path:
+        stem = source.stem
+        if extension == source.suffix.lower().lstrip("."):
+            stem = f"{stem}_converted"
+        candidate = output_directory / f"{stem}.{extension}"
+        number = 1
+        while candidate.exists() or candidate in reserved:
+            candidate = output_directory / f"{stem}_{number}.{extension}"
+            number += 1
+        reserved.add(candidate)
+        return candidate
+
+    def _build_jobs(self) -> tuple[ConversionJob, ...]:
+        output_directory = Path(
+            self.output_directory_edit.text()
+        ).expanduser()
+        if not output_directory.is_absolute():
+            raise ValueError("Output folder must be an absolute path")
+        output_directory.mkdir(parents=True, exist_ok=True)
+        if not output_directory.is_dir():
+            raise ValueError(self._labels["folder_error"])
+
+        extension = str(self.output_format_combo.currentData())
+        options = self._conversion_options()
+        reserved: set[Path] = set()
+        jobs: list[ConversionJob] = []
+        for index in range(self.file_list.count()):
+            item = self.file_list.item(index)
+            source = Path(item.data(Qt.ItemDataRole.UserRole)).expanduser()
+            destination = self._unique_output_path(
+                source, output_directory, extension, reserved
+            )
+            jobs.append(
+                self.job_manager.create_job(
+                    source,
+                    destination,
+                    options=options,
+                )
+            )
+        self.settings.output_directory = str(output_directory)
+        return tuple(jobs)
+
+    def _start_conversion(self) -> None:
+        if self._active_worker is not None:
+            return
+        if self.file_list.count() == 0:
+            QMessageBox.information(
+                self, APP_SHORT_NAME, self._labels["no_files"]
+            )
+            return
+        try:
+            jobs = self._build_jobs()
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(
+                self,
+                APP_SHORT_NAME,
+                f"{self._labels['folder_error']}: {exc}",
+            )
+            return
+
+        self._active_jobs = [job.job_id for job in jobs]
+        self._job_items.clear()
+        for job in jobs:
+            item = self._find_item_for_path(job.input_path)
+            if item is not None:
+                self._job_items[job.job_id] = item
+                item.setText(f"Queued · {job.input_path.name}")
+
+        worker = ImageConversionBatchWorker(
+            jobs,
+            self.job_manager,
+            self.conversion_service,
+        )
+        worker.signals.job_started.connect(self._on_job_started)
+        worker.signals.job_succeeded.connect(self._on_job_succeeded)
+        worker.signals.job_failed.connect(self._on_job_failed)
+        worker.signals.job_cancelled.connect(self._on_job_cancelled)
+        worker.signals.batch_progress.connect(self._on_batch_progress)
+        worker.signals.batch_finished.connect(self._on_batch_finished)
+        self._active_worker = worker
+        self.progress_bar.setValue(0)
+        self.progress_label.setText(self._labels["started"])
+        self.cancel_button.setEnabled(True)
+        self._update_queue_controls()
+        self._thread_pool.start(worker)
+
+    def _find_item_for_path(self, path: Path) -> QListWidgetItem | None:
+        expected = str(path.resolve(strict=False))
+        for index in range(self.file_list.count()):
+            item = self.file_list.item(index)
+            stored = Path(item.data(Qt.ItemDataRole.UserRole))
+            if str(stored.resolve(strict=False)) == expected:
+                return item
+        return None
+
+    def _on_job_started(self, job_id: str) -> None:
+        job = self.job_manager.get_job(job_id)
+        item = self._job_items.get(job_id)
+        if item is not None:
+            item.setText(f"Converting · {job.input_path.name}")
+        self.progress_label.setText(f"Converting: {job.input_path.name}")
+
+    def _on_job_succeeded(self, job_id: str, output_path: str) -> None:
+        item = self._job_items.get(job_id)
+        if item is not None:
+            job = self.job_manager.get_job(job_id)
+            item.setText(f"Completed · {Path(output_path).name}")
+            item.setToolTip(
+                f"Input: {job.input_path}\nOutput: {output_path}"
+            )
+
+    def _on_job_failed(self, job_id: str, error_message: str) -> None:
+        item = self._job_items.get(job_id)
+        if item is not None:
+            job = self.job_manager.get_job(job_id)
+            item.setText(f"Failed · {job.input_path.name}")
+            item.setToolTip(error_message)
+        self.progress_label.setText(
+            f"{self._labels['failed']}: {error_message}"
+        )
+
+    def _on_job_cancelled(self, job_id: str) -> None:
+        item = self._job_items.get(job_id)
+        if item is not None:
+            job = self.job_manager.get_job(job_id)
+            item.setText(f"Cancelled · {job.input_path.name}")
+        self.progress_label.setText(self._labels["cancelled"])
+
+    def _on_batch_progress(self, completed: int, total: int) -> None:
+        percentage = int(completed * 100 / total) if total else 0
+        self.progress_bar.setValue(percentage)
+        self.progress_label.setText(
+            f"{completed}/{total} • {self._labels['processed']}"
+        )
+
+    def _on_batch_finished(self) -> None:
+        self._active_worker = None
+        self._active_jobs = []
+        self.cancel_button.setEnabled(False)
+        self._update_queue_controls()
+        self.progress_label.setText(self._labels["batch_done"])
+        self.statusBar().showMessage(self._labels["batch_done"], 6000)
+
+    def _cancel_batch(self) -> None:
+        if self._active_worker is None:
+            return
+        for job_id in self._active_jobs:
+            self.job_manager.get_cancellation_token(job_id).request_cancel()
+        self.cancel_button.setEnabled(False)
+        self.progress_label.setText(self._labels["cancelling"])
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if event.mimeData().hasUrls() and any(
+            url.isLocalFile() for url in event.mimeData().urls()
+        ):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        files = [
+            url.toLocalFile()
+            for url in event.mimeData().urls()
+            if url.isLocalFile()
+        ]
+        self._add_input_files(files)
+        event.acceptProposedAction()
+
+    def closeEvent(self, event) -> None:
+        for job_id in self._active_jobs:
+            self.job_manager.get_cancellation_token(job_id).request_cancel()
+        self.pdf_tools_panel.cancel_active_jobs()
+        super().closeEvent(event)
