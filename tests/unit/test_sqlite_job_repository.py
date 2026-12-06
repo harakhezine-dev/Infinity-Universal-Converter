@@ -1,0 +1,243 @@
+"""Tests for persistent, privacy-aware SQLite conversion history."""
+from __future__ import annotations
+
+import os
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from app.jobs import (
+    DuplicateJobError,
+    JobManager,
+    JobNotFoundError,
+    JobStatus,
+    SQLiteJobRepository,
+)
+from app.jobs.errors import JobError
+from app.models.contracts import ConversionJob, ConversionProgress
+
+
+def _job(tmp_path: Path, **kwargs) -> ConversionJob:
+    return ConversionJob(
+        input_path=tmp_path / "input.pdf",
+        output_path=tmp_path / "output.png",
+        **kwargs,
+    )
+
+
+def test_sqlite_repository_persists_job_across_instances(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    original = _job(
+        tmp_path,
+        options={"password": "private-pdf-password", "dpi": 200},
+        additional_input_paths=(tmp_path / "second.pdf",),
+    )
+
+    SQLiteJobRepository(database).add(original)
+    restored = SQLiteJobRepository(database).get(original.job_id)
+
+    assert restored.job_id == original.job_id
+    assert restored.input_path == original.input_path
+    assert restored.output_path == original.output_path
+    assert restored.additional_input_paths == original.additional_input_paths
+    assert restored.status is JobStatus.PENDING
+    assert restored.created_at == original.created_at
+    assert dict(restored.options) == {}
+
+
+def test_job_manager_can_use_persistent_repository(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    manager = JobManager(SQLiteJobRepository(database))
+    created = manager.create_job(
+        tmp_path / "source.txt",
+        tmp_path / "destination.md",
+        options={"password": "must-not-be-stored"},
+    )
+    manager.start_job(created.job_id)
+    manager.update_progress(
+        created.job_id,
+        ConversionProgress(25, "Processing"),
+    )
+    manager.complete_job(created.job_id)
+
+    restored = SQLiteJobRepository(database).get(created.job_id)
+
+    assert restored.status is JobStatus.COMPLETED
+    assert restored.progress.percentage == 100
+    assert restored.progress.message == "Completed"
+    assert restored.started_at is not None
+    assert restored.finished_at is not None
+    assert dict(restored.options) == {}
+
+
+def test_sqlite_repository_never_writes_conversion_options_or_password(
+    tmp_path,
+):
+    database = tmp_path / "history.sqlite3"
+    repo = SQLiteJobRepository(database)
+    job = _job(
+        tmp_path,
+        options={
+            "password": "IUC-SECRET-PDF-PASSWORD",
+            "api_token": "not-for-history",
+            "quality": 90,
+        },
+    )
+    repo.add(job)
+
+    raw = database.read_bytes()
+    assert b"IUC-SECRET-PDF-PASSWORD" not in raw
+    assert b"not-for-history" not in raw
+    assert b"quality" not in raw
+
+
+def test_sqlite_repository_updates_and_lists_in_newest_first_order(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    repo = SQLiteJobRepository(database)
+    oldest = _job(
+        tmp_path,
+        job_id="oldest",
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    newest = ConversionJob(
+        input_path=tmp_path / "second.pdf",
+        output_path=tmp_path / "second.png",
+        job_id="newest",
+        created_at=datetime(2026, 2, 1, tzinfo=timezone.utc),
+    )
+    repo.add(oldest)
+    repo.add(newest)
+
+    updated = ConversionJob(
+        input_path=oldest.input_path,
+        output_path=oldest.output_path,
+        job_id=oldest.job_id,
+        status=JobStatus.RUNNING,
+        progress=ConversionProgress(40, "Converting"),
+        created_at=oldest.created_at,
+        started_at=datetime(2026, 1, 1, 0, 1, tzinfo=timezone.utc),
+    )
+    repo.update(updated)
+
+    records = repo.list_all()
+    assert [record.job_id for record in records] == ["newest", "oldest"]
+    assert records[1].status is JobStatus.RUNNING
+    assert records[1].progress.percentage == 40
+
+
+def test_sqlite_repository_rejects_duplicate_job_ids(tmp_path):
+    repo = SQLiteJobRepository(tmp_path / "history.sqlite3")
+    job = _job(tmp_path)
+    repo.add(job)
+
+    with pytest.raises(DuplicateJobError):
+        repo.add(job)
+
+
+def test_sqlite_repository_raises_for_unknown_jobs(tmp_path):
+    repo = SQLiteJobRepository(tmp_path / "history.sqlite3")
+
+    with pytest.raises(JobNotFoundError):
+        repo.get("unknown")
+
+    with pytest.raises(JobNotFoundError):
+        repo.update(_job(tmp_path, job_id="unknown"))
+
+
+def test_sqlite_repository_marks_interrupted_running_jobs_failed(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    original = _job(tmp_path)
+    first = SQLiteJobRepository(database)
+    first.add(original)
+    manager = JobManager(first)
+    manager.start_job(original.job_id)
+
+    restored = SQLiteJobRepository(database).get(original.job_id)
+
+    assert restored.status is JobStatus.FAILED
+    assert restored.finished_at is not None
+    assert "closed before the conversion finished" in restored.error_message
+
+
+def test_sqlite_repository_prunes_old_terminal_records(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    repo = SQLiteJobRepository(database, max_history_entries=2)
+    base = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+    for index in range(3):
+        job = _job(
+            tmp_path,
+            job_id=f"job-{index}",
+            status=JobStatus.COMPLETED,
+            progress=ConversionProgress(100, "Completed"),
+            created_at=base + timedelta(days=index),
+            started_at=base + timedelta(days=index, seconds=1),
+            finished_at=base + timedelta(days=index, seconds=2),
+        )
+        repo.add(job)
+
+    assert {job.job_id for job in repo.list_all()} == {"job-1", "job-2"}
+
+
+def test_sqlite_repository_does_not_prune_active_jobs(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    repo = SQLiteJobRepository(database, max_history_entries=1)
+    repo.add(
+        _job(
+            tmp_path,
+            job_id="active",
+            status=JobStatus.RUNNING,
+            started_at=datetime.now(timezone.utc),
+        )
+    )
+    for index in range(2):
+        repo.add(
+            ConversionJob(
+                input_path=tmp_path / f"finished-{index}.pdf",
+                output_path=tmp_path / f"finished-{index}.png",
+                job_id=f"finished-{index}",
+                status=JobStatus.COMPLETED,
+                progress=ConversionProgress(100, "Completed"),
+                started_at=datetime.now(timezone.utc),
+                finished_at=datetime.now(timezone.utc),
+            )
+        )
+
+    assert {job.job_id for job in repo.list_all()} == {"active", "finished-1"}
+
+
+def test_sqlite_repository_rejects_symlink_database(tmp_path):
+    target = tmp_path / "target.sqlite3"
+    target.write_bytes(b"not-an-iuc-history-file")
+    database = tmp_path / "history.sqlite3"
+    try:
+        database.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is not permitted in this environment")
+
+    with pytest.raises(JobError, match="regular non-reparse file"):
+        SQLiteJobRepository(database)
+
+    assert target.read_bytes() == b"not-an-iuc-history-file"
+
+
+def test_sqlite_repository_rejects_database_with_unknown_schema(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    connection = sqlite3.connect(database)
+    try:
+        connection.execute("PRAGMA user_version = 999")
+        connection.commit()
+    finally:
+        connection.close()
+
+    with pytest.raises(JobError, match="Unsupported job history schema version"):
+        SQLiteJobRepository(database)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission-mode verification")
+def test_sqlite_history_database_is_private_to_the_user(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    SQLiteJobRepository(database)
+    assert database.stat().st_mode & 0o777 == 0o600
