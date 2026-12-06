@@ -529,6 +529,7 @@ class ConversionService:
         engine = self._registry.find(
             request.input_format,
             request.output_format,
+            options=request.options,
         )
 
         source_paths = (request.input_path, *request.additional_input_paths)
