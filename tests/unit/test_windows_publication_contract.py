@@ -23,7 +23,10 @@ def test_rename_information_buffer_matches_native_variable_length_layout(filenam
     ).contents
 
     name_offset = publication._FILE_RENAME_INFO.FileName.offset
-    expected_payload = encoded + b"\\x00\\x00"
+    expected_payload = encoded + b"\x00\x00"
+    assert publication._FILE_RENAME_INFO.RootDirectory.offset == 8
+    assert publication._FILE_RENAME_INFO.FileNameLength.offset == 16
+    assert name_offset == 20
     assert buffer_size == max(
         ctypes.sizeof(publication._FILE_RENAME_INFO),
         name_offset + len(expected_payload),
@@ -42,8 +45,8 @@ def test_rename_information_buffer_rejects_empty_name():
         publication._build_rename_information_buffer(0x1234, "")
 
 
-def test_uses_legacy_file_rename_info_class_for_no_replace_operation():
-    assert publication._FILE_RENAME_INFORMATION == 3
+def test_uses_native_file_rename_information_class_for_no_replace_operation():
+    assert publication._FILE_RENAME_INFORMATION_CLASS == 10
 
 
 def test_destination_directory_requests_file_add_file_access():
