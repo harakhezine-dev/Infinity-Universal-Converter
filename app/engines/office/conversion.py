@@ -22,6 +22,7 @@ from typing import Callable, Iterator
 from xml.etree import ElementTree as ET
 
 from app.core.errors import ConversionError, OutputExistsError
+from app.jobs.errors import JobCancelledError
 from app.engines.base import (
     BaseConversionEngine,
     ConversionRequest,
@@ -387,7 +388,7 @@ def _open_ooxml(
                 or getattr(after, "st_mtime_ns", None) != getattr(opened, "st_mtime_ns", None)
             ):
                 raise ConversionError("Office input changed while being processed")
-    except ConversionError:
+    except (ConversionError, JobCancelledError):
         raise
     except (OSError, RuntimeError, EOFError, zipfile.BadZipFile, zipfile.LargeZipFile) as exc:
         raise ConversionError("Office input is not a valid, safe OOXML package") from exc
