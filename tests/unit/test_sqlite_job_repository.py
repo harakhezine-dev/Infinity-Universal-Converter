@@ -198,6 +198,11 @@ def test_sqlite_repository_does_not_prune_active_jobs(tmp_path):
         )
     )
     for index in range(2):
+        finished_created_at = (
+            datetime.now(timezone.utc)
+            - timedelta(seconds=10)
+            + timedelta(seconds=index * 3)
+        )
         repo.add(
             ConversionJob(
                 input_path=tmp_path / f"finished-{index}.pdf",
@@ -205,8 +210,9 @@ def test_sqlite_repository_does_not_prune_active_jobs(tmp_path):
                 job_id=f"finished-{index}",
                 status=JobStatus.COMPLETED,
                 progress=ConversionProgress(100, "Completed"),
-                started_at=datetime.now(timezone.utc),
-                finished_at=datetime.now(timezone.utc),
+                created_at=finished_created_at,
+                started_at=finished_created_at + timedelta(seconds=1),
+                finished_at=finished_created_at + timedelta(seconds=2),
             )
         )
 
