@@ -48,15 +48,26 @@ def test_publishes_file_relative_to_pinned_parent_handle(tmp_path):
     assert not staged_file.exists()
 
 
-def test_file_rename_info_ex_absolute_path_control(tmp_path):
-    """A/B control: verify the same native structure with RootDirectory=NULL."""
+def test_ntdll_rename_uses_relative_name_and_pinned_parent(tmp_path):
+    """The native rename API must publish relative to the opened directory."""
     from app.security import windows_publication as publication
 
     staged_file = tmp_path / "staged.bin"
-    destination = tmp_path / "absolute-target.bin"
+    destination = tmp_path / "relative-target.bin"
     staged_file.write_bytes(b"control-output")
 
     kernel32 = publication._load_kernel32()
+    parent_handle = publication._open_handle(
+        kernel32,
+        tmp_path,
+        access=(
+            publication._FILE_ADD_FILE
+            | publication._FILE_TRAVERSE
+            | publication._FILE_READ_ATTRIBUTES
+        ),
+        flags=publication._FILE_FLAG_BACKUP_SEMANTICS,
+        share=publication._FILE_SHARE_READ | publication._FILE_SHARE_WRITE,
+    )
     stage_handle = publication._open_handle(
         kernel32,
         staged_file,
@@ -72,12 +83,13 @@ def test_file_rename_info_ex_absolute_path_control(tmp_path):
         publication._rename_relative(
             kernel32,
             stage_handle,
-            0,
-            str(destination),
+            parent_handle,
+            destination.name,
             destination,
         )
     finally:
         kernel32.CloseHandle(stage_handle)
+        kernel32.CloseHandle(parent_handle)
 
     assert destination.read_bytes() == b"control-output"
     assert not staged_file.exists()
