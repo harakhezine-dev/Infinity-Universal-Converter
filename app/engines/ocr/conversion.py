@@ -88,12 +88,33 @@ class OCRConversionEngine(BaseConversionEngine):
         return frozenset({"txt", "pdf"})
 
     def can_convert(self, input_format: str, output_format: str) -> bool:
+        """Default OCR pair is raster image to text, never generic image-to-PDF."""
         try:
             source = input_format.strip().lower().lstrip(".")
             target = output_format.strip().lower().lstrip(".")
         except AttributeError:
             return False
-        return source in SUPPORTED_OCR_INPUT_FORMATS and target in {"txt", "pdf"}
+        return source in SUPPORTED_OCR_INPUT_FORMATS and target == "txt"
+
+    def can_convert_request(
+        self,
+        input_format: str,
+        output_format: str,
+        options: dict[str, Any] | None = None,
+    ) -> bool:
+        """Treat image-to-searchable-PDF as OCR only when OCR intent is explicit."""
+        try:
+            source = input_format.strip().lower().lstrip(".")
+            target = output_format.strip().lower().lstrip(".")
+        except AttributeError:
+            return False
+        if target == "pdf":
+            return (
+                source in SUPPORTED_OCR_INPUT_FORMATS
+                and isinstance(options, dict)
+                and "languages" in options
+            )
+        return self.can_convert(source, target)
 
     def _resolve_runtime(self) -> TesseractRuntime:
         runtime = self.runtime or TesseractRuntime.resolve()
@@ -439,7 +460,11 @@ class OCRConversionEngine(BaseConversionEngine):
 
     def convert(self, request: ConversionRequest) -> ConversionResult:
         input_format = request.input_format
-        if not self.can_convert(input_format, request.output_format):
+        if not self.can_convert_request(
+            input_format,
+            request.output_format,
+            dict(request.options),
+        ):
             raise ConversionError(
                 f"The OCR conversion {input_format.upper()} to "
                 f"{request.output_format.upper()} is not supported"
