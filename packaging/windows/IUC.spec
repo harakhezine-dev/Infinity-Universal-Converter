@@ -18,6 +18,7 @@ for required in (ICON, VERSION_INFO, SVG_ICON, LICENSE_ROOT):
         raise FileNotFoundError(f"Missing Windows packaging input: {required}")
 
 datas = [
+    (str(ROOT / "build" / "windows" / "ocr-runtime"), "ocr_runtime"),
     (str(SVG_ICON), "app/assets"),
 ]
 binaries = []
