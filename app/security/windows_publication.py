@@ -139,6 +139,46 @@ def _identity(information: _BY_HANDLE_FILE_INFORMATION) -> tuple[int, int]:
     return int(information.dwVolumeSerialNumber), file_index
 
 
+def get_windows_file_identity(
+    path: Path | str,
+    *,
+    expect_directory: bool,
+) -> tuple[int, int]:
+    """Capture a stable Win32 volume/file-index identity for a path.
+
+    Python's Windows stat identity fields are not assumed to be directly
+    interchangeable with BY_HANDLE_FILE_INFORMATION. Both the baseline and
+    final opened handle are therefore compared using this same native API.
+    """
+    target = Path(path)
+    flags = _FILE_FLAG_OPEN_REPARSE_POINT
+    if expect_directory:
+        flags |= _FILE_FLAG_BACKUP_SEMANTICS
+
+    kernel32 = _load_kernel32()
+    handle = _open_handle(
+        kernel32,
+        target,
+        access=_FILE_READ_ATTRIBUTES,
+        flags=flags,
+        share=_FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
+    )
+    try:
+        information = _file_information(kernel32, handle, target)
+        attributes = int(information.dwFileAttributes)
+        if attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
+            raise OSError(f"Filesystem reparse points are not permitted: {target}")
+        is_directory = bool(attributes & _FILE_ATTRIBUTE_DIRECTORY)
+        if is_directory != expect_directory:
+            raise OSError(f"Unexpected filesystem object type: {target}")
+        identity = _identity(information)
+        if not identity[1]:
+            raise OSError(f"Filesystem identity is unavailable: {target}")
+        return identity
+    finally:
+        kernel32.CloseHandle(handle)
+
+
 def _rename_relative(
     kernel32: Any,
     source_handle: int,
@@ -191,10 +231,8 @@ def publish_no_replace(
     staged_output: Path | str,
     destination_path: Path | str,
     *,
-    expected_parent_device: int,
-    expected_parent_inode: int,
-    expected_stage_device: int,
-    expected_stage_inode: int,
+    expected_parent_identity: tuple[int, int],
+    expected_stage_identity: tuple[int, int],
 ) -> None:
     """Publish a verified staged file using pinned Windows file handles.
 
@@ -224,7 +262,12 @@ def publish_no_replace(
         }
     ):
         raise ValueError("Destination must have a valid plain Windows filename component")
-    if not expected_parent_inode or not expected_stage_inode:
+    if (
+        len(expected_parent_identity) != 2
+        or len(expected_stage_identity) != 2
+        or not expected_parent_identity[1]
+        or not expected_stage_identity[1]
+    ):
         raise OSError("Filesystem does not expose stable identities required for publication")
 
     kernel32 = _load_kernel32()
@@ -244,10 +287,7 @@ def publish_no_replace(
             raise OSError("Destination parent is not a directory")
         if parent_attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
             raise OSError("Destination parent is a reparse point")
-        if _identity(parent_information) != (
-            int(expected_parent_device),
-            int(expected_parent_inode),
-        ):
+        if _identity(parent_information) != tuple(map(int, expected_parent_identity)):
             raise OSError("Destination parent identity changed before publication")
 
         stage_handle = _open_handle(
@@ -264,10 +304,7 @@ def publish_no_replace(
             _FILE_ATTRIBUTE_DIRECTORY | _FILE_ATTRIBUTE_REPARSE_POINT
         ):
             raise OSError("Staged output is a directory or reparse point")
-        if _identity(stage_information) != (
-            int(expected_stage_device),
-            int(expected_stage_inode),
-        ):
+        if _identity(stage_information) != tuple(map(int, expected_stage_identity)):
             raise OSError("Staged output identity changed before publication")
 
         _rename_relative(
@@ -287,14 +324,13 @@ def publish_no_replace(
         # delete the just-published file by handle rather than leave an output
         # in a directory that is no longer reachable by the requested path.
         try:
-            parent_after = parent.stat()
+            parent_after_identity = get_windows_file_identity(
+                parent,
+                expect_directory=True,
+            )
         except OSError:
-            parent_after = None
-        if (
-            parent_after is None
-            or (parent_after.st_dev, parent_after.st_ino)
-            != (int(expected_parent_device), int(expected_parent_inode))
-        ):
+            parent_after_identity = None
+        if parent_after_identity != tuple(map(int, expected_parent_identity)):
             try:
                 _delete_open_file(kernel32, stage_handle, destination)
             except OSError as cleanup_error:
