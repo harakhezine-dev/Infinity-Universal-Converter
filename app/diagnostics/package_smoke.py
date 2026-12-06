@@ -73,6 +73,102 @@ def run() -> int:
                 if "page-0001.png" not in archive.namelist():
                     raise RuntimeError("Packaged PDF render ZIP is missing its first page")
 
+            # DOCX structural text extraction verifies that the Office
+            # engine is bundled and registered in the frozen application.
+            docx_source = folder / "office-source.docx"
+            docx_output = folder / "office-extracted.md"
+            with zipfile.ZipFile(
+                docx_source,
+                "w",
+                compression=zipfile.ZIP_DEFLATED,
+            ) as package:
+                package.writestr(
+                    "[Content_Types].xml",
+                    """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>""",
+                )
+                package.writestr(
+                    "_rels/.rels",
+                    """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rIdOffice" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>""",
+                )
+                package.writestr(
+                    "word/document.xml",
+                    """<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:body><w:p><w:r><w:t>IUC bundled DOCX extraction smoke test</w:t></w:r></w:p></w:body></w:document>""",
+                )
+
+            docx_result = service.convert(
+                ConversionRequest(docx_source, docx_output)
+            )
+            if not docx_output.is_file() or docx_result.bytes_written <= 0:
+                raise RuntimeError("Packaged DOCX extraction did not produce output")
+            docx_text = docx_output.read_text(encoding="utf-8")
+            if "IUC bundled DOCX extraction smoke test" not in docx_text:
+                raise RuntimeError("Packaged DOCX extraction output failed verification")
+
+            # XLSX-to-CSV verifies the workbook relationship, worksheet and
+            # shared-string parser in the frozen runtime.
+            xlsx_source = folder / "office-source.xlsx"
+            xlsx_output = folder / "office-extracted.csv"
+            with zipfile.ZipFile(
+                xlsx_source,
+                "w",
+                compression=zipfile.ZIP_DEFLATED,
+            ) as package:
+                package.writestr(
+                    "[Content_Types].xml",
+                    """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+</Types>""",
+                )
+                package.writestr(
+                    "_rels/.rels",
+                    """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rIdOffice" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>""",
+                )
+                package.writestr(
+                    "xl/workbook.xml",
+                    """<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>""",
+                )
+                package.writestr(
+                    "xl/_rels/workbook.xml.rels",
+                    """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rIdStrings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>
+</Relationships>""",
+                )
+                package.writestr(
+                    "xl/worksheets/sheet1.xml",
+                    """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetData>
+<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>Sugar</t></is></c><c r="B2"><v>42</v></c></row>
+</sheetData></worksheet>""",
+                )
+                package.writestr(
+                    "xl/sharedStrings.xml",
+                    """<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<si><t>Item</t></si><si><t>Quantity</t></si></sst>""",
+                )
+
+            xlsx_result = service.convert(
+                ConversionRequest(xlsx_source, xlsx_output)
+            )
+            if not xlsx_output.is_file() or xlsx_result.bytes_written <= 0:
+                raise RuntimeError("Packaged XLSX extraction did not produce output")
+            if xlsx_output.read_bytes() != b"Item,Quantity\\r\\nSugar,42\\r\\n":
+                raise RuntimeError("Packaged XLSX CSV output failed verification")
+
             # AES-256-R5 verifies that the packaged cryptography provider is
             # available to pypdf and that PDFium can render the decrypted file.
             aes_pdf_source = folder / "aes-source.pdf"
