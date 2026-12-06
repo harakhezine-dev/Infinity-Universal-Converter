@@ -112,11 +112,12 @@ def _open_handle(
     *,
     access: int,
     flags: int,
+    share: int,
 ) -> int:
     handle = kernel32.CreateFileW(
         str(path),
         access,
-        _FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
+        share,
         None,
         _OPEN_EXISTING,
         flags,
@@ -228,6 +229,7 @@ def publish_no_replace(
             parent,
             access=_FILE_ADD_FILE | _FILE_READ_ATTRIBUTES,
             flags=_FILE_FLAG_BACKUP_SEMANTICS | _FILE_FLAG_OPEN_REPARSE_POINT,
+            share=_FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
         )
         parent_information = _file_information(kernel32, parent_handle, parent)
         parent_attributes = int(parent_information.dwFileAttributes)
@@ -246,6 +248,8 @@ def publish_no_replace(
             staged,
             access=_GENERIC_READ | _DELETE | _FILE_READ_ATTRIBUTES,
             flags=_FILE_FLAG_OPEN_REPARSE_POINT,
+            # Deny new write/delete handles while the verified file is renamed.
+            share=_FILE_SHARE_READ,
         )
         stage_information = _file_information(kernel32, stage_handle, staged)
         stage_attributes = int(stage_information.dwFileAttributes)
