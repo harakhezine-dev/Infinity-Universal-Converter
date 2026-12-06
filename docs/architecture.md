@@ -75,3 +75,18 @@ not as a single image/PDF.
 Existing-output overwrite remains disabled on Windows. PDF rewriting may
 invalidate digital signatures or remove unsupported interactive structures;
 the original source is never modified.
+
+
+## Phase 5 — PDF Tools UI
+
+- The MainWindow exposes separate Image Converter and PDF Tools tabs.
+- `PdfToolsPanel` uses the shared `JobManager`, `ConversionService` and
+  `QThreadPool` worker; it never calls PDF engines directly from the UI thread.
+- PDF merge and Images-to-PDF are multi-input jobs. Every source is independently
+  validated and copied into private snapshots by ConversionService.
+- PDF passwords are supplied only in worker-owned ephemeral options; they are
+  not stored in ConversionJob or SettingsStore and are cleared after use.
+- PDF render and split operations publish ZIP packages containing numbered
+  outputs and a manifest.
+- Lossless optimization reports actual input/output byte sizes; it does not
+  promise a smaller file.

@@ -445,10 +445,38 @@ class PdfToolsPanel(QWidget):
             item.setText(f"Processing · {item.data(Qt.ItemDataRole.UserRole)}")
         self.progress_label.setText(self._labels["processing"])
 
+    @staticmethod
+    def _format_size(size_bytes: int) -> str:
+        value = float(size_bytes)
+        for unit in ("B", "KiB", "MiB", "GiB"):
+            if value < 1024 or unit == "GiB":
+                return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+            value /= 1024
+        return f"{value:.1f} GiB"
+
     def _on_job_succeeded(self, job_id: str, output_path: str) -> None:
+        job = self.job_manager.get_job(job_id)
+        output_file = Path(output_path)
+        tooltip = output_path
+        label = f"Completed · {output_file.name}"
+        if job.options.get("operation") == "compress":
+            input_bytes = job.input_path.stat().st_size
+            output_bytes = output_file.stat().st_size
+            delta = output_bytes - input_bytes
+            delta_percent = (delta / input_bytes * 100) if input_bytes else 0.0
+            sign = "+" if delta > 0 else ""
+            tooltip = (
+                f"Input: {self._format_size(input_bytes)} ({input_bytes:,} bytes)\n"
+                f"Output: {self._format_size(output_bytes)} ({output_bytes:,} bytes)\n"
+                f"Change: {sign}{delta_percent:.1f}%"
+            )
+            label = (
+                f"Optimized · {output_file.name} · "
+                f"{self._format_size(output_bytes)}"
+            )
         for item in self._job_items.get(job_id, []):
-            item.setText(f"Completed · {Path(output_path).name}")
-            item.setToolTip(output_path)
+            item.setText(label)
+            item.setToolTip(tooltip)
 
     def _on_job_failed(self, job_id: str, message: str) -> None:
         for item in self._job_items.get(job_id, []):

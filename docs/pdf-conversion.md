@@ -61,3 +61,41 @@ sizes rather than promise a fixed reduction.
   for business-critical documents before replacing originals.
 - The PDF engine does not perform OCR. Image-only/scanned PDFs remain image-based
   after rendering and are not made searchable.
+
+
+## Desktop PDF Tools workflow
+
+The PDF Tools tab is implemented in `app/ui/pdf_panel.py` and uses the shared
+`JobManager`, `ConversionService` and Qt background worker.
+
+1. Add PDF files or raster images using the file picker or drag-and-drop.
+2. Choose one operation:
+   - PDF → Images (ZIP)
+   - PDF → Split pages (ZIP)
+   - PDF → Extract pages
+   - PDF → Merge files
+   - PDF → Optimize (lossless)
+   - Images → Multi-page PDF
+3. Choose an output folder.
+4. For render/split/extract, optionally choose a one-based inclusive page range.
+   Leave “All pages” selected to process the entire document.
+5. For PDF rendering, choose DPI (72–300), output image format (PNG/JPEG/WEBP)
+   and quality where applicable.
+6. For image-to-PDF, choose DPI, JPEG encoding quality where applicable, and
+   the background used to flatten transparency.
+7. Enter a password only when the source PDF requires one. The password is not
+   written to settings or the job record. It is passed as a per-run in-memory
+   option, the input field is cleared as the worker starts, and the worker
+   clears its transient option mappings after processing.
+8. Start the operation. Jobs run on the shared Qt thread pool; per-file
+   statuses and processed-job progress are shown in the tab.
+9. Cancel requests are cooperative and are observed by the conversion service
+   and engine between processing stages.
+
+Merge and images-to-PDF combine the files in the order shown in the queue.
+Each operation writes a new, uniquely named output instead of silently
+overwriting an existing file. Render and split produce a ZIP package because
+the current publication service commits one verified output file per job.
+
+For lossless optimization the UI reports the actual source and output sizes.
+A smaller output is not guaranteed; the optimized file can be larger.

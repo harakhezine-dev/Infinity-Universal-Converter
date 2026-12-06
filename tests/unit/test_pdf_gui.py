@@ -166,3 +166,33 @@ def test_pdf_panel_runs_images_to_pdf_background_conversion(qapp, tmp_path):
         assert len(PdfReader(jobs[0].output_path).pages) == 2
     finally:
         panel.close()
+
+
+
+def test_pdf_panel_displays_real_size_change_for_lossless_optimize(qapp, tmp_path):
+    source = tmp_path / "source.pdf"
+    make_pdf(source, 1)
+    panel = create_panel(tmp_path)
+    try:
+        panel.operation_combo.setCurrentIndex(4)  # optimize
+        panel._add_files([str(source)])
+        jobs, ephemeral = panel._build_jobs()
+        assert len(jobs) == 1
+        output = tmp_path / "optimized.pdf"
+        output.write_bytes(b"optimized-pdf-data")
+        panel.job_manager.start_job(jobs[0].job_id)
+        panel.job_manager.complete_job(jobs[0].job_id)
+        from PySide6.QtWidgets import QListWidgetItem
+        item = QListWidgetItem(source.name)
+        panel.file_list.addItem(item)
+        panel._job_items[jobs[0].job_id] = [item]
+
+        panel._on_job_succeeded(jobs[0].job_id, str(output))
+
+        assert item.text().startswith("Optimized")
+        assert "Input:" in item.toolTip()
+        assert "Output:" in item.toolTip()
+        assert "Change:" in item.toolTip()
+        assert ephemeral == {}
+    finally:
+        panel.close()
