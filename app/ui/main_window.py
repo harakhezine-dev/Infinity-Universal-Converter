@@ -36,6 +36,7 @@ from app.models.contracts import ConversionJob
 from app.services.conversion_service import ConversionService
 from app.workers.image_conversion import ImageConversionBatchWorker
 from app.ui.pdf_panel import PdfToolsPanel
+from app.ui.history_panel import JobHistoryPanel
 
 _TRANSLATIONS = {
     "my": {
@@ -265,11 +266,24 @@ class MainWindow(QMainWindow):
             self._thread_pool,
         )
         self.tab_widget.addTab(self.pdf_tools_panel, "PDF Tools")
+        self.history_panel = JobHistoryPanel(
+            self.settings,
+            self.job_manager,
+        )
+        self.tab_widget.addTab(
+            self.history_panel,
+            "History" if self.settings.language == "en" else "မှတ်တမ်း",
+        )
+        self.tab_widget.currentChanged.connect(self._on_tab_changed)
         self.setCentralWidget(self.tab_widget)
         self.statusBar().showMessage(self._labels["ready"])
         self._sync_option_visibility()
         self._update_empty_state()
         self._update_queue_controls()
+
+    def _on_tab_changed(self, index: int) -> None:
+        if self.tab_widget.widget(index) is self.history_panel:
+            self.history_panel.refresh()
 
     def _add_input_files(self, file_names: list[str] | tuple[str, ...]) -> int:
         existing = {
