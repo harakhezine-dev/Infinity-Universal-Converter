@@ -1,12 +1,15 @@
 """Local conversion-job history and retention controls."""
 from __future__ import annotations
 
+import csv
+import json
 from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QHeaderView,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -47,6 +50,16 @@ class JobHistoryPanel(QWidget):
             ),
             "refresh": "ပြန်လည်ဖတ်ရန်" if self._my else "Refresh",
             "clear": "ပြီးဆုံးမှတ်တမ်းများ ရှင်းရန်" if self._my else "Clear finished history",
+            "delete": "ရွေးထားသောမှတ်တမ်း ဖျက်ရန်" if self._my else "Delete selected record",
+            "export": "CSV ထုတ်ယူရန်" if self._my else "Export CSV",
+            "select_record": "ဖျက်ရန် မှတ်တမ်းတစ်ခု ရွေးပါ။" if self._my else "Select a history record first.",
+            "delete_title": "မှတ်တမ်းဖျက်ရန်" if self._my else "Delete history record",
+            "delete_body": "ရွေးထားသော ပြီးဆုံးမှတ်တမ်းကိုသာ ဖျက်ပါမည်။ Active Job များကို မဖျက်ပါ။ ဆက်လုပ်မလား။" if self._my else "Delete this terminal record? Active jobs cannot be deleted.",
+            "deleted": "မှတ်တမ်းကို ဖျက်ပြီးပါပြီ" if self._my else "History record deleted",
+            "export_empty": "ထုတ်ယူရန် မှတ်တမ်းမရှိသေးပါ။" if self._my else "There are no history records to export.",
+            "export_saved": "CSV မှတ်တမ်းကို သိမ်းဆည်းပြီးပါပြီ" if self._my else "History CSV exported",
+            "export_exists": "ရွေးထားသောဖိုင် ရှိပြီးသားဖြစ်သည်။ အခြားအမည်ရွေးပါ။" if self._my else "That file already exists. Choose a new filename.",
+            "export_privacy": "Export တွင် local file paths နှင့် error messages ပါဝင်ပြီး document contents သို့မဟုတ် passwords မပါဝင်ပါ။" if self._my else "The export contains local paths and error messages, never document contents or passwords.",
             "retention": "သိမ်းထားမည့် မှတ်တမ်းအရေအတွက်" if self._my else "Retained history records",
             "save": "သိမ်းမည်" if self._my else "Save",
             "status": "အခြေအနေ" if self._my else "Status",
@@ -90,8 +103,12 @@ class JobHistoryPanel(QWidget):
         toolbar = QHBoxLayout()
         self.refresh_button = QPushButton(self._labels["refresh"])
         self.clear_button = QPushButton(self._labels["clear"])
+        self.delete_button = QPushButton(self._labels["delete"])
+        self.export_button = QPushButton(self._labels["export"])
         toolbar.addWidget(self.refresh_button)
         toolbar.addWidget(self.clear_button)
+        toolbar.addWidget(self.delete_button)
+        toolbar.addWidget(self.export_button)
         toolbar.addStretch(1)
         root.addLayout(toolbar)
 
@@ -139,6 +156,8 @@ class JobHistoryPanel(QWidget):
 
         self.refresh_button.clicked.connect(self.refresh)
         self.clear_button.clicked.connect(self._clear_finished)
+        self.delete_button.clicked.connect(self._delete_selected)
+        self.export_button.clicked.connect(self._export_csv)
         self.save_retention_button.clicked.connect(self._save_retention)
         self.refresh()
 
@@ -183,7 +202,10 @@ class JobHistoryPanel(QWidget):
                 (error[:250], error),
             )
             for column, (display, tooltip) in enumerate(values):
-                self.table.setItem(row, column, self._item(display, tooltip))
+                item = self._item(display, tooltip)
+                if column == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, job.job_id)
+                self.table.setItem(row, column, item)
         self.status_label.setText(
             self._labels["empty"] if not jobs else f"{len(jobs)} records"
         )
@@ -205,6 +227,114 @@ class JobHistoryPanel(QWidget):
             return
         self.refresh()
         self.status_label.setText(self._labels["cleared"].format(count=deleted))
+
+    def _delete_selected(self) -> None:
+        row = self.table.currentRow()
+        status_item = self.table.item(row, 0) if row >= 0 else None
+        job_id = (
+            status_item.data(Qt.ItemDataRole.UserRole)
+            if status_item is not None
+            else None
+        )
+        if not isinstance(job_id, str) or not job_id:
+            self.status_label.setText(self._labels["select_record"])
+            return
+
+        answer = QMessageBox.question(
+            self,
+            self._labels["delete_title"],
+            self._labels["delete_body"],
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        try:
+            self.job_manager.delete_terminal_job(job_id)
+        except Exception as exc:
+            self.status_label.setText(f"{self._labels['unavailable']}: {exc}")
+            return
+
+        self.refresh()
+        self.status_label.setText(self._labels["deleted"])
+
+    def _export_csv(self) -> None:
+        jobs = self.job_manager.list_jobs()
+        if not jobs:
+            self.status_label.setText(self._labels["export_empty"])
+            return
+
+        filename, _ = QFileDialog.getSaveFileName(
+            self,
+            self._labels["export"],
+            "IUC-history.csv",
+            "CSV files (*.csv)",
+        )
+        if not filename:
+            return
+
+        target = Path(filename)
+        if target.suffix.lower() != ".csv":
+            target = target.with_suffix(".csv")
+
+        headers = (
+            "job_id",
+            "status",
+            "input_path",
+            "additional_input_paths",
+            "output_path",
+            "created_at",
+            "started_at",
+            "finished_at",
+            "progress_percentage",
+            "progress_message",
+            "error_message",
+        )
+        try:
+            # Exclusive creation prevents an existing file, symlink or other
+            # destination from being silently replaced by a history export.
+            with target.open("x", encoding="utf-8-sig", newline="") as stream:
+                writer = csv.DictWriter(stream, fieldnames=headers)
+                writer.writeheader()
+                for job in jobs:
+                    writer.writerow({
+                        "job_id": job.job_id,
+                        "status": job.status.value,
+                        "input_path": str(job.input_path),
+                        "additional_input_paths": json.dumps(
+                            [str(path) for path in job.additional_input_paths],
+                            ensure_ascii=False,
+                        ),
+                        "output_path": str(job.output_path),
+                        "created_at": job.created_at.isoformat(),
+                        "started_at": (
+                            job.started_at.isoformat() if job.started_at else ""
+                        ),
+                        "finished_at": (
+                            job.finished_at.isoformat() if job.finished_at else ""
+                        ),
+                        "progress_percentage": job.progress.percentage,
+                        "progress_message": job.progress.message,
+                        "error_message": job.error_message or "",
+                    })
+                stream.flush()
+                import os
+                os.fsync(stream.fileno())
+        except FileExistsError:
+            self.status_label.setText(self._labels["export_exists"])
+            return
+        except (OSError, csv.Error, ValueError) as exc:
+            try:
+                target.unlink(missing_ok=True)
+            except OSError:
+                pass
+            self.status_label.setText(
+                f"{self._labels['unavailable']}: {exc}"
+            )
+            return
+
+        self.status_label.setText(self._labels["export_saved"])
 
     def _save_retention(self) -> None:
         new_limit = self.retention_spin.value()
