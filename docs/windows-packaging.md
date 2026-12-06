@@ -176,9 +176,14 @@ CI artifact creation is not a substitute for:
   pip-audit report covers Python packages only.
 - Review of all third-party notices and the application source license.
 - A signed installer and executable for a trusted public distribution.
-- Completion of Office conversion and OCR. A privacy-aware SQLite job metadata
-  history store is now integrated; the history UI, export/deletion controls and
-  configurable retention settings remain to be completed.
+- Completion of DOCX/XLSX/PPTX conversion, English/Myanmar OCR and
+  searchable-PDF workflows. The built-in text engine currently supports
+  bounded TXT-to-Markdown, TXT-to-CSV, Markdown-to-TXT, CSV-to-TXT and
+  CSV-to-Markdown operations; it does not claim all format-pair round trips.
+  A privacy-aware SQLite job metadata store and History UI are integrated:
+  browse, clear terminal records, change record-count retention, delete one
+  terminal record and export metadata-only CSV. Age-based retention, filtering
+  and broader export/recovery validation remain open.
 - Windows handle-relative, no-replace output publication currently uses
   pinned native file/directory handles and `ntdll!NtSetInformationFile`
   with `FileRenameInformation` (information class 10). The Win32
