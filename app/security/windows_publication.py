@@ -26,7 +26,7 @@ _FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 _FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
 _FILE_ATTRIBUTE_DIRECTORY = 0x00000010
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
-_FILE_RENAME_INFORMATION = 3
+_FILE_RENAME_INFORMATION_EX = 22
 _FILE_DISPOSITION_INFORMATION = 4
 _ERROR_FILE_EXISTS = 80
 _ERROR_ALREADY_EXISTS = 183
@@ -51,10 +51,13 @@ class _BY_HANDLE_FILE_INFORMATION(ctypes.Structure):
     ]
 
 
-class _FILE_RENAME_INFO(ctypes.Structure):
-    # The first four bytes are the union { BOOLEAN ReplaceIfExists; DWORD Flags; }.
+class _FILE_RENAME_INFO_EX(ctypes.Structure):
+    # FILE_RENAME_INFORMATION_EX / FILE_RENAME_INFO_EX:
+    # ULONG Flags; ULONG Reserved; HANDLE RootDirectory;
+    # ULONG FileNameLength; WCHAR FileName[1].
     _fields_ = [
         ("Flags", ctypes.c_ulong),
+        ("Reserved", ctypes.c_ulong),
         ("RootDirectory", ctypes.c_void_p),
         ("FileNameLength", ctypes.c_ulong),
         ("FileName", ctypes.c_wchar * 1),
@@ -188,7 +191,7 @@ def _rename_relative(
 ) -> None:
     """Rename an already-open file relative to an already-open directory."""
     encoded_name = destination_name.encode("utf-16-le")
-    name_offset = _FILE_RENAME_INFO.FileName.offset
+    name_offset = _FILE_RENAME_INFO_EX.FileName.offset
     # FILE_RENAME_INFO has trailing WCHAR FileName[1] and structure tail
     # padding. Allocate the native sizeof(struct) plus the variable filename
     # payload so the kernel receives a correctly sized, aligned buffer.
@@ -196,11 +199,12 @@ def _rename_relative(
     buffer = ctypes.create_string_buffer(buffer_size)
     information = ctypes.cast(
         buffer,
-        ctypes.POINTER(_FILE_RENAME_INFO),
+        ctypes.POINTER(_FILE_RENAME_INFO_EX),
     ).contents
 
-    # Flags == 0 means do not replace an existing destination.
+    # FileRenameInfoEx: Flags == 0 means do not replace an existing target.
     information.Flags = 0
+    information.Reserved = 0
     information.RootDirectory = destination_directory_handle
     information.FileNameLength = len(encoded_name)
     ctypes.memmove(
@@ -211,7 +215,7 @@ def _rename_relative(
 
     if not kernel32.SetFileInformationByHandle(
         source_handle,
-        _FILE_RENAME_INFORMATION,
+        _FILE_RENAME_INFORMATION_EX,
         buffer,
         buffer_size,
     ):
