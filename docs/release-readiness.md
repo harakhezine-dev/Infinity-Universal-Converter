@@ -33,12 +33,21 @@ tests, packaged-application tests, and Windows client acceptance evidence.
       alias checks exist in the current architecture.
 - [x] POSIX publication uses pinned directory descriptors and atomic rename
       primitives.
-- [x] Windows publication implementation now uses pinned native file/directory
-      handles, rejects reparse points, and requests a no-replace atomic rename.
-      This remains provisional until Windows CI confirms the native identity
-      comparisons and all regression tests.
-- [ ] Windows race tests must cover parent-directory replacement, destination
-      creation, staged-file substitution, reparse points and cleanup failures.
+- [x] Windows publication uses pinned file/directory handles, native file
+      identities, reparse-point rejection and no-replace rename semantics. The
+      rename is issued through `ntdll!NtSetInformationFile` with
+      `FileRenameInformation` (information class 10), because the Win32
+      `SetFileInformationByHandle` wrapper returned `ERROR_INVALID_PARAMETER`
+      for a non-NULL `RootDirectory` on the tested Windows runner. The NT API
+      dependency is intentionally fail-closed and requires continued OS-version
+      regression testing; it is not a promise of compatibility with every
+      Windows filesystem/provider.
+- [x] Windows CI regression tests pass for pinned-directory publication,
+      existing-destination preservation, parent-directory replacement and
+      parent-identity mismatch on the hosted Windows runner.
+- [ ] Extend Windows race coverage to staged-file substitution, reparse points,
+      access-denied/locked paths, cleanup failures and additional supported
+      Windows client builds.
 - [ ] Add limits and adversarial tests for ZIP/XML package bombs, malformed
       Office documents, oversized PDFs, image decompression bombs and OCR inputs.
 - [ ] Verify temporary files are private, uniquely named, cleaned after success,
