@@ -166,7 +166,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
             )
             if not xlsx_output.is_file() or xlsx_result.bytes_written <= 0:
                 raise RuntimeError("Packaged XLSX extraction did not produce output")
-            if xlsx_output.read_bytes() != b"Item,Quantity\\r\\nSugar,42\\r\\n":
+            if xlsx_output.read_bytes() != b"Item,Quantity\r\nSugar,42\r\n":
                 raise RuntimeError("Packaged XLSX CSV output failed verification")
 
             # AES-256-R5 verifies that the packaged cryptography provider is
