@@ -90,3 +90,8 @@ the original source is never modified.
   outputs and a manifest.
 - Lossless optimization reports actual input/output byte sizes; it does not
   promise a smaller file.
+
+
+The MainWindow owns a dedicated single-slot `QThreadPool` shared by Image and
+PDF Tools. This keeps conversion execution off the GUI thread while preventing
+large raster/PDF jobs from running concurrently and increasing memory pressure.

@@ -134,7 +134,11 @@ class MainWindow(QMainWindow):
         self._active_jobs: list[str] = []
         self._job_items: dict[str, QListWidgetItem] = {}
         self._active_worker: ImageConversionBatchWorker | None = None
-        self._thread_pool = QThreadPool.globalInstance()
+        # One conversion worker at a time across both tabs. PDF rendering can
+        # use substantial memory; sharing a single-thread pool avoids competing
+        # image/PDF batches and reduces peak memory pressure.
+        self._thread_pool = QThreadPool(self)
+        self._thread_pool.setMaxThreadCount(1)
         self.setAcceptDrops(True)
 
         self.setWindowTitle(APP_SHORT_NAME)

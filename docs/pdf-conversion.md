@@ -99,3 +99,10 @@ the current publication service commits one verified output file per job.
 
 For lossless optimization the UI reports the actual source and output sizes.
 A smaller output is not guaranteed; the optimized file can be larger.
+
+
+The MainWindow owns one dedicated `QThreadPool` shared by both the Image
+Converter and PDF Tools tabs. Its maximum thread count is one, so large PDF
+rendering and image batches do not execute concurrently and compete for memory.
+Each worker still processes its own batch sequentially and the GUI remains
+responsive.
