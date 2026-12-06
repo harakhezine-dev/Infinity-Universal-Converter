@@ -113,6 +113,8 @@ class TesseractRuntime:
             "tesseract.exe",
             "tessdata/eng.traineddata",
             "tessdata/mya.traineddata",
+            "tessdata/configs/pdf",
+            "tessdata/configs/txt",
         }
         if not required_files.issubset(files):
             raise ConversionError("The OCR runtime manifest omits required executable or language files")
