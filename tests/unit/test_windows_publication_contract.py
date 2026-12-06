@@ -19,26 +19,32 @@ def test_rename_information_buffer_matches_native_variable_length_layout(filenam
     )
     information = ctypes.cast(
         buffer,
-        ctypes.POINTER(publication._FILE_RENAME_INFO_EX),
+        ctypes.POINTER(publication._FILE_RENAME_INFO),
     ).contents
 
+    name_offset = publication._FILE_RENAME_INFO.FileName.offset
+    expected_payload = encoded + b"\\x00\\x00"
     assert buffer_size == max(
-        ctypes.sizeof(publication._FILE_RENAME_INFO_EX),
-        publication._FILE_RENAME_INFO_EX.FileName.offset + len(encoded),
+        ctypes.sizeof(publication._FILE_RENAME_INFO),
+        name_offset + len(expected_payload),
     )
-    assert information.Flags == 0
+    assert information.ReplaceIfExists == 0
     assert information.RootDirectory == root_handle
     assert information.FileNameLength == len(encoded)
     assert ctypes.string_at(
-        ctypes.addressof(buffer)
-        + publication._FILE_RENAME_INFO_EX.FileName.offset,
-        len(encoded),
-    ) == encoded
+        ctypes.addressof(buffer) + name_offset,
+        len(expected_payload),
+    ) == expected_payload
 
 
 def test_rename_information_buffer_rejects_empty_name():
     with pytest.raises(ValueError, match="non-empty UTF-16"):
         publication._build_rename_information_buffer(0x1234, "")
+
+
+def test_uses_legacy_file_rename_info_class_for_no_replace_operation():
+    assert publication._FILE_RENAME_INFORMATION == 3
+
 
 def test_destination_directory_requests_file_add_file_access():
     assert publication._FILE_ADD_FILE == 0x00000002
