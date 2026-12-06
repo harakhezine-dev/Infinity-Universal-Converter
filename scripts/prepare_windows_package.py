@@ -208,10 +208,10 @@ def collect_runtime_licenses() -> dict[str, object]:
                 "name": package_label,
                 "version": distribution.version,
                 "license_metadata": (
-                distribution.metadata.get("License-Expression")
-                or distribution.metadata.get("License", "")
-            ),
-            "license_files": copied,
+                    distribution.metadata.get("License-Expression")
+                    or distribution.metadata.get("License", "")
+                ),
+                "license_files": copied,
             }
         )
         if not copied and distribution_name != "PySide6":
