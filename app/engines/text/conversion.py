@@ -147,6 +147,9 @@ class TextConversionEngine(BaseConversionEngine):
                 elif marker[0] == fence_char and len(marker) >= fence_length:
                     in_fence = False
                 continue
+            if in_fence:
+                output.append(line)
+                continue
 
             line = _MARKDOWN_LINK.sub(
                 lambda match: (
@@ -176,7 +179,10 @@ class TextConversionEngine(BaseConversionEngine):
             default=0,
         )
         fence = _TICK * max(3, longest + 1)
-        return f"{fence}text\n{source.rstrip()}\n{fence}\n"
+        body = source
+        if body and not body.endswith(("\\n", "\\r")):
+            body += "\\n"
+        return f"{fence}text\\n{body}{fence}\\n"
 
     @staticmethod
     def _csv_rows(source: str, request: ConversionRequest) -> list[list[str]]:
