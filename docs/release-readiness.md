@@ -140,9 +140,10 @@ open.
 - [x] Implement PDF merge, split, page extraction, image conversion,
       lossless structural optimization and encrypted PDF input with explicit
       resource limits. PDF rewrite limitations are documented.
-- [ ] Complete the pinned Tesseract 5.5.5 x64 runtime build, verify every
-      runtime DLL and both eng/mya traineddata hashes, collect all redistribution
-      notices, and confirm the frozen Windows executable can perform offline OCR.
+- [ ] Complete the pinned Tesseract 5.5.5 x64 runtime build using static
+      Leptonica and the static MSVC CRT; verify the executable has no external
+      VC CRT/Leptonica DLL imports, verify both eng/mya traineddata hashes and
+      the PDF config, collect redistribution notices, and confirm frozen OCR.
 - [ ] Complete representative Myanmar OCR accuracy tests for printed railway/
       business documents, including image quality, fonts and mixed-language
       documents. Current source/UI work does not establish recognition accuracy.
