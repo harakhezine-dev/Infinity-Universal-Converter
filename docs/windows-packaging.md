@@ -177,8 +177,14 @@ CI artifact creation is not a substitute for:
 - Review of all third-party notices and the application source license.
 - A signed installer and executable for a trusted public distribution.
 - Completion of Office conversion, OCR and persistent job history.
-- A Windows-safe handle-relative output publication implementation. Existing
-  destination overwrite on Windows remains deliberately fail-closed.
+- Windows handle-relative, no-replace output publication is implemented in the
+  current development branch using pinned native file/directory handles.
+  Its Windows CI race tests and independent security review must pass before
+  this can be treated as a closed security gate. Existing destination overwrite
+  on Windows remains deliberately fail-closed.
+- Completion of the staged requirements in
+  [release-readiness.md](release-readiness.md), including bundled Office/OCR
+  engine payloads and clean-machine offline validation.
 
 Do not publish these artifacts as a production release until all applicable
 gates have been closed and the application owner has approved the release.
