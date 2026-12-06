@@ -64,6 +64,16 @@ class JobManager:
         with self._lock:
             return self._repository.list_all()
 
+    def clear_terminal_history(self) -> int:
+        """Delete completed/failed/cancelled records but preserve active jobs."""
+        with self._lock:
+            return self._repository.clear_terminal()
+
+    def set_history_limit(self, max_entries: int) -> None:
+        """Set the maximum retained terminal history record count."""
+        with self._lock:
+            self._repository.set_retention_limit(max_entries)
+
     def _get_or_create_token_locked(
         self,
         job_id: str,
