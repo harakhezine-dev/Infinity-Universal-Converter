@@ -63,13 +63,40 @@ class TesseractRuntime:
         ):
             raise ConversionError("The bundled OCR runtime contains an unsafe filesystem entry")
 
+        descriptor: int | None = None
         try:
-            manifest_raw = manifest_path.read_bytes()
-            if len(manifest_raw) > 1024 * 1024:
-                raise ConversionError("The OCR runtime manifest is oversized")
+            descriptor = os.open(
+                manifest_path,
+                os.O_RDONLY
+                | getattr(os, "O_BINARY", 0)
+                | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_NONBLOCK", 0),
+            )
+            opened = os.fstat(descriptor)
+            if (
+                not stat.S_ISREG(opened.st_mode)
+                or opened.st_size > 1024 * 1024
+                or opened.st_size != manifest_info.st_size
+                or (opened.st_dev, opened.st_ino) != (manifest_info.st_dev, manifest_info.st_ino)
+            ):
+                raise ConversionError("The OCR runtime manifest changed or is oversized")
+            with os.fdopen(descriptor, "rb") as stream:
+                descriptor = None
+                manifest_raw = stream.read(1024 * 1024 + 1)
+                after = os.fstat(stream.fileno())
+            if (
+                len(manifest_raw) > 1024 * 1024
+                or len(manifest_raw) != opened.st_size
+                or (after.st_dev, after.st_ino) != (opened.st_dev, opened.st_ino)
+                or after.st_size != opened.st_size
+            ):
+                raise ConversionError("The OCR runtime manifest changed while being read")
             manifest = json.loads(manifest_raw.decode("utf-8-sig"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ConversionError("The bundled OCR runtime manifest is invalid") from exc
+        finally:
+            if descriptor is not None:
+                os.close(descriptor)
 
         if not isinstance(manifest, dict) or manifest.get("runtime") != "tesseract":
             raise ConversionError("The bundled OCR runtime manifest is unsupported")
