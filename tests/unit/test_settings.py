@@ -85,3 +85,20 @@ def test_settings_save_does_not_follow_predictable_legacy_temp_symlink(tmp_path)
     assert target.read_text(encoding="utf-8") == original
     assert legacy_temp.is_symlink()
     assert store.load() == expected
+
+
+
+def test_job_history_limit_round_trip(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    expected = AppSettings(language="en", job_history_limit=5000)
+
+    store.save(expected)
+
+    assert store.load() == expected
+    assert store.load().job_history_limit == 5000
+
+
+@pytest.mark.parametrize("value", [True, False, 0, 99, 10001, "500"])
+def test_invalid_job_history_limit_is_rejected(value):
+    with pytest.raises(SettingsError, match="job_history_limit"):
+        AppSettings.from_dict({"job_history_limit": value})
