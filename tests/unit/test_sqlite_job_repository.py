@@ -12,11 +12,14 @@ from app.jobs import (
     DuplicateJobError,
     JobManager,
     JobNotFoundError,
-    JobStatus,
     SQLiteJobRepository,
 )
 from app.jobs.errors import JobError
-from app.models.contracts import ConversionJob, ConversionProgress
+from app.models.contracts import (
+    ConversionJob,
+    ConversionProgress,
+    JobStatus,
+)
 
 
 def _job(tmp_path: Path, **kwargs) -> ConversionJob:
