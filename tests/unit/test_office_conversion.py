@@ -368,7 +368,7 @@ def test_office_package_validation_checks_cancellation_during_crc_scan(tmp_path)
         if calls["count"] >= 2:
             raise JobCancelledError("cancelled during Office package validation")
 
-    with pytest.raises(RuntimeError, match="cancelled during Office package validation"):
+    with pytest.raises(JobCancelledError, match="cancelled during Office package validation"):
         OfficeConversionEngine().convert(
             ConversionRequest(
                 source,
