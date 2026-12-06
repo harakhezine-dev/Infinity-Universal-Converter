@@ -1,9 +1,9 @@
 """Handle-relative, no-replace publication for Windows filesystems.
 
 The source file and destination directory are opened as Windows handles.
-SetFileInformationByHandle(FileRenameInfo) then renames the opened file
-relative to the pinned destination-directory handle. This avoids resolving
-the destination parent again at the final publication step.
+NtSetInformationFile(FileRenameInformation) renames the opened file relative
+to the pinned destination-directory handle. This avoids resolving the
+destination parent again at the final publication step.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ _FILE_FLAG_OPEN_REPARSE_POINT = 0x00200000
 _FILE_FLAG_BACKUP_SEMANTICS = 0x02000000
 _FILE_ATTRIBUTE_DIRECTORY = 0x00000010
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x00000400
-_FILE_RENAME_INFORMATION = 3
+_FILE_RENAME_INFORMATION_CLASS = 10
 _FILE_DISPOSITION_INFORMATION = 4
 _ERROR_FILE_EXISTS = 80
 _ERROR_ALREADY_EXISTS = 183
@@ -62,6 +62,15 @@ class _FILE_RENAME_INFO(ctypes.Structure):
         ("RootDirectory", ctypes.c_void_p),
         ("FileNameLength", ctypes.c_ulong),
         ("FileName", ctypes.c_wchar * 1),
+    ]
+
+
+class _IO_STATUS_BLOCK(ctypes.Structure):
+    """Native I/O completion status returned by NtSetInformationFile."""
+
+    _fields_ = [
+        ("Status", ctypes.c_void_p),
+        ("Information", ctypes.c_size_t),
     ]
 
 
@@ -199,7 +208,7 @@ def _build_rename_information_buffer(
         raise ValueError("Windows rename filename must be non-empty UTF-16 data")
 
     name_offset = _FILE_RENAME_INFO.FileName.offset
-    terminated_name = encoded_name + b"\\x00\\x00"
+    terminated_name = encoded_name + b"\x00\x00"
     buffer_size = max(
         ctypes.sizeof(_FILE_RENAME_INFO),
         name_offset + len(terminated_name),
@@ -228,19 +237,58 @@ def _rename_relative(
     destination_name: str,
     destination_path: Path,
 ) -> None:
-    """Rename an opened file without replacement, relative to a pinned directory."""
+    """Rename without replacement relative to a pinned directory handle.
+
+    The Win32 SetFileInformationByHandle wrapper rejects a non-NULL
+    RootDirectory with ERROR_INVALID_PARAMETER on supported Windows runners.
+    NtSetInformationFile accepts the same native FILE_RENAME_INFORMATION
+    buffer and honours the directory handle, preserving handle-relative
+    publication instead of falling back to a race-prone path-based rename.
+    """
     buffer, buffer_size = _build_rename_information_buffer(
         destination_directory_handle,
         destination_name,
     )
+    ntdll = ctypes.WinDLL("ntdll")
+    ntdll.NtSetInformationFile.argtypes = (
+        ctypes.c_void_p,
+        ctypes.POINTER(_IO_STATUS_BLOCK),
+        ctypes.c_void_p,
+        ctypes.c_ulong,
+        ctypes.c_int,
+    )
+    ntdll.NtSetInformationFile.restype = ctypes.c_long
+    ntdll.RtlNtStatusToDosError.argtypes = (ctypes.c_long,)
+    ntdll.RtlNtStatusToDosError.restype = ctypes.c_ulong
 
-    if not kernel32.SetFileInformationByHandle(
-        source_handle,
-        _FILE_RENAME_INFORMATION,
-        buffer,
-        buffer_size,
-    ):
-        _raise_last_error("Could not atomically publish the converted output", destination_path)
+    io_status = _IO_STATUS_BLOCK()
+    status = int(
+        ntdll.NtSetInformationFile(
+            ctypes.c_void_p(source_handle),
+            ctypes.byref(io_status),
+            buffer,
+            buffer_size,
+            _FILE_RENAME_INFORMATION_CLASS,
+        )
+    )
+    # NT_SUCCESS(status) is true for all non-negative NTSTATUS values.
+    if status >= 0:
+        return
+
+    dos_error = int(ntdll.RtlNtStatusToDosError(status))
+    message = ctypes.FormatError(dos_error).strip() or (
+        "Native file rename failed"
+    )
+    if dos_error in (_ERROR_FILE_EXISTS, _ERROR_ALREADY_EXISTS):
+        raise FileExistsError(dos_error, message, str(destination_path))
+    raise OSError(
+        dos_error,
+        (
+            "Could not atomically publish the converted output "
+            f"(NTSTATUS=0x{status & 0xFFFFFFFF:08X}): {message}"
+        ),
+        str(destination_path),
+    )
 
 
 def _delete_open_file(kernel32: Any, handle: int, path: Path) -> None:
