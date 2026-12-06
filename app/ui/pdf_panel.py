@@ -1,0 +1,510 @@
+"""PDF Tools desktop workflow with ephemeral password handling."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QThreadPool
+from PySide6.QtGui import QDragEnterEvent, QDropEvent
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QCheckBox,
+    QComboBox,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.core.settings import AppSettings
+from app.jobs import JobManager
+from app.models.contracts import ConversionJob
+from app.services.conversion_service import ConversionService
+from app.workers import ConversionBatchWorker
+
+_PDF_EXTENSIONS = {".pdf"}
+_IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
+_OPERATIONS = (
+    ("PDF → Images (ZIP)", "render"),
+    ("PDF → Split pages (ZIP)", "split"),
+    ("PDF → Extract pages", "extract"),
+    ("PDF → Merge files", "merge"),
+    ("PDF → Optimize (lossless)", "compress"),
+    ("Images → Multi-page PDF", "images_to_pdf"),
+)
+
+
+class PdfToolsPanel(QWidget):
+    """Queue PDF/image jobs and execute them on the shared background thread pool."""
+
+    def __init__(
+        self,
+        settings: AppSettings,
+        job_manager: JobManager,
+        conversion_service: ConversionService,
+        thread_pool: QThreadPool,
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.settings = settings
+        self.job_manager = job_manager
+        self.conversion_service = conversion_service
+        self.thread_pool = thread_pool
+        self._active_worker: ConversionBatchWorker | None = None
+        self._active_jobs: list[str] = []
+        self._job_items: dict[str, list[QListWidgetItem]] = {}
+        self.setAcceptDrops(True)
+        self._my = settings.language == "my"
+        self._labels = {
+            "add": "ဖိုင်များထည့်ရန်" if self._my else "Add files",
+            "remove": "ရွေးထားသည်ကို ဖယ်ရှားရန်" if self._my else "Remove selected",
+            "clear": "Queue ရှင်းရန်" if self._my else "Clear queue",
+            "output": "သိမ်းဆည်းမည့် Folder" if self._my else "Output folder",
+            "browse": "ရွေးချယ်ရန်" if self._my else "Browse",
+            "operation": "လုပ်ဆောင်ချက်" if self._my else "Operation",
+            "pages": "စာမျက်နှာအပိုင်းအခြား" if self._my else "Page range",
+            "all_pages": "စာမျက်နှာအားလုံး" if self._my else "All pages",
+            "start_page": "စတင်စာမျက်နှာ" if self._my else "Start page",
+            "end_page": "ဆုံးစာမျက်နှာ (0 = နောက်ဆုံး)" if self._my else "End page (0 = last)",
+            "dpi": "Resolution (DPI)" if self._my else "Resolution (DPI)",
+            "image_format": "ပုံအမျိုးအစား" if self._my else "Image format",
+            "quality": "Quality" if self._my else "Quality",
+            "background": "နောက်ခံအရောင်" if self._my else "Background color",
+            "password": "PDF Password (မသိမ်းဆည်းပါ)" if self._my else "PDF password (not saved)",
+            "start": "စတင်မည်" if self._my else "Start",
+            "cancel": "ပယ်ဖျက်ရန်" if self._my else "Cancel",
+            "empty": "PDF သို့မဟုတ် Image ဖိုင်များထည့်ပါ" if self._my else "Add PDF or image files",
+            "ready": "အသင့်ဖြစ်ပါပြီ • Offline" if self._my else "Ready • Offline",
+            "files_dialog": "PDF / Image ဖိုင်များရွေးချယ်ရန်" if self._my else "Select PDF / image files",
+            "folder_dialog": "Output Folder ရွေးချယ်ရန်" if self._my else "Select output folder",
+            "no_files": "လုပ်ဆောင်ရန် ဖိုင်များထည့်ပါ။" if self._my else "Add files before starting.",
+            "invalid_inputs": "ရွေးချယ်ထားသော Operation နှင့် ဖိုင်အမျိုးအစား မကိုက်ညီပါ။" if self._my else "The selected operation does not match the queued file types.",
+            "need_two": "Merge အတွက် PDF အနည်းဆုံး ၂ ဖိုင်လိုအပ်သည်။" if self._my else "Merge requires at least two PDF files.",
+            "too_many": "ဖိုင် ၅၁ ဖိုင်ထက် မကျော်ရပါ။" if self._my else "A job may contain at most 51 input files.",
+            "started": "PDF လုပ်ဆောင်မှု စတင်ပါပြီ…" if self._my else "PDF operation started…",
+            "processing": "လုပ်ဆောင်နေသည်" if self._my else "Processing",
+            "failed": "မအောင်မြင်ပါ" if self._my else "Failed",
+            "cancelled": "ပယ်ဖျက်ပြီး" if self._my else "Cancelled",
+            "cancelling": "ပယ်ဖျက်ရန် တောင်းဆိုထားသည်…" if self._my else "Cancellation requested…",
+            "batch_done": "လုပ်ဆောင်မှု ပြီးဆုံးပါပြီ" if self._my else "PDF batch finished",
+            "folder_error": "Output Folder ကို အသုံးပြု၍မရပါ" if self._my else "Output folder is unavailable",
+            "processed": "လုပ်ဆောင်ပြီး" if self._my else "processed",
+        }
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(18, 18, 18, 18)
+        root.setSpacing(10)
+        subtitle = QLabel(
+            "PDF Tools — အင်တာနက်မလိုဘဲ အသုံးပြုနိုင်သည်"
+            if self._my else "PDF Tools — Offline"
+        )
+        subtitle.setObjectName("pdfToolsSubtitle")
+        root.addWidget(subtitle)
+
+        actions = QHBoxLayout()
+        self.add_files_button = QPushButton(self._labels["add"])
+        self.remove_button = QPushButton(self._labels["remove"])
+        self.clear_button = QPushButton(self._labels["clear"])
+        for button in (self.add_files_button, self.remove_button, self.clear_button):
+            button.setMinimumHeight(36)
+            actions.addWidget(button)
+        root.addLayout(actions)
+        self.add_files_button.clicked.connect(self._choose_files)
+        self.remove_button.clicked.connect(self._remove_selected)
+        self.clear_button.clicked.connect(self._clear_queue)
+
+        self.file_list = QListWidget()
+        self.file_list.setAccessibleName("PDF Tools input queue")
+        self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.file_list.setMinimumHeight(150)
+        root.addWidget(self.file_list, 1)
+
+        self.empty_label = QLabel(self._labels["empty"])
+        self.empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        root.addWidget(self.empty_label)
+
+        group = QGroupBox(self._labels["operation"])
+        form = QFormLayout(group)
+        self.operation_combo = QComboBox()
+        for label, operation in _OPERATIONS:
+            self.operation_combo.addItem(label, operation)
+        form.addRow(self._labels["operation"], self.operation_combo)
+
+        output_row = QHBoxLayout()
+        self.output_directory_edit = QLineEdit(
+            settings.output_directory or str(Path.home() / "Documents" / "IUC")
+        )
+        self.browse_output_button = QPushButton(self._labels["browse"])
+        output_row.addWidget(self.output_directory_edit, 1)
+        output_row.addWidget(self.browse_output_button)
+        form.addRow(self._labels["output"], output_row)
+        self.browse_output_button.clicked.connect(self._choose_output_directory)
+
+        self.all_pages_checkbox = QCheckBox(self._labels["all_pages"])
+        self.all_pages_checkbox.setChecked(True)
+        self.page_start_spin = QSpinBox()
+        self.page_start_spin.setRange(1, 2000)
+        self.page_start_spin.setValue(1)
+        self.page_end_spin = QSpinBox()
+        self.page_end_spin.setRange(0, 2000)
+        self.page_end_spin.setValue(0)
+        form.addRow(self._labels["pages"], self.all_pages_checkbox)
+        form.addRow(self._labels["start_page"], self.page_start_spin)
+        form.addRow(self._labels["end_page"], self.page_end_spin)
+
+        self.dpi_spin = QSpinBox()
+        self.dpi_spin.setRange(72, 300)
+        self.dpi_spin.setValue(150)
+        form.addRow(self._labels["dpi"], self.dpi_spin)
+
+        self.image_format_combo = QComboBox()
+        for label, fmt in (("PNG", "png"), ("JPEG", "jpg"), ("WEBP", "webp")):
+            self.image_format_combo.addItem(label, fmt)
+        form.addRow(self._labels["image_format"], self.image_format_combo)
+
+        self.quality_spin = QSpinBox()
+        self.quality_spin.setRange(1, 100)
+        self.quality_spin.setValue(90)
+        form.addRow(self._labels["quality"], self.quality_spin)
+
+        self.background_edit = QLineEdit("#FFFFFF")
+        self.background_edit.setMaxLength(7)
+        form.addRow(self._labels["background"], self.background_edit)
+
+        self.password_edit = QLineEdit()
+        self.password_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password_edit.setMaxLength(1024)
+        self.password_edit.setAccessibleName(self._labels["password"])
+        form.addRow(self._labels["password"], self.password_edit)
+        root.addWidget(group)
+
+        footer = QHBoxLayout()
+        self.start_button = QPushButton(self._labels["start"])
+        self.cancel_button = QPushButton(self._labels["cancel"])
+        self.start_button.setMinimumHeight(42)
+        self.cancel_button.setMinimumHeight(42)
+        footer.addWidget(self.start_button, 2)
+        footer.addWidget(self.cancel_button, 1)
+        root.addLayout(footer)
+        self.start_button.clicked.connect(self._start)
+        self.cancel_button.clicked.connect(self.cancel_active_jobs)
+
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setRange(0, 100)
+        self.progress_bar.setValue(0)
+        self.progress_label = QLabel(self._labels["ready"])
+        self.progress_label.setObjectName("pdfProgressStatus")
+        root.addWidget(self.progress_bar)
+        root.addWidget(self.progress_label)
+
+        self.operation_combo.currentIndexChanged.connect(self._sync_operation_controls)
+        self.all_pages_checkbox.toggled.connect(self._sync_operation_controls)
+        self.image_format_combo.currentIndexChanged.connect(self._sync_operation_controls)
+        self._sync_operation_controls()
+        self._update_controls()
+
+    def _operation(self) -> str:
+        return str(self.operation_combo.currentData())
+
+    def _sync_operation_controls(self) -> None:
+        operation = self._operation()
+        busy = self._active_worker is not None
+        page_operation = operation in {"render", "split", "extract"}
+        render_operation = operation == "render"
+        images_operation = operation == "images_to_pdf"
+        self.all_pages_checkbox.setEnabled(page_operation and not busy)
+        page_fields = page_operation and not self.all_pages_checkbox.isChecked() and not busy
+        self.page_start_spin.setEnabled(page_fields)
+        self.page_end_spin.setEnabled(page_fields)
+        self.dpi_spin.setEnabled((render_operation or images_operation) and not busy)
+        self.image_format_combo.setEnabled(render_operation and not busy)
+        quality_enabled = (
+            render_operation and self.image_format_combo.currentData() in {"jpg", "webp"}
+        ) or images_operation
+        self.quality_spin.setEnabled(quality_enabled and not busy)
+        self.background_edit.setEnabled(images_operation and not busy)
+        self.password_edit.setEnabled(not busy)
+
+    def _add_files(self, file_names: list[str] | tuple[str, ...]) -> int:
+        existing = {
+            str(Path(self.file_list.item(i).data(Qt.ItemDataRole.UserRole)).resolve(strict=False))
+            for i in range(self.file_list.count())
+        }
+        added = 0
+        for file_name in file_names:
+            path = Path(file_name).expanduser()
+            if not path.is_file() or path.suffix.lower() not in (_PDF_EXTENSIONS | _IMAGE_EXTENSIONS):
+                continue
+            identity = str(path.resolve(strict=False))
+            if identity in existing:
+                continue
+            item = QListWidgetItem(path.name)
+            item.setData(Qt.ItemDataRole.UserRole, str(path))
+            item.setToolTip(str(path))
+            self.file_list.addItem(item)
+            existing.add(identity)
+            added += 1
+        self._update_empty_state()
+        self._update_controls()
+        return added
+
+    def _choose_files(self) -> None:
+        files, _ = QFileDialog.getOpenFileNames(
+            self,
+            self._labels["files_dialog"],
+            "",
+            "PDF and images (*.pdf *.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)",
+        )
+        self._add_files(files)
+
+    def _choose_output_directory(self) -> None:
+        selected = QFileDialog.getExistingDirectory(
+            self, self._labels["folder_dialog"], self.output_directory_edit.text()
+        )
+        if selected:
+            self.output_directory_edit.setText(selected)
+            self.settings.output_directory = selected
+
+    def _remove_selected(self) -> None:
+        for item in self.file_list.selectedItems():
+            self.file_list.takeItem(self.file_list.row(item))
+        self._update_empty_state()
+        self._update_controls()
+
+    def _clear_queue(self) -> None:
+        self.file_list.clear()
+        self._update_empty_state()
+        self._update_controls()
+
+    def _update_empty_state(self) -> None:
+        self.empty_label.setVisible(self.file_list.count() == 0)
+
+    @staticmethod
+    def _unique_output_path(
+        stem: str, folder: Path, extension: str, reserved: set[Path]
+    ) -> Path:
+        candidate = folder / f"{stem}.{extension}"
+        number = 1
+        while candidate.exists() or candidate in reserved:
+            candidate = folder / f"{stem}_{number}.{extension}"
+            number += 1
+        reserved.add(candidate)
+        return candidate
+
+    def _selected_paths(self) -> tuple[Path, ...]:
+        return tuple(
+            Path(self.file_list.item(i).data(Qt.ItemDataRole.UserRole))
+            for i in range(self.file_list.count())
+        )
+
+    def _build_jobs(
+        self,
+    ) -> tuple[tuple[ConversionJob, ...], dict[str, dict[str, object]]]:
+        paths = self._selected_paths()
+        operation = self._operation()
+        if not paths:
+            raise ValueError(self._labels["no_files"])
+        if len(paths) > 51:
+            raise ValueError(self._labels["too_many"])
+
+        required_extensions = _IMAGE_EXTENSIONS if operation == "images_to_pdf" else _PDF_EXTENSIONS
+        if any(path.suffix.lower() not in required_extensions for path in paths):
+            raise ValueError(self._labels["invalid_inputs"])
+        if operation == "merge" and len(paths) < 2:
+            raise ValueError(self._labels["need_two"])
+
+        output_folder = Path(self.output_directory_edit.text()).expanduser()
+        if not output_folder.is_absolute():
+            raise ValueError(self._labels["folder_error"])
+        output_folder.mkdir(parents=True, exist_ok=True)
+        if not output_folder.is_dir():
+            raise ValueError(self._labels["folder_error"])
+        self.settings.output_directory = str(output_folder)
+
+        options: dict[str, object] = {"operation": operation}
+        if operation in {"render", "images_to_pdf"}:
+            options["dpi"] = self.dpi_spin.value()
+        if operation == "render":
+            image_format = str(self.image_format_combo.currentData())
+            options["image_format"] = image_format
+            if image_format in {"jpg", "webp"}:
+                options["quality"] = self.quality_spin.value()
+        elif operation == "images_to_pdf":
+            options["quality"] = self.quality_spin.value()
+            options["background"] = self.background_edit.text().strip()
+
+        if operation in {"render", "split", "extract"} and not self.all_pages_checkbox.isChecked():
+            start_page = self.page_start_spin.value()
+            end_page = self.page_end_spin.value()
+            if end_page and end_page < start_page:
+                raise ValueError("End page must be greater than or equal to start page")
+            options["page_start"] = start_page
+            if end_page:
+                options["page_end"] = end_page
+
+        reserved: set[Path] = set()
+        jobs: list[ConversionJob] = []
+        if operation in {"merge", "images_to_pdf"}:
+            output_stem = "merged" if operation == "merge" else "images"
+            output = self._unique_output_path(output_stem, output_folder, "pdf", reserved)
+            jobs.append(
+                self.job_manager.create_job(
+                    paths[0],
+                    output,
+                    options=options,
+                    additional_input_paths=paths[1:],
+                )
+            )
+        else:
+            extension = "zip" if operation in {"render", "split"} else "pdf"
+            suffix = {
+                "render": "_images",
+                "split": "_split",
+                "extract": "_pages",
+                "compress": "_optimized",
+            }[operation]
+            for source in paths:
+                output = self._unique_output_path(
+                    f"{source.stem}{suffix}", output_folder, extension, reserved
+                )
+                jobs.append(self.job_manager.create_job(source, output, options=options))
+
+        password = self.password_edit.text()
+        ephemeral = (
+            {job.job_id: {"password": password} for job in jobs}
+            if password
+            else {}
+        )
+        return tuple(jobs), ephemeral
+
+    def _start(self) -> None:
+        if self._active_worker is not None:
+            return
+        try:
+            jobs, ephemeral = self._build_jobs()
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "IUC PDF Tools", str(exc))
+            return
+
+        self._active_jobs = [job.job_id for job in jobs]
+        self._job_items.clear()
+        if len(jobs) == 1 and len(self._selected_paths()) > 1:
+            items = [self.file_list.item(i) for i in range(self.file_list.count())]
+            self._job_items[jobs[0].job_id] = items
+            for item in items:
+                item.setText(f"Queued · {item.data(Qt.ItemDataRole.UserRole)}")
+        else:
+            for job in jobs:
+                source_path = job.input_path
+                match = next(
+                    (
+                        self.file_list.item(i)
+                        for i in range(self.file_list.count())
+                        if Path(self.file_list.item(i).data(Qt.ItemDataRole.UserRole)) == source_path
+                    ),
+                    None,
+                )
+                if match is not None:
+                    self._job_items[job.job_id] = [match]
+                    match.setText(f"Queued · {job.input_path.name}")
+
+        worker = ConversionBatchWorker(
+            jobs,
+            self.job_manager,
+            self.conversion_service,
+            ephemeral_options=ephemeral,
+        )
+        for values in ephemeral.values():
+            values.clear()
+        ephemeral.clear()
+        worker.signals.job_started.connect(self._on_job_started)
+        worker.signals.job_succeeded.connect(self._on_job_succeeded)
+        worker.signals.job_failed.connect(self._on_job_failed)
+        worker.signals.job_cancelled.connect(self._on_job_cancelled)
+        worker.signals.batch_progress.connect(self._on_progress)
+        worker.signals.batch_finished.connect(self._on_finished)
+        self._active_worker = worker
+        self.password_edit.clear()
+        self.progress_bar.setValue(0)
+        self.progress_label.setText(self._labels["started"])
+        self._update_controls()
+        self.thread_pool.start(worker)
+
+    def _on_job_started(self, job_id: str) -> None:
+        for item in self._job_items.get(job_id, []):
+            item.setText(f"Processing · {item.data(Qt.ItemDataRole.UserRole)}")
+        self.progress_label.setText(self._labels["processing"])
+
+    def _on_job_succeeded(self, job_id: str, output_path: str) -> None:
+        for item in self._job_items.get(job_id, []):
+            item.setText(f"Completed · {Path(output_path).name}")
+            item.setToolTip(output_path)
+
+    def _on_job_failed(self, job_id: str, message: str) -> None:
+        for item in self._job_items.get(job_id, []):
+            item.setText(f"Failed · {item.data(Qt.ItemDataRole.UserRole)}")
+            item.setToolTip(message)
+        self.progress_label.setText(f"{self._labels['failed']}: {message}")
+
+    def _on_job_cancelled(self, job_id: str) -> None:
+        for item in self._job_items.get(job_id, []):
+            item.setText(f"Cancelled · {item.data(Qt.ItemDataRole.UserRole)}")
+        self.progress_label.setText(self._labels["cancelled"])
+
+    def _on_progress(self, completed: int, total: int) -> None:
+        self.progress_bar.setValue(int(completed * 100 / total) if total else 0)
+        self.progress_label.setText(f"{completed}/{total} {self._labels['processed']}")
+
+    def _on_finished(self) -> None:
+        self._active_worker = None
+        self._active_jobs = []
+        self._update_controls()
+        self.progress_label.setText(self._labels["batch_done"])
+
+    def cancel_active_jobs(self) -> None:
+        if self._active_worker is None:
+            return
+        for job_id in self._active_jobs:
+            self.job_manager.get_cancellation_token(job_id).request_cancel()
+        self.cancel_button.setEnabled(False)
+        self.progress_label.setText(self._labels["cancelling"])
+
+    def _update_controls(self) -> None:
+        busy = self._active_worker is not None
+        has_files = self.file_list.count() > 0
+        self.add_files_button.setEnabled(not busy)
+        self.remove_button.setEnabled(has_files and not busy)
+        self.clear_button.setEnabled(has_files and not busy)
+        self.start_button.setEnabled(has_files and not busy)
+        self.cancel_button.setEnabled(busy)
+        self.operation_combo.setEnabled(not busy)
+        self.output_directory_edit.setEnabled(not busy)
+        self.browse_output_button.setEnabled(not busy)
+        self._sync_operation_controls()
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if event.mimeData().hasUrls() and any(
+            url.isLocalFile() for url in event.mimeData().urls()
+        ):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        paths = [
+            url.toLocalFile()
+            for url in event.mimeData().urls()
+            if url.isLocalFile()
+        ]
+        self._add_files(paths)
+        event.acceptProposedAction()

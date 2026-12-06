@@ -5,4 +5,6 @@ from app.workers.image_conversion import (
     ImageWorkerSignals,
 )
 
-__all__ = ["ImageConversionBatchWorker", "ImageWorkerSignals"]
+ConversionBatchWorker = ImageConversionBatchWorker
+
+__all__ = ["ConversionBatchWorker", "ImageConversionBatchWorker", "ImageWorkerSignals"]

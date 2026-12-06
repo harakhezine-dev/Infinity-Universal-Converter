@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from PySide6.QtCore import QObject, QRunnable, Signal
 
@@ -31,6 +31,8 @@ class ImageConversionBatchWorker(QRunnable):
         jobs: Sequence[ConversionJob],
         manager: JobManager,
         service: ConversionService,
+        *,
+        ephemeral_options: Mapping[str, Mapping[str, object]] | None = None,
     ) -> None:
         super().__init__()
         if not jobs:
@@ -39,6 +41,10 @@ class ImageConversionBatchWorker(QRunnable):
         self.manager = manager
         self.service = service
         self.signals = ImageWorkerSignals()
+        self._ephemeral_options = {
+            job_id: dict(options)
+            for job_id, options in (ephemeral_options or {}).items()
+        }
         self.setAutoDelete(True)
 
     def _mark_cancelled(self, job_id: str) -> None:
@@ -58,14 +64,21 @@ class ImageConversionBatchWorker(QRunnable):
                     self.manager.start_job(job.job_id)
                     self.signals.job_started.emit(job.job_id)
 
+                    # Sensitive per-run settings (such as PDF passwords) are
+                    # merged only in memory and never copied into ConversionJob.
+                    request_options = dict(job.options)
+                    request_options.update(
+                        self._ephemeral_options.get(job.job_id, {})
+                    )
                     request = ConversionRequest(
                         input_path=job.input_path,
                         output_path=job.output_path,
                         overwrite=False,
-                        options=job.options,
+                        options=request_options,
                         cancellation_check=token.raise_if_cancelled,
                         additional_input_paths=job.additional_input_paths,
                     )
+                    request_options.clear()
                     result = self.service.convert(request)
                     # ConversionService checks cancellation immediately before
                     # publication. Once it returns, output is committed and the
@@ -88,7 +101,13 @@ class ImageConversionBatchWorker(QRunnable):
                             self.manager.fail_job(job.job_id, message)
                         self.signals.job_failed.emit(job.job_id, message)
                 finally:
+                    request = None
+                    self._ephemeral_options.pop(job.job_id, None)
                     completed += 1
                     self.signals.batch_progress.emit(completed, total)
         finally:
+            # Drop secrets for jobs cancelled before their turn as well.
+            for values in self._ephemeral_options.values():
+                values.clear()
+            self._ephemeral_options.clear()
             self.signals.batch_finished.emit()

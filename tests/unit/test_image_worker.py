@@ -152,3 +152,30 @@ def test_worker_keeps_completed_result_when_cancel_arrives_after_publish(tmp_pat
 
     assert manager.get_job(jobs[0].job_id).status is JobStatus.COMPLETED
     assert jobs[0].output_path.read_bytes() == b"published"
+
+
+
+def test_worker_uses_ephemeral_options_without_persisting_them(tmp_path):
+    manager, jobs = make_jobs(tmp_path, count=1)
+    secret_options = {jobs[0].job_id: {"password": "sensitive-pdf-password"}}
+    captured = []
+
+    class CapturingService:
+        def convert(self, request):
+            captured.append(dict(request.options))
+            request.output_path.parent.mkdir(parents=True, exist_ok=True)
+            request.output_path.write_bytes(b"ok")
+            return type("Result", (), {"output_path": request.output_path})()
+
+    worker = ImageConversionBatchWorker(
+        jobs,
+        manager,
+        CapturingService(),
+        ephemeral_options=secret_options,
+    )
+    worker.run()
+
+    assert captured == [{"password": "sensitive-pdf-password"}]
+    assert "password" not in manager.get_job(jobs[0].job_id).options
+    assert secret_options == {}
+    assert worker._ephemeral_options == {}

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QSpinBox,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -34,6 +35,7 @@ from app.jobs import JobManager
 from app.models.contracts import ConversionJob
 from app.services.conversion_service import ConversionService
 from app.workers.image_conversion import ImageConversionBatchWorker
+from app.ui.pdf_panel import PdfToolsPanel
 
 _TRANSLATIONS = {
     "my": {
@@ -247,7 +249,19 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.progress_bar)
         layout.addWidget(self.progress_label)
 
-        self.setCentralWidget(central)
+        self.tab_widget = QTabWidget()
+        self.tab_widget.addTab(
+            central,
+            "Image Converter" if self.settings.language == "en" else "ပုံဖိုင်ပြောင်းစနစ်",
+        )
+        self.pdf_tools_panel = PdfToolsPanel(
+            self.settings,
+            self.job_manager,
+            self.conversion_service,
+            self._thread_pool,
+        )
+        self.tab_widget.addTab(self.pdf_tools_panel, "PDF Tools")
+        self.setCentralWidget(self.tab_widget)
         self.statusBar().showMessage(self._labels["ready"])
         self._sync_option_visibility()
         self._update_empty_state()
@@ -543,4 +557,5 @@ class MainWindow(QMainWindow):
     def closeEvent(self, event) -> None:
         for job_id in self._active_jobs:
             self.job_manager.get_cancellation_token(job_id).request_cancel()
+        self.pdf_tools_panel.cancel_active_jobs()
         super().closeEvent(event)

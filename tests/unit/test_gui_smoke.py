@@ -117,3 +117,15 @@ def test_main_window_runs_real_image_conversion_in_background(qapp, tmp_path):
         assert source.is_file()
     finally:
         window.close()
+
+
+
+def test_main_window_exposes_pdf_tools_tab(qapp, tmp_path):
+    window = MainWindow(AppSettings(output_directory=str(tmp_path)))
+    try:
+        assert window.tab_widget.count() == 2
+        assert window.tab_widget.widget(1) is window.pdf_tools_panel
+        assert window.tab_widget.tabText(1) == "PDF Tools"
+        assert window.pdf_tools_panel.operation_combo.count() == 6
+    finally:
+        window.close()

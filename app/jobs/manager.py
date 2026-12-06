@@ -50,7 +50,7 @@ class JobManager:
                 input_path=Path(input_path),
                 output_path=Path(output_path),
                 options=options or {},
-                additional_input_paths=tuple(Path(item) for item in additional_input_paths),
+                additional_input_paths=additional_input_paths,
             )
             self._repository.add(job)
             self._tokens[job.job_id] = CancellationToken()
