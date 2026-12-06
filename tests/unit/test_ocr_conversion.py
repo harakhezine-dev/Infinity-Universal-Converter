@@ -131,6 +131,31 @@ def test_ocr_runs_bundled_engine_and_writes_utf8_text(tmp_path, monkeypatch):
     assert "PASSWORD" not in calls["kwargs"]["env"]
 
 
+def test_ocr_normalizes_webp_and_transparent_pixels_to_png(tmp_path):
+    source = tmp_path / "transparent.webp"
+    image = Image.new("RGBA", (32, 24), (255, 0, 0, 0))
+    image.save(source, format="WEBP")
+    image.close()
+    runtime = _runtime(tmp_path)
+    observed = {}
+
+    def fake_popen(args, kwargs):
+        with Image.open(args[1]) as normalized:
+            observed["format"] = normalized.format
+            observed["mode"] = normalized.mode
+            observed["pixel"] = normalized.getpixel((0, 0))
+        return _CompletedProcess(args, kwargs)
+
+    output = tmp_path / "recognized.txt"
+    engine = OCRConversionEngine(runtime, popen_factory=fake_popen)
+    engine.convert(_request(source, output, languages="eng"))
+
+    assert observed["format"] == "PNG"
+    assert observed["mode"] == "RGB"
+    assert observed["pixel"] == (255, 255, 255)
+    assert output.is_file()
+
+
 def test_ocr_never_overwrites_existing_output(tmp_path):
     source = _png(tmp_path / "source.png")
     output = tmp_path / "result.txt"
@@ -205,7 +230,7 @@ def test_ocr_cancellation_terminates_child_and_publishes_no_output(tmp_path):
 
     def cancel_after_process_starts():
         callbacks["count"] += 1
-        if callbacks["count"] >= 5:
+        if callbacks["count"] >= 6:
             raise JobCancelledError("cancel OCR job")
 
     engine = OCRConversionEngine(runtime, popen_factory=fake_popen)
