@@ -398,7 +398,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
             if len(scanned_reader.pages) != 1:
                 raise RuntimeError("Packaged PDF OCR returned an unexpected page count")
             scanned_text = scanned_reader.pages[0].extract_text() or ""
-            if not any("\\u1000" <= character <= "\\u109f" for character in scanned_text):
+            if not any("\u1000" <= character <= "\u109f" for character in scanned_text):
                 raise RuntimeError("Packaged PDF OCR did not expose Myanmar Unicode text")
             ocr_reference_report["multi_page_pdf_ocr"] = {
                 "pages": len(scanned_reader.pages),
