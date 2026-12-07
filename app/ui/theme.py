@@ -83,6 +83,18 @@ def stylesheet_for(theme: str) -> str:
     QLabel#officeToolsLimitations, QLabel#historyPrivacyDescription {{
         color: {c['muted']};
     }}
+    QLabel#commandPaletteTitle {{
+        color: {c['text']};
+        font-size: 16pt;
+        font-weight: 700;
+    }}
+    QLabel#commandPaletteCount, QLabel#commandPaletteHints {{
+        color: {c['muted']};
+        font-size: 9pt;
+    }}
+    QListWidget#commandPaletteList {{
+        min-height: 190px;
+    }}
     QLabel#emptyState {{
         color: {c['muted']};
         background: {c['surface_alt']};
