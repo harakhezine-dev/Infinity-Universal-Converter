@@ -26,7 +26,7 @@ FONT_GIT_BLOBS = {
 }
 
 PAGE_WIDTH = 2550
-PAGE_HEIGHT = 2200
+PAGE_HEIGHT = 3200
 MARGIN_X = 150
 MAX_TEXT_WIDTH = PAGE_WIDTH - (MARGIN_X * 2)
 BACKGROUND = QColor("#FFFFFF")
@@ -138,28 +138,30 @@ def generate_corpus(
             )
             image.fill(BACKGROUND)
             painter = QPainter(image)
-            painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
-            painter.setPen(FOREGROUND)
-            y = 170
-            expected_lines: list[str] = []
-            for block in case["blocks"]:
-                style = block["style"]
-                if style not in families:
-                    raise RuntimeError(f"Unknown OCR reference font style: {style}")
-                pixel_size = {"bold": 92, "regular": 68, "numbers": 68}[style]
-                font = _font(families[style], pixel_size)
-                painter.setFont(font)
-                metrics = QFontMetricsF(font)
-                for line in _wrap(block["text"], font):
-                    baseline = y + int(metrics.ascent())
-                    if baseline + int(metrics.descent()) >= PAGE_HEIGHT - 80:
-                        raise RuntimeError(
-                            f"OCR reference page {case_id!r} exceeded its safe canvas"
-                        )
-                    painter.drawText(QPointF(MARGIN_X, baseline), line)
-                    y = baseline + int(metrics.descent()) + (34 if style == "bold" else 24)
-                expected_lines.append(block["text"])
-            painter.end()
+            try:
+                painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+                painter.setPen(FOREGROUND)
+                y = 170
+                expected_lines: list[str] = []
+                for block in case["blocks"]:
+                    style = block["style"]
+                    if style not in families:
+                        raise RuntimeError(f"Unknown OCR reference font style: {style}")
+                    pixel_size = {"bold": 92, "regular": 68, "numbers": 68}[style]
+                    font = _font(families[style], pixel_size)
+                    painter.setFont(font)
+                    metrics = QFontMetricsF(font)
+                    for line in _wrap(block["text"], font):
+                        baseline = y + int(metrics.ascent())
+                        if baseline + int(metrics.descent()) >= PAGE_HEIGHT - 80:
+                            raise RuntimeError(
+                                f"OCR reference page {case_id!r} exceeded its safe canvas"
+                            )
+                        painter.drawText(QPointF(MARGIN_X, baseline), line)
+                        y = baseline + int(metrics.descent()) + (34 if style == "bold" else 24)
+                    expected_lines.append(block["text"])
+            finally:
+                painter.end()
 
             image_path = output_dir / f"{case_id}.png"
             if not image.save(str(image_path), "PNG"):
