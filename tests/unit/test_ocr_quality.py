@@ -1,7 +1,11 @@
 """Unit tests for deterministic offline OCR quality metrics."""
 from __future__ import annotations
 
-from app.diagnostics.ocr_quality import calculate_ocr_metrics, edit_distance, normalize_ocr_metric_text
+from app.diagnostics.ocr_quality import (
+    calculate_ocr_metrics,
+    edit_distance,
+    normalize_ocr_metric_text,
+)
 
 
 def test_edit_distance_uses_standard_levenshtein_costs():
@@ -24,11 +28,16 @@ def test_identical_myanmar_and_mixed_text_has_zero_error():
     assert result["expected_words"] == result["recognized_words"]
 
 
-def test_character_and_word_error_rates_report_insertions_and_substitutions():
-    result = calculate_ocr_metrics("Railway Goods 123", "Railway Good 128 extra")
+def test_character_and_word_error_rates_use_their_correct_units():
+    result = calculate_ocr_metrics("Railway Goods 123", "Railway Good 123 extra")
     assert result["character_error_rate"] > 0
-    assert result["word_error_rate"] > 0
+    assert result["word_error_rate"] == 0.6667
     assert result["recognized_words"] == 4
+
+
+def test_word_error_rate_counts_word_substitutions_not_character_edits():
+    result = calculate_ocr_metrics("one two three", "one too three")
+    assert result["word_error_rate"] == 0.3333
 
 
 def test_empty_recognition_is_a_full_error_for_nonempty_ground_truth():
