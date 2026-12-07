@@ -264,3 +264,36 @@ def test_job_manager_preserves_additional_input_paths(tmp_path):
 
     assert job.additional_input_paths == (tmp_path / "second.pdf",)
     assert job.options["operation"] == "merge"
+
+
+
+def test_delete_terminal_job_removes_only_finished_history(tmp_path):
+    manager = JobManager()
+    job = manager.create_job(tmp_path / "input.pdf", tmp_path / "output.png")
+    manager.start_job(job.job_id)
+    manager.complete_job(job.job_id)
+
+    manager.delete_terminal_job(job.job_id)
+
+    assert manager.list_jobs() == ()
+    with pytest.raises(JobNotFoundError):
+        manager.get_job(job.job_id)
+
+
+def test_delete_terminal_job_rejects_active_jobs(tmp_path):
+    manager, job_id = create_manager(tmp_path)
+
+    with pytest.raises(JobError, match="Active job history cannot be deleted"):
+        manager.delete_terminal_job(job_id)
+
+    assert manager.get_job(job_id).status is JobStatus.PENDING
+
+
+def test_delete_terminal_job_rejects_running_jobs(tmp_path):
+    manager, job_id = create_manager(tmp_path)
+    manager.start_job(job_id)
+
+    with pytest.raises(JobError, match="Active job history cannot be deleted"):
+        manager.delete_terminal_job(job_id)
+
+    assert manager.get_job(job_id).status is JobStatus.RUNNING

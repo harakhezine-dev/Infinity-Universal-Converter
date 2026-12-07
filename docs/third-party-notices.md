@@ -1,39 +1,90 @@
 # Third-party notices — IUC desktop
 
-This file records the direct PDF-engine dependencies and release obligations.
-It is not a substitute for packaging the license files shipped by the actual
-wheel distributions used for a release.
+This file records the direct runtime dependencies, native OCR components,
+font test fixtures and release obligations. The exact wheel/native license
+files are copied into the Windows validation package. This inventory is not
+a legal opinion or a release authorization.
 
-## Direct dependencies
+## Direct Python dependencies
 
-| Package | Pinned version | License |
+| Package | Pinned version | License metadata |
 |---|---:|---|
 | pypdf | 7.2.0 | BSD-3-Clause |
+| cryptography | 51.0.1 | Apache-2.0 OR BSD-3-Clause |
+| cffi | 2.1.1 | MIT-0 |
+| pycparser | 3.12 | BSD-3-Clause |
+| PySide6-Essentials | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only |
+| shiboken6 | 6.12.1 | LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only |
 | pypdfium2 | 5.15.2 | Apache-2.0 / BSD-3-Clause |
-| PDFium bundled by pypdfium2 | Wheel-specific | BSD-style license plus third-party dependency licenses |
+| PDFium bundled by pypdfium2 | Wheel-specific | BSD-style license plus bundled dependency licenses |
 | Pillow | 13.0.0 | MIT-CMU |
 
-## Binary redistribution requirement
+The packaging script inspects the exact installed Windows wheels and copies
+their license/copyright files. It fails if required wheel notices or PDFium
+bundled dependency licenses cannot be found.
 
-The pypdfium2 project explicitly states that PDFium's license and the licenses
-of PDFium's bundled dependencies must accompany binary distributions. The exact
-license inventory can vary with the wheel/build configuration.
+## Qt / PySide6 license decision — release blocker
 
-Before producing IUC EXE/installer/source release artifacts:
+The pinned PySide6-Essentials and shiboken6 wheel metadata lists alternative
+LGPL/GPL license expressions. The repository now includes the standard
+LGPL-3.0-only, GPL-2.0-only and GPL-3.0-only license texts under
+`licenses/Qt/`. They were copied unmodified from SPDX License List data at
+commit `cc4fe1ac462bd3ad3c81a07234baf7d9541ee871`; the source Git blob IDs are
+pinned and verified by `scripts/prepare_windows_package.py`.
 
-1. Inspect the exact wheels installed in the Windows build environment.
-2. Copy the license texts and binary-build notices shipped by pypdfium2 into the
-   application third-party notices directory.
-3. Include pypdf's BSD-3-Clause license and Pillow's MIT-CMU license.
-4. Include Qt/PySide6 notices for the exact Qt modules and binaries bundled.
-5. Generate a complete, version-specific dependency inventory and verify that
-   all required notices are present in the installer and source ZIP.
+**The project owner has not selected a Qt license mode.** The build audit
+therefore records `qt_license_mode = unselected`,
+`redistribution_cleared = false`, and `license_review_required = true`.
+Including license texts does not grant a Qt commercial license or prove LGPL
+compliance. Before a public release, the owner must choose an applicable path
+and obtain independent review of the exact modules/binaries, dynamic linking
+and replacement rights, corresponding-source offer, notices and installer
+behavior.
 
-Do not claim the final installer is license-complete until this audit is done.
+Official references:
 
-## Upstream references
+- https://doc.qt.io/qtforpython-6/licenses.html
+- https://www.qt.io/development/open-source-lgpl-obligations
 
-- https://pypi.org/project/pypdf/
-- https://pypi.org/project/pypdfium2/
-- https://pypi.org/project/pillow/
-- https://pypdfium2-team.github.io/pypdfium2/readme.html
+## Offline OCR runtime (Windows x64)
+
+The Windows packaging workflow builds the OCR runtime from pinned source
+rather than downloading an unverified third-party installer:
+
+- Tesseract OCR 5.5.5 source, Apache-2.0.
+- English `eng`: `tessdata_fast`, Apache-2.0.
+- Myanmar `mya`: `tessdata_best`, Apache-2.0, selected for the Myanmar
+  office-document accuracy target.
+- Orientation data `osd`: `tessdata_fast`, Apache-2.0.
+- Leptonica and native transitive libraries built through the pinned vcpkg
+  checkout using the `x64-windows-static` triplet. The Tesseract executable
+  uses `WIN32_MT_BUILD=ON` so its MSVC CRT is statically linked.
+
+The runtime builder verifies the source commit and Git blob ID of every
+traineddata file, then includes a SHA-256/size inventory for all runtime
+executables, model data, configuration files and license notices. Exact
+copyright/redistribution notices from installed vcpkg ports and both
+traineddata repositories are copied into the package.
+
+The runtime license inventory must still be reviewed for each release.
+Presence of a license file or SPDX identifier is not, by itself, legal
+clearance.
+
+## Pyidaungsu test-corpus fonts (not runtime fonts)
+
+The OCR regression corpus uses unmodified Pyidaungsu 2.5.3 Regular, Bold and
+Numbers TTFs only to generate synthetic test images. The fonts are not copied
+into the installed application's runtime. The official Myanmar Unicode
+Migration and Myanmar Computer Federation pages list these font variants and
+state that Pyidaungsu is licensed under the SIL Open Font License (OFL).
+The full OFL-1.1 text and a font-specific attribution notice are included
+beside the test-only TTF files under `tests/assets/ocr/fonts/`.
+
+Official references:
+
+- https://mmunicode.org.mm/fonts/
+- https://mcf.org.mm/pyidaungsu-font
+
+The font object identifiers are pinned in
+`scripts/prepare_ocr_reference_corpus.py`; the corpus preparation step
+verifies them before rendering the reference images.

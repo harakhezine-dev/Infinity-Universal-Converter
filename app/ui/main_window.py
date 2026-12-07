@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QThreadPool, Qt
 from PySide6.QtGui import QDragEnterEvent, QDropEvent, QIcon
 from PySide6.QtWidgets import (
+    QApplication,
     QAbstractItemView,
     QCheckBox,
     QComboBox,
@@ -20,10 +21,8 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QMessageBox,
-    QProgressBar,
     QPushButton,
     QSpinBox,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -36,10 +35,18 @@ from app.models.contracts import ConversionJob
 from app.services.conversion_service import ConversionService
 from app.workers.image_conversion import ImageConversionBatchWorker
 from app.ui.pdf_panel import PdfToolsPanel
+from app.ui.office_panel import OfficeToolsPanel
+from app.ui.ocr_panel import OCRToolsPanel
+from app.ui.history_panel import JobHistoryPanel
+from app.ui.theme import AnimatedProgressBar, AnimatedTabWidget, apply_theme
 
 _TRANSLATIONS = {
     "my": {
         "subtitle": "ပုံများကို လုံခြုံစွာ၊ Offline ဖြင့် ပြောင်းလဲရန်",
+        "theme": "အသွင်အပြင်",
+        "theme_system": "စနစ်အတိုင်း",
+        "theme_light": "အလင်းရောင်",
+        "theme_dark": "အမှောင်",
         "add_files": "ပုံဖိုင်များထည့်ရန်",
         "remove": "ရွေးထားသည်ကို ဖယ်ရှားရန်",
         "clear": "Queue ရှင်းရန်",
@@ -71,6 +78,10 @@ _TRANSLATIONS = {
     },
     "en": {
         "subtitle": "Convert raster images securely and offline",
+        "theme": "Appearance",
+        "theme_system": "System",
+        "theme_light": "Light",
+        "theme_dark": "Dark",
         "add_files": "Add images",
         "remove": "Remove selected",
         "clear": "Clear queue",
@@ -125,6 +136,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.settings = settings or AppSettings()
         self._labels = _TRANSLATIONS[self.settings.language]
+        application = QApplication.instance()
+        if application is not None:
+            apply_theme(application, self.settings.theme)
         self.job_manager = job_manager or JobManager()
         self.conversion_service = (
             conversion_service
@@ -148,16 +162,38 @@ class MainWindow(QMainWindow):
 
         central = QWidget(self)
         layout = QVBoxLayout(central)
-        layout.setContentsMargins(28, 24, 28, 22)
-        layout.setSpacing(12)
+        central.setObjectName("centralWidget")
+        layout.setContentsMargins(24, 20, 24, 18)
+        layout.setSpacing(14)
 
         self.title_label = QLabel(APP_DISPLAY_NAME)
         self.title_label.setObjectName("appTitle")
         self.title_label.setAccessibleName(APP_DISPLAY_NAME)
-        self.title_label.setStyleSheet("font-size: 25px; font-weight: 700;")
 
         self.subtitle_label = QLabel(self._labels["subtitle"])
         self.subtitle_label.setObjectName("appSubtitle")
+
+        header = QHBoxLayout()
+        heading = QVBoxLayout()
+        heading.setSpacing(3)
+        heading.addWidget(self.title_label)
+        heading.addWidget(self.subtitle_label)
+        header.addLayout(heading, 1)
+        theme_controls = QVBoxLayout()
+        theme_controls.setSpacing(4)
+        theme_label = QLabel(self._labels["theme"])
+        self.theme_combo = QComboBox()
+        self.theme_combo.setAccessibleName(self._labels["theme"])
+        self.theme_combo.addItem(self._labels["theme_system"], "system")
+        self.theme_combo.addItem(self._labels["theme_light"], "light")
+        self.theme_combo.addItem(self._labels["theme_dark"], "dark")
+        self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(self.settings.theme)))
+        self.theme_combo.setMinimumWidth(140)
+        self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
+        theme_controls.addWidget(theme_label)
+        theme_controls.addWidget(self.theme_combo)
+        header.addLayout(theme_controls)
+        layout.addLayout(header)
 
         file_actions = QHBoxLayout()
         self.add_files_button = QPushButton(self._labels["add_files"])
@@ -227,6 +263,7 @@ class MainWindow(QMainWindow):
 
         conversion_actions = QHBoxLayout()
         self.start_button = QPushButton(self._labels["start"])
+        self.start_button.setObjectName("primaryButton")
         self.cancel_button = QPushButton(self._labels["cancel"])
         self.start_button.setMinimumHeight(44)
         self.cancel_button.setMinimumHeight(44)
@@ -236,15 +273,13 @@ class MainWindow(QMainWindow):
         self.start_button.clicked.connect(self._start_conversion)
         self.cancel_button.clicked.connect(self._cancel_batch)
 
-        self.progress_bar = QProgressBar()
+        self.progress_bar = AnimatedProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_bar.setAccessibleName("Batch conversion progress")
         self.progress_label = QLabel(self._labels["ready"])
         self.progress_label.setObjectName("conversionStatus")
 
-        layout.addWidget(self.title_label)
-        layout.addWidget(self.subtitle_label)
         layout.addLayout(file_actions)
         layout.addWidget(self.file_list, 1)
         layout.addWidget(self.empty_label)
@@ -253,7 +288,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.progress_bar)
         layout.addWidget(self.progress_label)
 
-        self.tab_widget = QTabWidget()
+        self.tab_widget = AnimatedTabWidget()
         self.tab_widget.addTab(
             central,
             "Image Converter" if self.settings.language == "en" else "ပုံဖိုင်ပြောင်းစနစ်",
@@ -265,11 +300,51 @@ class MainWindow(QMainWindow):
             self._thread_pool,
         )
         self.tab_widget.addTab(self.pdf_tools_panel, "PDF Tools")
+        self.office_tools_panel = OfficeToolsPanel(
+            self.settings,
+            self.job_manager,
+            self.conversion_service,
+            self._thread_pool,
+        )
+        self.tab_widget.addTab(
+            self.office_tools_panel,
+            "Office Tools" if self.settings.language == "en" else "Office ဖိုင်များ",
+        )
+        self.ocr_tools_panel = OCRToolsPanel(
+            self.settings,
+            self.job_manager,
+            self.conversion_service,
+            self._thread_pool,
+        )
+        self.tab_widget.addTab(
+            self.ocr_tools_panel,
+            "OCR Tools" if self.settings.language == "en" else "OCR ဖတ်ရှုခြင်း",
+        )
+        self.history_panel = JobHistoryPanel(
+            self.settings,
+            self.job_manager,
+        )
+        self.tab_widget.addTab(
+            self.history_panel,
+            "History" if self.settings.language == "en" else "မှတ်တမ်း",
+        )
+        self.tab_widget.currentChanged.connect(self._on_tab_changed)
         self.setCentralWidget(self.tab_widget)
         self.statusBar().showMessage(self._labels["ready"])
         self._sync_option_visibility()
         self._update_empty_state()
         self._update_queue_controls()
+
+    def _on_theme_changed(self, _index: int) -> None:
+        theme = str(self.theme_combo.currentData() or "system")
+        self.settings.theme = theme
+        application = QApplication.instance()
+        if application is not None:
+            apply_theme(application, theme)
+
+    def _on_tab_changed(self, index: int) -> None:
+        if self.tab_widget.widget(index) is self.history_panel:
+            self.history_panel.refresh()
 
     def _add_input_files(self, file_names: list[str] | tuple[str, ...]) -> int:
         existing = {
@@ -520,7 +595,7 @@ class MainWindow(QMainWindow):
 
     def _on_batch_progress(self, completed: int, total: int) -> None:
         percentage = int(completed * 100 / total) if total else 0
-        self.progress_bar.setValue(percentage)
+        self.progress_bar.set_animated_value(percentage)
         self.progress_label.setText(
             f"{completed}/{total} • {self._labels['processed']}"
         )

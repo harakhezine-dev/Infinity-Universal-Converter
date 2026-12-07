@@ -42,6 +42,7 @@ class ValidatedOutput:
     target_mtime_ns: int = 0
     target_ctime_ns: int = 0
     target_sha256: str = ""
+    parent_native_identity: tuple[int, int] | None = None
 
 
 class PathValidator:
@@ -319,6 +320,21 @@ class PathValidator:
                     f"Output parent is not a directory: {parent}"
                 )
 
+            parent_native_identity: tuple[int, int] | None = None
+            if os.name == "nt":
+                try:
+                    from app.security.windows_publication import (
+                        get_windows_file_identity,
+                    )
+                    parent_native_identity = get_windows_file_identity(
+                        parent,
+                        expect_directory=True,
+                    )
+                except (OSError, RuntimeError, ValueError) as exc:
+                    raise InvalidOutputPathError(
+                        "Could not securely capture the Windows output-directory identity"
+                    ) from exc
+
             resolved = parent / candidate.name
             try:
                 target_info = resolved.lstat()
@@ -386,6 +402,7 @@ class PathValidator:
                     else 0
                 ),
                 target_sha256=target_sha256,
+                parent_native_identity=parent_native_identity,
             )
         except InvalidOutputPathError:
             raise

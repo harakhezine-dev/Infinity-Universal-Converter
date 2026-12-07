@@ -11,6 +11,7 @@ from app.core.settings import AppSettings
 from app.core.identity import APP_DISPLAY_NAME, APP_ICON_PATH, APP_SHORT_NAME
 from app.ui.application import create_application
 from app.ui.main_window import MainWindow
+from app.ui.theme import AnimatedProgressBar
 
 
 @pytest.fixture(scope="module")
@@ -121,21 +122,55 @@ def test_main_window_runs_real_image_conversion_in_background(qapp, tmp_path):
 
 
 def test_main_window_exposes_pdf_tools_tab(qapp, tmp_path):
-    window = MainWindow(AppSettings(output_directory=str(tmp_path)))
+    window = MainWindow(
+        AppSettings(language="en", output_directory=str(tmp_path))
+    )
     try:
-        assert window.tab_widget.count() == 2
+        assert window.tab_widget.count() == 5
         assert window.tab_widget.widget(1) is window.pdf_tools_panel
         assert window.tab_widget.tabText(1) == "PDF Tools"
-        assert window.pdf_tools_panel.operation_combo.count() == 6
+        assert window.tab_widget.widget(2) is window.office_tools_panel
+        assert window.tab_widget.tabText(2) == "Office Tools"
+        assert window.tab_widget.widget(3) is window.ocr_tools_panel
+        assert window.tab_widget.tabText(3) == "OCR Tools"
+        assert window.tab_widget.widget(4) is window.history_panel
+        assert window.tab_widget.tabText(4) == "History"
+        assert window.pdf_tools_panel.operation_combo.count() == 7
+        assert window.office_tools_panel.output_format_combo.count() == 0
     finally:
         window.close()
 
 
 
 def test_main_window_uses_one_shared_background_conversion_slot(qapp, tmp_path):
-    window = MainWindow(AppSettings(output_directory=str(tmp_path)))
+    window = MainWindow(AppSettings(language="en", output_directory=str(tmp_path)))
     try:
         assert window._thread_pool.maxThreadCount() == 1
         assert window.pdf_tools_panel.thread_pool is window._thread_pool
+        assert window.office_tools_panel.thread_pool is window._thread_pool
+        assert window.ocr_tools_panel.thread_pool is window._thread_pool
     finally:
         window.close()
+
+
+def test_main_window_theme_selector_updates_application_theme(qapp, tmp_path):
+    settings = AppSettings(language="en", theme="system", output_directory=str(tmp_path))
+    window = MainWindow(settings)
+    try:
+        assert window.theme_combo.currentData() == "system"
+        window.theme_combo.setCurrentIndex(window.theme_combo.findData("dark"))
+        assert settings.theme == "dark"
+        assert "#0B1220" in qapp.styleSheet()
+        window.theme_combo.setCurrentIndex(window.theme_combo.findData("light"))
+        assert settings.theme == "light"
+        assert "#F3F6FC" in qapp.styleSheet()
+    finally:
+        window.close()
+
+
+def test_conversion_progress_bar_uses_interruptible_animation(qapp):
+    progress = AnimatedProgressBar()
+    progress.setRange(0, 100)
+    progress.set_animated_value(75)
+    assert progress._value_animation.endValue() == 75
+    progress._value_animation.stop()

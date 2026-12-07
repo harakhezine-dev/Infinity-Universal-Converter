@@ -203,6 +203,40 @@ def test_encrypted_pdf_requires_correct_password(tmp_path):
     assert output.is_file()
 
 
+
+def test_aes_encrypted_pdf_requires_correct_password(tmp_path):
+    source = tmp_path / "aes-locked.pdf"
+    output = tmp_path / "aes-rendered.zip"
+    writer = PdfWriter()
+    writer.add_blank_page(width=72, height=72)
+    writer.encrypt("correct-password", algorithm="AES-256-R5")
+    writer.write(source)
+
+    with pytest.raises(ConversionError, match="password"):
+        run_engine(source, output, operation="render", dpi=72)
+
+    with pytest.raises(ConversionError):
+        run_engine(
+            source,
+            output,
+            operation="render",
+            dpi=72,
+            password="incorrect-password",
+        )
+
+    result = run_engine(
+        source,
+        output,
+        operation="render",
+        dpi=72,
+        password="correct-password",
+    )
+    assert result.bytes_written == output.stat().st_size
+    with zipfile.ZipFile(output) as archive:
+        assert archive.testzip() is None
+        assert "page-0001.png" in archive.namelist()
+
+
 @pytest.mark.parametrize(
     "options",
     [

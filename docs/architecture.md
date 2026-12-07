@@ -18,13 +18,25 @@
 6. Existing outputs are not overwritten unless the request explicitly sets `overwrite=True`.
 7. No concrete PDF, image, Office, or OCR engine is claimed to exist in this phase. Those are added and tested in later phases.
 
-## Current desktop shell
+## Current desktop application
 
-The PySide6 window currently supports selecting files and displaying the selected paths. It does not yet convert files. Conversion actions will only be added after the relevant engine is implemented and covered by tests.
+The PySide6 desktop application exposes five focused workspaces in one window:
+
+- **Image Converter:** PNG, JPEG, WEBP, BMP and TIFF batch conversion.
+- **PDF Tools:** PDF rendering, splitting, page extraction, merging, optimization and image-to-PDF workflows.
+- **Office Tools:** bounded, offline structural text extraction from DOCX, PPTX and XLSX packages.
+- **OCR Tools:** bundled Tesseract 5.5.5 image-to-text and image-to-searchable-PDF workflows for English and Myanmar.
+- **History:** local SQLite job metadata, terminal-record cleanup, retention limits and CSV metadata export.
+
+The shell uses a shared `JobManager`, `ConversionService` and single-slot `QThreadPool` for background work. UI code creates immutable jobs and presents worker signals; it does not invoke conversion engines directly. Inputs are snapshotted and outputs are validated/published by the service.
+
+The visual system supports System, Light and Dark themes, Myanmar-first labels, accessible names and selection states, and short eased progress animations. The interface remains widget-based PySide6; animations are deliberately limited to progress feedback so they do not interfere with conversion throughput or cancellation.
+
+Only workflows listed in the support matrix and backed by engine tests are advertised. Structural Office extraction is not described as layout-preserving conversion, and the synthetic Pyidaungsu OCR corpus is a regression fixture rather than evidence of production accuracy.
 
 ## Dependencies and licensing
 
-The desktop extra pins PySide6 6.12.1 for reproducible CI. PySide6 is available under LGPL/GPL and commercial licensing choices. Before redistribution, the project must include the required notices and license texts, preserve applicable LGPL rights (including replacement/relinking requirements where applicable), and audit every Qt module and bundled binary. “Free to download” does not remove redistribution obligations.
+The desktop extra pins PySide6-Essentials 6.12.1 for reproducible CI. The Essentials wheel contains the QtCore, QtGui, QtWidgets and QtSvg modules currently imported by IUC; the application does not currently require the optional PySide6 Addons, Qt PDF or Qt WebEngine wheels. PySide6-Essentials is available under LGPL/GPL and commercial licensing choices. Before redistribution, the project must include the required notices and license texts, preserve applicable LGPL rights (including replacement/relinking requirements where applicable), and audit every Qt module and bundled binary. “Free to download” does not remove redistribution obligations.
 
 
 ## Phase 3 — raster image conversion
@@ -61,8 +73,8 @@ It is registered by `create_default_engine_registry()` and is invoked through
 
 ## Phase 5 — PDF engine
 
-The PDF engine uses pypdf for document structure operations and pypdfium2/PDFium
-for page rendering. PDF/image operations are invoked only through
+The PDF engine uses pypdf for document structure operations, cryptography for
+AES-encrypted PDF handling and pypdfium2/PDFium for page rendering. PDF/image operations are invoked only through
 `ConversionService`. Multi-input requests are validated and snapshotted
 individually before engine execution; the service enforces a 1 GiB combined
 input ceiling and rejects duplicate file identities or output/input aliases.
@@ -76,6 +88,24 @@ Existing-output overwrite remains disabled on Windows. PDF rewriting may
 invalidate digital signatures or remove unsupported interactive structures;
 the original source is never modified.
 
+## Windows output publication security boundary
+
+Windows publication opens and validates the staged file and destination
+directory as native handles, compares their volume/file identities, rejects
+reparse points, and publishes with no-replace semantics. The final relative
+rename uses `ntdll!NtSetInformationFile` with
+`FileRenameInformation` (information class 10). The ordinary Win32
+`SetFileInformationByHandle` wrapper returned `ERROR_INVALID_PARAMETER`
+for a non-NULL `RootDirectory` on the hosted Windows runner; using the native
+entry point avoids resolving the destination directory again by path.
+
+This native NT entry point is a compatibility-sensitive boundary, not a
+portable Win32 API guarantee. Windows CI covers the current layout and race
+regressions on its hosted runner, but supported Windows 10/11 client builds,
+filesystem variants and independent security review remain release gates.
+There is deliberately no unsafe path-based fallback. If native publication
+fails, the conversion fails closed and does not overwrite an existing target.
+
 
 ## Phase 5 — PDF Tools UI
 
@@ -86,6 +116,10 @@ the original source is never modified.
   validated and copied into private snapshots by ConversionService.
 - PDF passwords are supplied only in worker-owned ephemeral options; they are
   not stored in ConversionJob or SettingsStore and are cleared after use.
+- The desktop dependency set includes pypdf 7.2.0, cryptography 51.0.1,
+  cffi 2.1.1 and pycparser 3.12 so AES-encrypted PDF operations are supported;
+  the packaged runtime tests both
+  password validation and AES-256-R5 rendering.
 - PDF render and split operations publish ZIP packages containing numbered
   outputs and a manifest.
 - Lossless optimization reports actual input/output byte sizes; it does not

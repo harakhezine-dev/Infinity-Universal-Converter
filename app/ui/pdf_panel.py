@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMessageBox,
-    QProgressBar,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -31,6 +30,7 @@ from app.jobs import JobManager
 from app.models.contracts import ConversionJob
 from app.services.conversion_service import ConversionService
 from app.workers import ConversionBatchWorker
+from app.ui.theme import AnimatedProgressBar
 
 _PDF_EXTENSIONS = {".pdf"}
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
@@ -41,6 +41,7 @@ _OPERATIONS = (
     ("PDF → Merge files", "merge"),
     ("PDF → Optimize (lossless)", "compress"),
     ("Images → Multi-page PDF", "images_to_pdf"),
+    ("PDF → Searchable PDF (OCR)", "ocr_pdf"),
 )
 
 
@@ -63,6 +64,9 @@ class PdfToolsPanel(QWidget):
         self._active_worker: ConversionBatchWorker | None = None
         self._active_jobs: list[str] = []
         self._job_items: dict[str, list[QListWidgetItem]] = {}
+        # Runtime-only operation labels keep history storage free of options
+        # (including ephemeral secrets) while preserving completion reporting.
+        self._job_operations: dict[str, str] = {}
         self.setAcceptDrops(True)
         self._my = settings.language == "my"
         self._labels = {
@@ -81,6 +85,11 @@ class PdfToolsPanel(QWidget):
             "quality": "Quality" if self._my else "Quality",
             "background": "နောက်ခံအရောင်" if self._my else "Background color",
             "password": "PDF Password (မသိမ်းဆည်းပါ)" if self._my else "PDF password (not saved)",
+            "ocr_language": "OCR ဘာသာစကား" if self._my else "OCR language",
+            "psm": "စာမျက်နှာဖွဲ့စည်းပုံ" if self._my else "Page segmentation",
+            "ocr_both": "မြန်မာ + English" if self._my else "Myanmar + English",
+            "ocr_mya": "မြန်မာ",
+            "ocr_eng": "English",
             "start": "စတင်မည်" if self._my else "Start",
             "cancel": "ပယ်ဖျက်ရန်" if self._my else "Cancel",
             "empty": "PDF သို့မဟုတ် Image ဖိုင်များထည့်ပါ" if self._my else "Add PDF or image files",
@@ -186,10 +195,39 @@ class PdfToolsPanel(QWidget):
         self.password_edit.setMaxLength(1024)
         self.password_edit.setAccessibleName(self._labels["password"])
         form.addRow(self._labels["password"], self.password_edit)
+
+        self.ocr_language_combo = QComboBox()
+        self.ocr_language_combo.addItem(self._labels["ocr_both"], "eng+mya")
+        self.ocr_language_combo.addItem(self._labels["ocr_mya"], "mya")
+        self.ocr_language_combo.addItem(self._labels["ocr_eng"], "eng")
+        self.ocr_language_combo.setAccessibleName(self._labels["ocr_language"])
+        form.addRow(self._labels["ocr_language"], self.ocr_language_combo)
+        self.psm_combo = QComboBox()
+        self.psm_combo.setAccessibleName(self._labels["psm"])
+        for label, value in (
+            (("အလိုအလျောက် OSD (1)" if self._my else "Auto + OSD (1)"), 1),
+            (("အလိုအလျောက် (3)" if self._my else "Auto (3)"), 3),
+            (("ကော်လံ (4)" if self._my else "Column (4)"), 4),
+            (("ဒေါင်လိုက် (5)" if self._my else "Vertical block (5)"), 5),
+            (("စာပိုဒ် (6)" if self._my else "Block (6)"), 6),
+            (("စာကြောင်း (7)" if self._my else "Single line (7)"), 7),
+            (("နေရာကွက် (11) • အကြံပြု" if self._my else "Sparse text (11) • Recommended"), 11),
+            (("Sparse + OSD (12)" if self._my else "Sparse + OSD (12)"), 12),
+            (("Raw line (13)" if self._my else "Raw line (13)"), 13),
+        ):
+            self.psm_combo.addItem(label, value)
+        self.psm_combo.setCurrentIndex(self.psm_combo.findData(11))
+        self.psm_combo.setToolTip(
+            "Synthetic Pyidaungsu corpus မှ CER အနည်းဆုံးရရှိသော စတင်ရွေးချယ်မှုဖြစ်သည်။ လက်တွေ့ PDF များအတွက် အခြား PSM များကိုလည်း စမ်းသပ်ပါ။"
+            if self._my
+            else "Lowest CER on the synthetic Pyidaungsu corpus. Real PDFs may need a different PSM; compare modes when necessary."
+        )
+        form.addRow(self._labels["psm"], self.psm_combo)
         root.addWidget(group)
 
         footer = QHBoxLayout()
         self.start_button = QPushButton(self._labels["start"])
+        self.start_button.setObjectName("primaryButton")
         self.cancel_button = QPushButton(self._labels["cancel"])
         self.start_button.setMinimumHeight(42)
         self.cancel_button.setMinimumHeight(42)
@@ -199,7 +237,7 @@ class PdfToolsPanel(QWidget):
         self.start_button.clicked.connect(self._start)
         self.cancel_button.clicked.connect(self.cancel_active_jobs)
 
-        self.progress_bar = QProgressBar()
+        self.progress_bar = AnimatedProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_label = QLabel(self._labels["ready"])
@@ -219,20 +257,23 @@ class PdfToolsPanel(QWidget):
     def _sync_operation_controls(self) -> None:
         operation = self._operation()
         busy = self._active_worker is not None
-        page_operation = operation in {"render", "split", "extract"}
+        page_operation = operation in {"render", "split", "extract", "ocr_pdf"}
         render_operation = operation == "render"
         images_operation = operation == "images_to_pdf"
+        ocr_operation = operation == "ocr_pdf"
         self.all_pages_checkbox.setEnabled(page_operation and not busy)
         page_fields = page_operation and not self.all_pages_checkbox.isChecked() and not busy
         self.page_start_spin.setEnabled(page_fields)
         self.page_end_spin.setEnabled(page_fields)
-        self.dpi_spin.setEnabled((render_operation or images_operation) and not busy)
+        self.dpi_spin.setEnabled((render_operation or images_operation or ocr_operation) and not busy)
         self.image_format_combo.setEnabled(render_operation and not busy)
         quality_enabled = (
             render_operation and self.image_format_combo.currentData() in {"jpg", "webp"}
         ) or images_operation
         self.quality_spin.setEnabled(quality_enabled and not busy)
         self.background_edit.setEnabled(images_operation and not busy)
+        self.ocr_language_combo.setEnabled(ocr_operation and not busy)
+        self.psm_combo.setEnabled(ocr_operation and not busy)
         self.password_edit.setEnabled(not busy)
 
     def _add_files(self, file_names: list[str] | tuple[str, ...]) -> int:
@@ -332,8 +373,11 @@ class PdfToolsPanel(QWidget):
         self.settings.output_directory = str(output_folder)
 
         options: dict[str, object] = {"operation": operation}
-        if operation in {"render", "images_to_pdf"}:
+        if operation in {"render", "images_to_pdf", "ocr_pdf"}:
             options["dpi"] = self.dpi_spin.value()
+        if operation == "ocr_pdf":
+            options["languages"] = str(self.ocr_language_combo.currentData())
+            options["psm"] = int(self.psm_combo.currentData())
         if operation == "render":
             image_format = str(self.image_format_combo.currentData())
             options["image_format"] = image_format
@@ -343,7 +387,7 @@ class PdfToolsPanel(QWidget):
             options["quality"] = self.quality_spin.value()
             options["background"] = self.background_edit.text().strip()
 
-        if operation in {"render", "split", "extract"} and not self.all_pages_checkbox.isChecked():
+        if operation in {"render", "split", "extract", "ocr_pdf"} and not self.all_pages_checkbox.isChecked():
             start_page = self.page_start_spin.value()
             end_page = self.page_end_spin.value()
             if end_page and end_page < start_page:
@@ -372,6 +416,7 @@ class PdfToolsPanel(QWidget):
                 "split": "_split",
                 "extract": "_pages",
                 "compress": "_optimized",
+                "ocr_pdf": "_searchable",
             }[operation]
             for source in paths:
                 output = self._unique_output_path(
@@ -397,6 +442,10 @@ class PdfToolsPanel(QWidget):
             return
 
         self._active_jobs = [job.job_id for job in jobs]
+        operation = self._operation()
+        self._job_operations = {
+            job.job_id: operation for job in jobs
+        }
         self._job_items.clear()
         if len(jobs) == 1 and len(self._selected_paths()) > 1:
             items = [self.file_list.item(i) for i in range(self.file_list.count())]
@@ -459,7 +508,8 @@ class PdfToolsPanel(QWidget):
         output_file = Path(output_path)
         tooltip = output_path
         label = f"Completed · {output_file.name}"
-        if job.options.get("operation") == "compress":
+        operation = self._job_operations.get(job_id) or job.options.get("operation")
+        if operation == "compress":
             input_bytes = job.input_path.stat().st_size
             output_bytes = output_file.stat().st_size
             delta = output_bytes - input_bytes
@@ -490,12 +540,13 @@ class PdfToolsPanel(QWidget):
         self.progress_label.setText(self._labels["cancelled"])
 
     def _on_progress(self, completed: int, total: int) -> None:
-        self.progress_bar.setValue(int(completed * 100 / total) if total else 0)
+        self.progress_bar.set_animated_value(int(completed * 100 / total) if total else 0)
         self.progress_label.setText(f"{completed}/{total} {self._labels['processed']}")
 
     def _on_finished(self) -> None:
         self._active_worker = None
         self._active_jobs = []
+        self._job_operations.clear()
         self._update_controls()
         self.progress_label.setText(self._labels["batch_done"])
 

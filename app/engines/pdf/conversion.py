@@ -89,6 +89,31 @@ class PdfConversionEngine(BaseConversionEngine):
     def supported_output_formats(self) -> frozenset[str]:
         return PDF_OUTPUT_FORMATS
 
+    def can_convert_request(
+        self,
+        input_format: str,
+        output_format: str,
+        options: dict[str, Any] | None = None,
+    ) -> bool:
+        """Yield raster-to-PDF to OCR only for an explicit OCR operation."""
+        source = input_format.strip().lower().lstrip(".")
+        target = output_format.strip().lower().lstrip(".")
+        if (
+            source in PDF_IMAGE_FORMATS
+            and target == "pdf"
+            and isinstance(options, dict)
+            and options.get("operation") == "ocr"
+        ):
+            return False
+        if (
+            source == "pdf"
+            and target == "pdf"
+            and isinstance(options, dict)
+            and options.get("operation") == "ocr_pdf"
+        ):
+            return False
+        return super().can_convert_request(source, target, options)
+
     @staticmethod
     def _dependencies() -> tuple[Any, Any, Any, Any, Any]:
         try:
