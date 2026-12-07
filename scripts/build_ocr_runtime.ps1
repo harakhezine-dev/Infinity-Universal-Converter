@@ -155,11 +155,13 @@ foreach ($Repository in @(
         Path = $DataRoot
         Url = "https://github.com/tesseract-ocr/tessdata_fast.git"
         Commit = $TessdataFastCommit
+        Files = @("eng.traineddata", "osd.traineddata", "LICENSE")
     },
     @{
         Path = $BestDataRoot
         Url = "https://github.com/tesseract-ocr/tessdata_best.git"
         Commit = $TessdataBestCommit
+        Files = @("mya.traineddata", "LICENSE")
     }
 )) {
     New-Item -ItemType Directory -Force -Path $Repository.Path | Out-Null
@@ -170,10 +172,10 @@ foreach ($Repository in @(
         "origin", $Repository.Commit
     )
     Invoke-Native -File git -Arguments @("-C", $Repository.Path, "sparse-checkout", "init", "--no-cone")
-    Invoke-Native -File git -Arguments @(
-        "-C", $Repository.Path, "sparse-checkout", "set", "--no-cone",
-        "eng.traineddata", "mya.traineddata", "osd.traineddata", "LICENSE"
-    )
+    $SparseCheckoutArguments = @(
+        "-C", $Repository.Path, "sparse-checkout", "set", "--no-cone"
+    ) + @($Repository.Files)
+    Invoke-Native -File git -Arguments $SparseCheckoutArguments
     Invoke-Native -File git -Arguments @("-C", $Repository.Path, "checkout", "--detach", "FETCH_HEAD")
     $ActualCommit = (& git -C $Repository.Path rev-parse HEAD).Trim()
     if ($LASTEXITCODE -ne 0 -or $ActualCommit -ne $Repository.Commit) {
