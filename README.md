@@ -111,8 +111,6 @@ The following release work remains incomplete:
   embedded objects and Office round-trip writing. Current Office support is
   limited to structural text extraction into the output formats listed above.
 - OCR of existing multi-page PDF files and human-reviewed Myanmar OCR accuracy validation on representative railway/business scans remain incomplete. Current image OCR uses the bundled pinned Tesseract runtime and a synthetic Pyidaungsu reference corpus; CI checks the engine and reports observed similarity but does not establish production accuracy.
-- OCR of existing multi-page PDF files, plus representative Myanmar document
-  accuracy validation, remain incomplete.
 - The built-in text engine currently supports only the five operations listed
   above; it does not claim arbitrary TXT/CSV/Markdown round-trip conversion.
 - Age-based history retention, history filtering and broader history recovery/
