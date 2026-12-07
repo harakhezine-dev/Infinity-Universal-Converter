@@ -32,7 +32,7 @@ def test_generates_synthetic_myanmar_office_reference_images(tmp_path):
     manifest = generate_corpus(output_dir=output)
 
     assert manifest["synthetic"] is True
-    assert len(manifest["cases"]) == 3
+    assert len(manifest["cases"]) == 5
     assert set(manifest["font_families"]) == {"regular", "bold", "numbers"}
     for case in manifest["cases"]:
         image_path = output / case["image"]
@@ -50,4 +50,6 @@ def test_generates_synthetic_myanmar_office_reference_images(tmp_path):
         "myanmar-office-letter",
         "myanmar-numbers",
         "mixed-myanmar-english",
+        "wagon-application",
+        "goods-statistics",
     ]
