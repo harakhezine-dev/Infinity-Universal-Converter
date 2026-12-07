@@ -205,6 +205,7 @@ class PdfToolsPanel(QWidget):
         self.psm_combo = QComboBox()
         self.psm_combo.setAccessibleName(self._labels["psm"])
         for label, value in (
+            ("Auto + OSD (1)", 1),
             ("Auto (3)", 3),
             ("Column (4)", 4),
             ("Vertical block (5)", 5),
