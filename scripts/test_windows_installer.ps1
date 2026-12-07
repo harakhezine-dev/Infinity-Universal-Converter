@@ -66,7 +66,10 @@ try {
     $env:QT_QPA_PLATFORM = "offscreen"
     $diagnostics = Join-Path $env:TEMP "IUC-package-smoke-error.log"
     Remove-Item -LiteralPath $diagnostics -Force -ErrorAction SilentlyContinue
-    Write-Host "Running frozen application Qt/image/PDFium smoke test..."
+    $ocrReport = Join-Path $runnerTemp "IUC-OCR-reference-report.json"
+    Remove-Item -LiteralPath $ocrReport -Force -ErrorAction SilentlyContinue
+    $env:IUC_OCR_REPORT = $ocrReport
+    Write-Host "Running frozen application Qt/image/PDFium/OCR smoke test..."
     $smokeProcess = Start-Process -FilePath $exe -ArgumentList @("--smoke-test") -Wait -PassThru
     if ($smokeProcess.ExitCode -ne 0) {
         if (Test-Path -LiteralPath $diagnostics -PathType Leaf) {
