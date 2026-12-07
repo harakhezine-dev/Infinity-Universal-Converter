@@ -49,6 +49,7 @@ _TRANSLATIONS = {
         "theme_system": "စနစ်အတိုင်း",
         "theme_light": "အလင်းရောင်",
         "theme_dark": "အမှောင်",
+        "reduce_motion": "လှုပ်ရှားမှု လျှော့ရန်",
         "add_files": "ပုံဖိုင်များထည့်ရန်",
         "remove": "ရွေးထားသည်ကို ဖယ်ရှားရန်",
         "clear": "Queue ရှင်းရန်",
@@ -84,6 +85,7 @@ _TRANSLATIONS = {
         "theme_system": "System",
         "theme_light": "Light",
         "theme_dark": "Dark",
+        "reduce_motion": "Reduce motion",
         "add_files": "Add images",
         "remove": "Remove selected",
         "clear": "Clear queue",
@@ -192,8 +194,17 @@ class MainWindow(QMainWindow):
         self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(self.settings.theme)))
         self.theme_combo.setMinimumWidth(140)
         self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
+        self.reduce_motion_checkbox = QCheckBox(self._labels["reduce_motion"])
+        self.reduce_motion_checkbox.setAccessibleName(self._labels["reduce_motion"])
+        self.reduce_motion_checkbox.setToolTip(
+            "Turn off interface transitions and progress animation."
+            if self.settings.language == "en"
+            else "စာမျက်နှာကူးပြောင်းမှုနှင့် Progress animation များကို ပိတ်ထားမည်။"
+        )
+        self.reduce_motion_checkbox.setChecked(self.settings.reduce_motion)
         theme_controls.addWidget(theme_label)
         theme_controls.addWidget(self.theme_combo)
+        theme_controls.addWidget(self.reduce_motion_checkbox)
         header.addLayout(theme_controls)
         layout.addLayout(header)
 
@@ -278,6 +289,7 @@ class MainWindow(QMainWindow):
         self.progress_bar = AnimatedProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
+        self.progress_bar.set_reduced_motion(self.settings.reduce_motion)
         self.progress_bar.setAccessibleName("Batch conversion progress")
         self.progress_label = QLabel(self._labels["ready"])
         self.progress_label.setObjectName("conversionStatus")
@@ -291,6 +303,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.progress_label)
 
         self.tab_widget = AnimatedTabWidget()
+        self.tab_widget.set_reduced_motion(self.settings.reduce_motion)
         self.tab_widget.setDocumentMode(True)
         self.tab_widget.setAccessibleName("Infinity Universal Converter workspace")
         self.tab_widget.tabBar().setMovable(False)
@@ -338,6 +351,7 @@ class MainWindow(QMainWindow):
         )
         self.tab_widget.currentChanged.connect(self._on_tab_changed)
         self.setCentralWidget(self.tab_widget)
+        self.reduce_motion_checkbox.toggled.connect(self._on_reduce_motion_changed)
         self._workspace_shortcuts: dict[str, QShortcut] = {}
         self._configure_tab_accessibility()
         self._install_workspace_shortcuts()
@@ -352,6 +366,11 @@ class MainWindow(QMainWindow):
         application = QApplication.instance()
         if application is not None:
             apply_theme(application, theme)
+
+    def _on_reduce_motion_changed(self, enabled: bool) -> None:
+        self.settings.reduce_motion = bool(enabled)
+        self.tab_widget.set_reduced_motion(enabled)
+        self.progress_bar.set_reduced_motion(enabled)
 
     def _on_tab_changed(self, index: int) -> None:
         if self.tab_widget.widget(index) is self.history_panel:
