@@ -67,6 +67,7 @@ MIB = 1024 * 1024
         f"{MAX_PDF_PAGES:,} pages",
         f"{MAX_RENDER_PAGE_PIXELS:,} pixels/page",
         f"{MAX_RENDER_TOTAL_PIXELS:,} total render pixels",
+        f"{MAX_ZIP_OUTPUT_BYTES // (1024 ** 3)} GiB image-payload ceiling",
         f"{MAX_IMAGE_TO_PDF_TOTAL_PIXELS:,} combined pixels",
         f"{MAX_PDF_INPUT_FILES} input files",
         f"{MAX_PDF_MERGE_PAGES:,} merged pages",
