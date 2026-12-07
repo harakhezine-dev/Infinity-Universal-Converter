@@ -672,6 +672,12 @@ class ConversionService:
                 try:
                     if request.cancellation_check is not None:
                         request.cancellation_check()
+                    # Atomically make cancellation non-effective before the
+                    # irreversible no-replace publication step. This closes
+                    # the race where a late cancel marks a committed output
+                    # as CANCELLED before the worker records completion.
+                    if request.commit_start is not None:
+                        request.commit_start()
                     self._publish_output(
                         staged_output,
                         staging_directory,
