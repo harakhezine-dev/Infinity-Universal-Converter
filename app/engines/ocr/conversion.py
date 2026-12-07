@@ -333,7 +333,7 @@ class OCRConversionEngine(BaseConversionEngine):
             raise ConversionError(
                 "OCR languages must be eng, mya or eng+mya"
             )
-        psm = options.get("psm", 3)
+        psm = options.get("psm", 11)
         if (
             isinstance(psm, bool)
             or not isinstance(psm, int)
