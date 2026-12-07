@@ -378,6 +378,7 @@ def test_ocr_runtime_manifest_checks_all_required_core_hashes(tmp_path):
         "tesseract.exe": b"binary",
         "tessdata/eng.traineddata": b"eng",
         "tessdata/mya.traineddata": b"mya",
+        "tessdata/osd.traineddata": b"osd",
         "tessdata/configs/pdf": b"pdf config",
         "tessdata/configs/txt": b"txt config",
     }
@@ -449,7 +450,8 @@ def test_ocr_runtime_manifest_rejects_modified_language_data(tmp_path):
             "version": "5.5.5",
             "architecture": "x64",
             "languages": ["eng", "mya"],
-            "model_variants": {"eng": "fast", "mya": "best"},
+            "auxiliary_languages": ["osd"],
+            "model_variants": {"eng": "fast", "mya": "best", "osd": "fast"},
             "files": {
                 name: {
                     "sha256": hashlib.sha256((runtime.root / name).read_bytes()).hexdigest(),
@@ -459,6 +461,7 @@ def test_ocr_runtime_manifest_rejects_modified_language_data(tmp_path):
                     "tesseract.exe",
                     "tessdata/eng.traineddata",
                     "tessdata/mya.traineddata",
+                    "tessdata/osd.traineddata",
                     "tessdata/configs/pdf",
                     "tessdata/configs/txt",
                 )
