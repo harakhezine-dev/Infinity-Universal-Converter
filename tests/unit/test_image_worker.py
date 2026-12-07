@@ -26,6 +26,8 @@ class FakeConversionService:
             request.cancellation_check()
         if self.fail:
             raise ConversionError("controlled conversion failure")
+        if request.commit_start is not None:
+            request.commit_start()
         request.output_path.parent.mkdir(parents=True, exist_ok=True)
         request.output_path.write_bytes(b"converted")
         if request.cancellation_check is not None:
@@ -136,9 +138,15 @@ def test_worker_keeps_completed_result_when_cancel_arrives_after_publish(tmp_pat
 
     class LateCancelService:
         def convert(self, request):
+            request.commit_start()
             request.output_path.parent.mkdir(parents=True, exist_ok=True)
             request.output_path.write_bytes(b"published")
-            token.request_cancel()
+            # Simulate a UI cancel after the service has crossed its
+            # irreversible publication barrier but before the worker records
+            # completion. The manager must leave the running job untouched.
+            late_cancelled_job = manager.cancel_job(jobs[0].job_id)
+            assert late_cancelled_job.status is JobStatus.RUNNING
+            assert not token.is_cancelled
             return type(
                 "Result",
                 (),
