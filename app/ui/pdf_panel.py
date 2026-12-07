@@ -89,7 +89,6 @@ class PdfToolsPanel(QWidget):
             "ocr_both": "မြန်မာ + English" if self._my else "Myanmar + English",
             "ocr_mya": "မြန်မာ",
             "ocr_eng": "English",
-            "skip_text": "စာသားရှိပြီးသား စာမျက်နှာများကို မပြောင်းပါ" if self._my else "Skip pages that already contain text",
             "start": "စတင်မည်" if self._my else "Start",
             "cancel": "ပယ်ဖျက်ရန်" if self._my else "Cancel",
             "empty": "PDF သို့မဟုတ် Image ဖိုင်များထည့်ပါ" if self._my else "Add PDF or image files",
@@ -202,9 +201,6 @@ class PdfToolsPanel(QWidget):
         self.ocr_language_combo.addItem(self._labels["ocr_eng"], "eng")
         self.ocr_language_combo.setAccessibleName(self._labels["ocr_language"])
         form.addRow(self._labels["ocr_language"], self.ocr_language_combo)
-        self.skip_text_pages_checkbox = QCheckBox(self._labels["skip_text"])
-        self.skip_text_pages_checkbox.setChecked(True)
-        form.addRow("", self.skip_text_pages_checkbox)
         root.addWidget(group)
 
         footer = QHBoxLayout()
@@ -255,7 +251,6 @@ class PdfToolsPanel(QWidget):
         self.quality_spin.setEnabled(quality_enabled and not busy)
         self.background_edit.setEnabled(images_operation and not busy)
         self.ocr_language_combo.setEnabled(ocr_operation and not busy)
-        self.skip_text_pages_checkbox.setEnabled(ocr_operation and not busy)
         self.password_edit.setEnabled(not busy)
 
     def _add_files(self, file_names: list[str] | tuple[str, ...]) -> int:
@@ -360,7 +355,6 @@ class PdfToolsPanel(QWidget):
         if operation == "ocr_pdf":
             options["languages"] = str(self.ocr_language_combo.currentData())
             options["psm"] = 6
-            options["skip_text_pages"] = self.skip_text_pages_checkbox.isChecked()
         if operation == "render":
             image_format = str(self.image_format_combo.currentData())
             options["image_format"] = image_format
