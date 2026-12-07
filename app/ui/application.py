@@ -20,6 +20,7 @@ from app.core.identity import (
     APP_ICON_PATH,
 )
 from app.ui.main_window import MainWindow
+from app.ui.fonts import load_bundled_fonts
 
 
 def create_application(argv: Sequence[str] | None = None) -> QApplication:
@@ -32,6 +33,13 @@ def create_application(argv: Sequence[str] | None = None) -> QApplication:
     application.setOrganizationName(APP_ORGANIZATION_NAME)
     if APP_ICON_PATH.is_file():
         application.setWindowIcon(QIcon(str(APP_ICON_PATH)))
+    try:
+        load_bundled_fonts(application)
+    except Exception:
+        logging.getLogger("infinity_converter").exception(
+            "The bundled Pyidaungsu font family could not be loaded; "
+            "Myanmar glyph rendering may be incomplete"
+        )
     return application
 
 
