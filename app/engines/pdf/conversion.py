@@ -105,6 +105,13 @@ class PdfConversionEngine(BaseConversionEngine):
             and options.get("operation") == "ocr"
         ):
             return False
+        if (
+            source == "pdf"
+            and target == "pdf"
+            and isinstance(options, dict)
+            and options.get("operation") == "ocr_pdf"
+        ):
+            return False
         return super().can_convert_request(source, target, options)
 
     @staticmethod
