@@ -45,9 +45,11 @@ tests, packaged-application tests, and Windows client acceptance evidence.
 - [x] Windows CI regression tests pass for pinned-directory publication,
       existing-destination preservation, parent-directory replacement and
       parent-identity mismatch on the hosted Windows runner.
-- [ ] Extend Windows race coverage to staged-file substitution, reparse points,
-      access-denied/locked paths, cleanup failures and additional supported
-      Windows client builds.
+- [x] Windows CI regression coverage passes for staged-file substitution,
+      staged-file reparse-point rejection and destination-parent reparse-point
+      rejection on the hosted Windows runner.
+- [ ] Extend Windows race coverage to access-denied/locked paths, cleanup
+      failures and additional supported Windows client builds.
 - [ ] Add limits and adversarial tests for ZIP/XML package bombs, malformed
       Office documents, oversized PDFs, image decompression bombs and OCR inputs.
 - [ ] Verify temporary files are private, uniquely named, cleaned after success,
@@ -107,7 +109,9 @@ layout/rendering engine.
 - [ ] Disable macros, external links, remote templates, external entities and
       network access in document-processing subprocesses.
 - [ ] Bundle eng and mya models, required Myanmar/Unicode fonts and all
-      configuration data; display model/font versions in diagnostics.
+      configuration data; display model/font versions in diagnostics. The
+      inspected 3.0.0 Windows portable artifact currently contains no TTF/OTF/TTC
+      font files, so Myanmar font coverage is not yet self-contained.
 - [ ] Do not silently fall back to a system-installed engine. If a required
       bundled payload is missing or corrupt, fail with a repairable diagnostic.
 - [ ] Include native dependency inventory, SHA-256 manifest and notices for
