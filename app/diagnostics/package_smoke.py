@@ -404,7 +404,14 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 "myanmar_unicode_detected": True,
                 "characters": len(scanned_text),
             }
-            (Path(tempfile.gettempdir()) / "IUC-OCR-reference-report.json").write_text(
+            report_path = Path(
+                os.environ.get(
+                    "IUC_OCR_REPORT",
+                    str(Path(tempfile.gettempdir()) / "IUC-OCR-reference-report.json"),
+                )
+            )
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text(
                 json.dumps(ocr_reference_report, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
