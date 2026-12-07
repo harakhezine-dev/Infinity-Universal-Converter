@@ -10,6 +10,13 @@ pytest.importorskip("pypdfium2")
 pytest.importorskip("PIL")
 
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import (
+    ArrayObject,
+    DictionaryObject,
+    NameObject,
+    NumberObject,
+    TextStringObject,
+)
 
 from app.core.errors import ConversionError, OutputExistsError
 from app.engines.base import ConversionRequest
@@ -151,6 +158,43 @@ def test_pdf_ocr_cancellation_never_leaves_partial_output(tmp_path):
 
     assert not output.exists()
     assert fake.calls == []
+
+
+
+def test_pdf_ocr_does_not_copy_source_page_annotations_or_actions(tmp_path):
+    source = tmp_path / "source-with-link.pdf"
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    writer.add_annotation(
+        page_number=0,
+        annotation=DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Annot"),
+                NameObject("/Subtype"): NameObject("/Link"),
+                NameObject("/Rect"): ArrayObject(
+                    [NumberObject(0), NumberObject(0), NumberObject(120), NumberObject(40)]
+                ),
+                NameObject("/A"): DictionaryObject(
+                    {
+                        NameObject("/S"): NameObject("/URI"),
+                        NameObject("/URI"): TextStringObject("https://example.invalid/"),
+                    }
+                ),
+            }
+        ),
+    )
+    writer.write(source)
+    original = PdfReader(source)
+    assert "/Annots" in original.pages[0]
+    original.close()
+
+    output = tmp_path / "sanitized-searchable.pdf"
+    engine = PdfOCRConversionEngine(FakeOCR())
+    engine.convert(_request(source, output))
+
+    sanitized = PdfReader(output)
+    assert "/Annots" not in sanitized.pages[0]
+    sanitized.close()
 
 
 def test_pdf_ocr_never_overwrites_an_existing_output(tmp_path):
