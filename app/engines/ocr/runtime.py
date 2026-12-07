@@ -106,7 +106,7 @@ class TesseractRuntime:
             raise ConversionError("The bundled OCR runtime architecture is not supported")
 
         model_variants = manifest.get("model_variants")
-        if model_variants != {"eng": "fast", "mya": "best"}:
+        if model_variants != {"eng": "fast", "mya": "best", "osd": "fast"}:
             raise ConversionError("The bundled OCR language model variants are not approved")
 
         files = manifest.get("files")
@@ -117,6 +117,7 @@ class TesseractRuntime:
             "tesseract.exe",
             "tessdata/eng.traineddata",
             "tessdata/mya.traineddata",
+            "tessdata/osd.traineddata",
             "tessdata/configs/pdf",
             "tessdata/configs/txt",
         }
