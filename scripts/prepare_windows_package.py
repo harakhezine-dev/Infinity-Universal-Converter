@@ -376,7 +376,7 @@ def collect_runtime_licenses() -> dict[str, object]:
 
 def _git_blob_sha1(payload: bytes) -> str:
     """Return a Git SHA-1 blob ID for the pinned upstream font object."""
-    header = f"blob {len(payload)}\\0".encode("ascii")
+    header = f"blob {len(payload)}\0".encode("ascii")
     return hashlib.sha1(header + payload).hexdigest()
 
 
@@ -446,7 +446,7 @@ def prepare_runtime_fonts() -> dict[str, object]:
         ):
             raise RuntimeError(f"Unsafe Pyidaungsu license notice: {relative_source}")
         payload = source.read_bytes()
-        if not payload or b"\\x00" in payload:
+        if not payload or b"\x00" in payload:
             raise RuntimeError(f"Invalid Pyidaungsu license notice: {relative_source}")
         (license_root / filename).write_bytes(payload)
         copied_notices.append(f"Pyidaungsu/{filename}")
