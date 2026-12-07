@@ -35,7 +35,11 @@ def create_application(argv: Sequence[str] | None = None) -> QApplication:
         application.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     try:
         load_bundled_fonts(application)
-    except Exception:
+    except Exception as exc:
+        application.setProperty(
+            "iucBundledFontLoadError",
+            "The packaged Pyidaungsu font set could not be loaded.",
+        )
         logging.getLogger("infinity_converter").exception(
             "The bundled Pyidaungsu font family could not be loaded; "
             "Myanmar glyph rendering may be incomplete"
