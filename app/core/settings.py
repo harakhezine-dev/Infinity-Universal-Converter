@@ -26,6 +26,7 @@ class AppSettings:
     schema_version: int = SETTINGS_SCHEMA_VERSION
     language: str = "my"
     theme: str = "system"
+    reduce_motion: bool = False
     recent_files_limit: int = 20
     remember_recent_files: bool = True
     output_directory: str | None = None
@@ -35,6 +36,7 @@ class AppSettings:
     def from_dict(cls, raw: dict[str, Any]) -> "AppSettings":
         language = raw.get("language", "my")
         theme = raw.get("theme", "system")
+        reduce_motion = raw.get("reduce_motion", False)
         recent_limit = raw.get("recent_files_limit", 20)
         remember_recent = raw.get("remember_recent_files", True)
         output_directory = raw.get("output_directory")
@@ -45,6 +47,8 @@ class AppSettings:
             raise SettingsError(f"Unsupported language setting: {language!r}")
         if not isinstance(theme, str) or theme not in SUPPORTED_THEMES:
             raise SettingsError(f"Unsupported theme setting: {theme!r}")
+        if not isinstance(reduce_motion, bool):
+            raise SettingsError("reduce_motion must be a boolean")
         if isinstance(recent_limit, bool) or not isinstance(recent_limit, int):
             raise SettingsError("recent_files_limit must be an integer")
         if not 0 <= recent_limit <= 100:
@@ -74,6 +78,7 @@ class AppSettings:
             schema_version=schema_version,
             language=language,
             theme=theme,
+            reduce_motion=reduce_motion,
             recent_files_limit=recent_limit,
             remember_recent_files=remember_recent,
             output_directory=output_directory,
