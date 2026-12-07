@@ -98,6 +98,7 @@ def _runtime(tmp_path: Path) -> TesseractRuntime:
     executable.write_bytes(b"test executable placeholder")
     (tessdata / "eng.traineddata").write_bytes(b"english test model")
     (tessdata / "mya.traineddata").write_bytes(b"myanmar test model")
+    (tessdata / "osd.traineddata").write_bytes(b"orientation test model")
     configs = tessdata / "configs"
     configs.mkdir()
     (configs / "pdf").write_text("test PDF config", encoding="utf-8")
@@ -394,7 +395,8 @@ def test_ocr_runtime_manifest_checks_all_required_core_hashes(tmp_path):
             "version": "5.5.5",
             "architecture": "x64",
             "languages": ["eng", "mya"],
-            "model_variants": {"eng": "fast", "mya": "best"},
+            "auxiliary_languages": ["osd"],
+            "model_variants": {"eng": "fast", "mya": "best", "osd": "fast"},
             "files": entries,
         }),
         encoding="utf-8",
@@ -416,6 +418,7 @@ def test_ocr_runtime_manifest_rejects_unapproved_model_variants(tmp_path):
             "tesseract.exe",
             "tessdata/eng.traineddata",
             "tessdata/mya.traineddata",
+            "tessdata/osd.traineddata",
             "tessdata/configs/pdf",
             "tessdata/configs/txt",
         )
@@ -425,7 +428,8 @@ def test_ocr_runtime_manifest_rejects_unapproved_model_variants(tmp_path):
         "version": "5.5.5",
         "architecture": "x64",
         "languages": ["eng", "mya"],
-        "model_variants": {"eng": "fast", "mya": "fast"},
+        "auxiliary_languages": ["osd"],
+        "model_variants": {"eng": "fast", "mya": "fast", "osd": "fast"},
         "files": files,
     }
     (runtime.root / "runtime-manifest.json").write_text(
