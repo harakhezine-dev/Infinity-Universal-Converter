@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.settings import AppSettings
+from app.core.limits import MAX_BATCH_FILES
 from app.jobs import JobManager
 from app.models.contracts import ConversionJob
 from app.services.conversion_service import ConversionService
@@ -286,7 +287,7 @@ class OfficeToolsPanel(QWidget):
         paths = self._selected_paths()
         if not paths:
             raise ValueError(self._labels["no_files"])
-        if len(paths) > 51:
+        if len(paths) > MAX_BATCH_FILES:
             raise ValueError(self._labels["too_many"])
         extensions = {path.suffix.lower() for path in paths}
         if len(extensions) != 1 or next(iter(extensions)) not in _OFFICE_EXTENSIONS:
