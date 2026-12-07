@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from app.core.errors import ConversionError, OutputExistsError
-from app.engines.base import ConversionRequest, ConversionResult
+from app.engines.base import BaseConversionEngine, ConversionRequest, ConversionResult
 from app.engines.ocr.conversion import (
     OCRConversionEngine,
     SUPPORTED_OCR_LANGUAGES,
@@ -26,7 +26,7 @@ MAX_OCR_PDF_OUTPUT_BYTES = 512 * 1024 * 1024
 MAX_OCR_PDF_TOTAL_SECONDS = 30 * 60
 
 
-class PdfOCRConversionEngine:
+class PdfOCRConversionEngine(BaseConversionEngine):
     """Create a searchable PDF from bounded, locally rendered source pages.
 
     Each selected page is rasterized by PDFium, normalized to a metadata-light
