@@ -56,6 +56,7 @@ from app.services.conversion_service import ConversionService
 
 ROOT = Path(__file__).resolve().parents[2]
 MATRIX = (ROOT / "docs" / "support-matrix.md").read_text(encoding="utf-8")
+MATRIX_NORMALIZED = " ".join(MATRIX.split())
 MIB = 1024 * 1024
 
 
@@ -104,18 +105,18 @@ MIB = 1024 * 1024
     ],
 )
 def test_scope_matrix_tracks_implementation_resource_limits(fragment: str) -> None:
-    assert fragment in MATRIX
+    assert fragment in MATRIX_NORMALIZED
 
 
 def test_scope_matrix_explicitly_limits_formats_and_marks_pending_acceptance() -> None:
     required_statements = (
         "**Matrix ID:** IUC-SCOPE-3.0.0 / revision 1.0.0",
         "PDF render output is **PNG, JPEG or WEBP only**",
-        "**Detection-only / no converter in 3.0.0**",
+        "**Detection-only / no converter in 3.0.0:**",
         "Implemented — acceptance pending",
         "five-example Pyidaungsu corpus is synthetic",
         "There is no hard process-RAM ceiling",
         "Explicitly excluded from application version 3.0.0",
     )
     for statement in required_statements:
-        assert statement in MATRIX
+        assert statement in MATRIX_NORMALIZED
