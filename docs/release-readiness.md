@@ -13,18 +13,34 @@ supported merely because its format appears in a picker or documentation.
 Every supported workflow must have engine-level tests, real-file integration
 tests, packaged-application tests, and Windows client acceptance evidence.
 
-## Gate 0 — scope and release contract
+## Gate 0 — scope, feature matrix and resource contract
 
-- [x] Publish an explicit input/output/operation matrix for every supported format (`docs/support-matrix.md`).
-- [ ] Define minimum Windows 10 edition/build constraints and Windows 11 x64 support.
-- [ ] Define maximum file size, page count, image dimensions, archive expansion,
-      batch size, memory use and temporary-disk use for each engine.
-- [ ] Define cancellation, failure recovery, output naming, overwrite and history rules.
-- [ ] Separate implemented, experimental, unsupported and planned operations in UI
-      and documentation.
-- [ ] Confirm that all conversion processing is local and offline by default.
+- [x] Version the 3.0.0 feature contract in
+      [support-matrix.md](support-matrix.md), including supported input/output
+      pairs, exact operations, detection-only formats and explicit exclusions.
+- [x] Separate implemented workflows from implemented-but-not-accepted OCR
+      workflows and features excluded from 3.0.0. Do not equate code presence
+      with production/release support.
+- [x] Record engine-level input, page, pixel, row, column, archive, output and
+      timeout ceilings, plus the 1 GiB per-job combined-input limit.
+- [x] Set one shared UI batch ceiling of 51 files across Image, PDF, Office and
+      OCR workspaces; enforce it in the Image workspace as well as the other
+      workspaces and cover the boundary with a GUI regression test.
+- [x] Document local/offline operation, one-slot conversion execution,
+      cancellation checkpoints, failure behavior, staged output publication,
+      collision-safe names and Windows no-overwrite behavior.
+- [x] Document crash recovery and History scope, retention bounds, sensitive
+      metadata fields and features intentionally excluded from 3.0.0.
+- [x] Maintain a deterministic, versioned OCR regression fixture at
+      tests/assets/ocr/corpus.json with pinned Pyidaungsu Regular, Bold and
+      Numbers assets; explicitly state that the synthetic fixture is not
+      real-document accuracy acceptance.
 
-**Acceptance:** a versioned feature matrix and a reproducible test corpus exist.
+**Acceptance:** the versioned matrix agrees with the engine/UI implementation;
+batch, format and resource boundaries have regression coverage; no unsupported
+format/operation is advertised. Production acceptance of representative OCR,
+Windows clients, security, redistribution and signing remains assigned to the
+later gates rather than being implied by Gate 0.
 
 ## Gate 1 — filesystem and document security
 
