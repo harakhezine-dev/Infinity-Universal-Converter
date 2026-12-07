@@ -99,4 +99,3 @@ formula injection; numeric negative values remain numeric.
   accessibility validation.
 - Qt/PySide6 license-path selection, application root LICENSE, code signing
   and final redistribution clearance.
-
