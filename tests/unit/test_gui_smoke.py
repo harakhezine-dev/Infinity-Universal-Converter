@@ -135,7 +135,7 @@ def test_main_window_exposes_pdf_tools_tab(qapp, tmp_path):
         assert window.tab_widget.tabText(3) == "OCR Tools"
         assert window.tab_widget.widget(4) is window.history_panel
         assert window.tab_widget.tabText(4) == "History"
-        assert window.pdf_tools_panel.operation_combo.count() == 6
+        assert window.pdf_tools_panel.operation_combo.count() == 7
         assert window.office_tools_panel.output_format_combo.count() == 0
     finally:
         window.close()
