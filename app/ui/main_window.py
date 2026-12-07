@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.identity import APP_DISPLAY_NAME, APP_ICON_PATH, APP_SHORT_NAME
+from app.core.limits import MAX_BATCH_FILES
 from app.core.settings import AppSettings
 from app.engines.builtin import create_default_engine_registry
 from app.jobs import JobManager
@@ -69,6 +70,7 @@ _TRANSLATIONS = {
         "dialog_files": "Image ဖိုင်များရွေးချယ်ရန်",
         "dialog_folder": "Output Folder ရွေးချယ်ရန်",
         "no_files": "ပြောင်းလဲရန် ပုံဖိုင်များ ထည့်သွင်းပါ။",
+        "too_many": "တစ်ကြိမ်လျှင် ပုံဖိုင် ၅၁ ဖိုင်ထက် ပိုမထည့်နိုင်ပါ။",
         "unsupported": "မထောက်ပံ့သော Image ဖိုင်",
         "busy": "ပြောင်းလဲနေပါသည်။ ပြီးဆုံးသည်အထိ စောင့်ပါ သို့မဟုတ် Cancel လုပ်ပါ။",
         "started": "ပြောင်းလဲမှု စတင်နေပါသည်…",
@@ -106,6 +108,7 @@ _TRANSLATIONS = {
         "dialog_files": "Select image files",
         "dialog_folder": "Select output folder",
         "no_files": "Add image files before starting conversion.",
+        "too_many": "A batch may contain at most 51 images.",
         "unsupported": "Unsupported image file",
         "busy": "A batch is running. Wait for it to finish or cancel it.",
         "started": "Conversion started…",
@@ -722,6 +725,9 @@ class MainWindow(QMainWindow):
         return candidate
 
     def _build_jobs(self) -> tuple[ConversionJob, ...]:
+        if self.file_list.count() > MAX_BATCH_FILES:
+            raise ValueError(self._labels["too_many"])
+
         output_directory = Path(
             self.output_directory_edit.text()
         ).expanduser()
