@@ -108,10 +108,16 @@ layout/rendering engine.
       private profiles/temp folders, process-tree cancellation and bounded logs.
 - [ ] Disable macros, external links, remote templates, external entities and
       network access in document-processing subprocesses.
-- [ ] Bundle eng and mya models, required Myanmar/Unicode fonts and all
-      configuration data; display model/font versions in diagnostics. The
-      inspected 3.0.0 Windows portable artifact currently contains no TTF/OTF/TTC
-      font files, so Myanmar font coverage is not yet self-contained.
+- [ ] Bundle eng and mya models plus Myanmar font assets and configuration
+      data; display model/font versions in diagnostics. The inspected 3.0.0
+      Windows portable artifact currently contains no TTF/OTF/TTC font files,
+      so Myanmar font coverage is not yet self-contained.
+- [ ] Include Pyidaungsu 2.5.3 Regular, Bold and Numbers as the first-priority
+      Myanmar font family, load them inside the Qt application without installing
+      system fonts, and verify number glyph rendering. The Myanmar Unicode
+      Migration site identifies Pyidaungsu as SIL Open Font License; pin exact
+      source revisions and hashes and include the exact OFL/copyright notices
+      before redistribution.
 - [ ] Do not silently fall back to a system-installed engine. If a required
       bundled payload is missing or corrupt, fail with a repairable diagnostic.
 - [ ] Include native dependency inventory, SHA-256 manifest and notices for
