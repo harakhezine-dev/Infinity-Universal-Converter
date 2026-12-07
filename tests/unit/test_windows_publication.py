@@ -206,3 +206,111 @@ def test_parent_path_replacement_cannot_redirect_or_leave_published_file(
     assert not destination.exists()
     assert not (moved_output / "document.bin").exists()
     assert not staged_file.exists()
+
+
+def test_staged_path_substitution_after_identity_capture_is_rejected(
+    tmp_path,
+    monkeypatch,
+):
+    """A different file substituted after validation must never be published."""
+    from app.security import windows_publication as publication
+
+    staging = tmp_path / "staging"
+    output = tmp_path / "output"
+    staging.mkdir()
+    output.mkdir()
+    staged_file = staging / "document.bin"
+    displaced_file = staging / "original-document.bin"
+    destination = output / "document.bin"
+    staged_file.write_bytes(b"original-verified-content")
+
+    parent_identity = get_windows_file_identity(
+        output,
+        expect_directory=True,
+    )
+    stage_identity = get_windows_file_identity(
+        staged_file,
+        expect_directory=False,
+    )
+    original_open = publication._open_handle
+    substituted = {"done": False}
+
+    def substitute_before_stage_open(
+        kernel32,
+        path,
+        *,
+        access,
+        flags,
+        share,
+    ):
+        if Path(path) == staged_file and not substituted["done"]:
+            substituted["done"] = True
+            staged_file.rename(displaced_file)
+            staged_file.write_bytes(b"attacker-substituted-content")
+        return original_open(
+            kernel32,
+            path,
+            access=access,
+            flags=flags,
+            share=share,
+        )
+
+    monkeypatch.setattr(
+        publication,
+        "_open_handle",
+        substitute_before_stage_open,
+    )
+
+    with pytest.raises(OSError, match="Staged output identity changed"):
+        publish_no_replace(
+            staged_file,
+            destination,
+            expected_parent_identity=parent_identity,
+            expected_stage_identity=stage_identity,
+        )
+
+    assert substituted["done"]
+    assert not destination.exists()
+    assert displaced_file.read_bytes() == b"original-verified-content"
+    assert staged_file.read_bytes() == b"attacker-substituted-content"
+
+
+def test_rejects_staged_file_reparse_point(tmp_path):
+    staging = tmp_path / "staging"
+    output = tmp_path / "output"
+    staging.mkdir()
+    output.mkdir()
+    target = staging / "real-document.bin"
+    staged_link = staging / "linked-document.bin"
+    target.write_bytes(b"verified-content")
+    destination = output / "document.bin"
+    try:
+        staged_link.symlink_to(target)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"Windows symlink creation is unavailable: {exc}")
+
+    with pytest.raises(OSError, match="reparse points"):
+        _publish(staged_link, destination)
+
+    assert not destination.exists()
+    assert target.read_bytes() == b"verified-content"
+
+
+def test_rejects_destination_parent_reparse_point(tmp_path):
+    staging = tmp_path / "staging"
+    real_output = tmp_path / "real-output"
+    linked_output = tmp_path / "linked-output"
+    staging.mkdir()
+    real_output.mkdir()
+    staged_file = staging / "document.bin"
+    staged_file.write_bytes(b"verified-content")
+    try:
+        linked_output.symlink_to(real_output, target_is_directory=True)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"Windows directory symlink creation is unavailable: {exc}")
+
+    with pytest.raises(OSError, match="reparse points"):
+        _publish(staged_file, linked_output / "document.bin")
+
+    assert not (real_output / "document.bin").exists()
+    assert staged_file.read_bytes() == b"verified-content"
