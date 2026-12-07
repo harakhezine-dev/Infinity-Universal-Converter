@@ -354,6 +354,7 @@ class MainWindow(QMainWindow):
         self.tab_widget.currentChanged.connect(self._on_tab_changed)
         self.setCentralWidget(self.tab_widget)
         self.reduce_motion_checkbox.toggled.connect(self._on_reduce_motion_changed)
+        self._on_reduce_motion_changed(self.settings.reduce_motion)
         self._workspace_shortcuts: dict[str, QShortcut] = {}
         self._configure_tab_accessibility()
         self._install_workspace_shortcuts()
