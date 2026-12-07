@@ -15,7 +15,7 @@ tests, packaged-application tests, and Windows client acceptance evidence.
 
 ## Gate 0 — scope and release contract
 
-- [ ] Publish an explicit input/output/operation matrix for every supported format.
+- [x] Publish an explicit input/output/operation matrix for every supported format (`docs/support-matrix.md`).
 - [ ] Define minimum Windows 10 edition/build constraints and Windows 11 x64 support.
 - [ ] Define maximum file size, page count, image dimensions, archive expansion,
       batch size, memory use and temporary-disk use for each engine.
@@ -109,15 +109,16 @@ layout/rendering engine.
 - [ ] Disable macros, external links, remote templates, external entities and
       network access in document-processing subprocesses.
 - [ ] Bundle eng and mya models plus Myanmar font assets and configuration
-      data; display model/font versions in diagnostics. The inspected 3.0.0
-      Windows portable artifact currently contains no TTF/OTF/TTC font files,
-      so Myanmar font coverage is not yet self-contained.
+      data; display model/font versions in diagnostics. The packaging branch now
+      prepares a pinned Pyidaungsu runtime font directory and integrity manifest;
+      verify the produced frozen artifact and clean-machine behavior before
+      closing this gate.
 - [ ] Include Pyidaungsu 2.5.3 Regular, Bold and Numbers as the first-priority
       Myanmar font family, load them inside the Qt application without installing
-      system fonts, and verify number glyph rendering. The Myanmar Unicode
-      Migration site identifies Pyidaungsu as SIL Open Font License; pin exact
-      source revisions and hashes and include the exact OFL/copyright notices
-      before redistribution.
+      system fonts, and verify number glyph rendering. The implementation now
+      registers the three pinned font faces in the Qt process and copies OFL 1.1
+      and attribution notices. Windows packaged rendering, fallback behavior,
+      and redistribution review remain required.
 - [ ] Do not silently fall back to a system-installed engine. If a required
       bundled payload is missing or corrupt, fail with a repairable diagnostic.
 - [ ] Include native dependency inventory, SHA-256 manifest and notices for
@@ -162,9 +163,12 @@ open.
       representative railway/business scans. Record CER/WER, image-quality
       conditions, font coverage and known failure modes. Synthetic tests do not
       establish production recognition accuracy.
-- [ ] Implement OCR of existing multi-page PDF files with bounded page/DPI/
-      pixel processing, per-page image rendering and verified PDF page merging.
-      Preserve the original source and validate text-layer alignment/integrity.
+- [x] Implement bounded OCR of existing multi-page PDF files with page/DPI/
+      pixel limits, per-page rendering, searchable-PDF page merging and source
+      preservation. Unit tests exercise a two-page input and verify page count.
+- [ ] Verify frozen Windows multi-page PDF OCR using a real two-or-more-page
+      scanned PDF, including output page count/order, each page's Myanmar/English
+      text layer and alignment/integrity on representative documents.
 - [x] Add persistent job metadata history using a versioned local SQLite schema.
       Conversion options and passwords are intentionally excluded; interrupted
       running jobs are marked failed on next startup.
