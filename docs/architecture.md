@@ -18,9 +18,21 @@
 6. Existing outputs are not overwritten unless the request explicitly sets `overwrite=True`.
 7. No concrete PDF, image, Office, or OCR engine is claimed to exist in this phase. Those are added and tested in later phases.
 
-## Current desktop shell
+## Current desktop application
 
-The PySide6 window currently supports selecting files and displaying the selected paths. It does not yet convert files. Conversion actions will only be added after the relevant engine is implemented and covered by tests.
+The PySide6 desktop application exposes five focused workspaces in one window:
+
+- **Image Converter:** PNG, JPEG, WEBP, BMP and TIFF batch conversion.
+- **PDF Tools:** PDF rendering, splitting, page extraction, merging, optimization and image-to-PDF workflows.
+- **Office Tools:** bounded, offline structural text extraction from DOCX, PPTX and XLSX packages.
+- **OCR Tools:** bundled Tesseract 5.5.5 image-to-text and image-to-searchable-PDF workflows for English and Myanmar.
+- **History:** local SQLite job metadata, terminal-record cleanup, retention limits and CSV metadata export.
+
+The shell uses a shared `JobManager`, `ConversionService` and single-slot `QThreadPool` for background work. UI code creates immutable jobs and presents worker signals; it does not invoke conversion engines directly. Inputs are snapshotted and outputs are validated/published by the service.
+
+The visual system supports System, Light and Dark themes, Myanmar-first labels, accessible names and selection states, and short eased progress animations. The interface remains widget-based PySide6; animations are deliberately limited to progress feedback so they do not interfere with conversion throughput or cancellation.
+
+Only workflows listed in the support matrix and backed by engine tests are advertised. Structural Office extraction is not described as layout-preserving conversion, and the synthetic Pyidaungsu OCR corpus is a regression fixture rather than evidence of production accuracy.
 
 ## Dependencies and licensing
 
