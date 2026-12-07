@@ -145,13 +145,18 @@ class OCRToolsPanel(QWidget):
             ("ဒေါင်လိုက် (5)" if self._my else "Vertical block (5)", 5),
             ("စာပိုဒ် (6)" if self._my else "Block (6)", 6),
             ("စာကြောင်း (7)" if self._my else "Single line (7)", 7),
-            ("နေရာကွက်စာသား (11)" if self._my else "Sparse text (11)", 11),
+            ("နေရာကွက် (11) • အကြံပြု" if self._my else "Sparse text (11) • Recommended", 11),
             ("OSD ပါသော Sparse (12)" if self._my else "Sparse + OSD (12)", 12),
             ("Raw line (13)", 13),
         )
         for label, value in psm_labels:
             self.psm_combo.addItem(label, value)
-        self.psm_combo.setCurrentIndex(self.psm_combo.findData(6))
+        self.psm_combo.setCurrentIndex(self.psm_combo.findData(11))
+        self.psm_combo.setToolTip(
+            "Synthetic Pyidaungsu corpus မှ CER အနည်းဆုံးရရှိသော စတင်ရွေးချယ်မှုဖြစ်သည်။ လက်တွေ့စာရွက်စာတမ်းအလိုက် အခြား PSM များကိုလည်း စမ်းသပ်ပါ။"
+            if self._my
+            else "Lowest CER on the synthetic Pyidaungsu corpus. Real documents may need a different PSM; compare modes when necessary."
+        )
         options.addWidget(QLabel(self._labels["psm"]))
         options.addWidget(self.psm_combo, 1)
         root.addLayout(options)

@@ -126,7 +126,7 @@ class PdfOCRConversionEngine(BaseConversionEngine):
         languages = options.get("languages", "eng+mya")
         if languages not in SUPPORTED_OCR_LANGUAGES:
             raise ConversionError("OCR languages must be eng, mya or eng+mya")
-        psm = options.get("psm", 3)
+        psm = options.get("psm", 11)
         if isinstance(psm, bool) or not isinstance(psm, int) or psm not in SUPPORTED_PAGE_SEGMENTATION_MODES:
             raise ConversionError("OCR page segmentation mode must be one of 1, 3, 4, 5, 6, 7, 11, 12 or 13")
         timeout = options.get("timeout_seconds", 120)
