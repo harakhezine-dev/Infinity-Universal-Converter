@@ -90,7 +90,8 @@ formula injection; numeric negative values remain numeric.
 - On Windows, secure replacement of an existing output is not implemented;
   choose a new output filename.
 - Job history stores metadata, not document contents or OCR text.
-- System/Light/Dark themes and eased progress animations are available.
+- System/Light/Dark themes, a persistent Reduce motion preference and eased progress animations are available.
+- Pyidaungsu 2.5.3 Regular, Bold and Numbers are prepared as application-bundled font faces for process-local Qt rendering; Windows packaged and client rendering still require validation.
 
 ## Planned / not yet release-supported
 
