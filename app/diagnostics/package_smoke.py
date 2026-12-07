@@ -348,7 +348,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                     continue
                 expected = normalize_ocr_comparison(case["ground_truth"])
                 psm_benchmarks[case["id"]] = {}
-                for psm in (3, 4, 6, 11):
+                for psm in (3, 4, 11):
                     benchmark_output = folder / f"benchmark-{case['id']}-psm-{psm}.txt"
                     started_at = time.perf_counter()
                     benchmark_result = service.convert(
