@@ -13,6 +13,7 @@ $BundleRoot = Join-Path $BuildRoot "ocr-runtime"
 $SourceRoot = Join-Path $WorkRoot "tesseract"
 $VcpkgRoot = Join-Path $WorkRoot "vcpkg"
 $DataRoot = Join-Path $WorkRoot "tessdata-fast"
+$BestDataRoot = Join-Path $WorkRoot "tessdata-best"
 $CMakeBuild = Join-Path $WorkRoot "tesseract-build"
 $InstallRoot = Join-Path $WorkRoot "tesseract-install"
 $VcpkgInstallRoot = Join-Path $VcpkgRoot "installed/x64-windows-static"
@@ -20,9 +21,10 @@ $VcpkgInstallRoot = Join-Path $VcpkgRoot "installed/x64-windows-static"
 $TesseractTag = "5.5.5"
 $TesseractCommit = "4292f6890aa86ef64eba32090358f40f69dd6d28"
 $VcpkgCommit = "20653a81e106e32feb6db2eeb114e13926e1845f"
-$TessdataCommit = "87416418657359cb625c412a48b6e1d6d41c29bd"
+$TessdataFastCommit = "87416418657359cb625c412a48b6e1d6d41c29bd"
+$TessdataBestCommit = "e12c65a915945e4c28e237a9b52bc4a8f39a0cec"
 $ExpectedEngBlob = "bbef4675053b5b468cdb477053e28b1c698ba08e"
-$ExpectedMyaBlob = "cf28ddca604dc7f46bc34f2f4c6a193a0706c03b"
+$ExpectedMyaBlob = "4adbb96ab500fb339f988de33eb8bb5717e8e6a6"
 
 function Invoke-Native {
     param(
@@ -146,26 +148,41 @@ if ($NativeDependencies -match "(?im)^\s*LEPTONICA[A-Z0-9_.-]*\.DLL\s*$") {
     throw "Tesseract still depends on a separate Leptonica DLL instead of the pinned static library"
 }
 
-Write-Host "===== Fetch pinned English and Myanmar LSTM data ====="
-Invoke-Native -File git -Arguments @(
-    "clone", "--filter=blob:none",
-    "https://github.com/tesseract-ocr/tessdata_fast.git", $DataRoot
-)
-Invoke-Native -File git -Arguments @("-C", $DataRoot, "checkout", $TessdataCommit)
-$ActualTessdataCommit = (& git -C $DataRoot rev-parse HEAD).Trim()
-if ($LASTEXITCODE -ne 0 -or $ActualTessdataCommit -ne $TessdataCommit) {
-    throw "tessdata_fast source commit mismatch: $ActualTessdataCommit"
+Write-Host "===== Fetch pinned English fast and Myanmar best LSTM data ====="
+foreach ($Repository in @(
+    @{
+        Path = $DataRoot
+        Url = "https://github.com/tesseract-ocr/tessdata_fast.git"
+        Commit = $TessdataFastCommit
+    },
+    @{
+        Path = $BestDataRoot
+        Url = "https://github.com/tesseract-ocr/tessdata_best.git"
+        Commit = $TessdataBestCommit
+    }
+)) {
+    New-Item -ItemType Directory -Force -Path $Repository.Path | Out-Null
+    Invoke-Native -File git -Arguments @("-C", $Repository.Path, "init")
+    Invoke-Native -File git -Arguments @("-C", $Repository.Path, "remote", "add", "origin", $Repository.Url)
+    Invoke-Native -File git -Arguments @(
+        "-C", $Repository.Path, "fetch", "--depth", "1", "origin", $Repository.Commit
+    )
+    Invoke-Native -File git -Arguments @("-C", $Repository.Path, "checkout", "--detach", "FETCH_HEAD")
+    $ActualCommit = (& git -C $Repository.Path rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or $ActualCommit -ne $Repository.Commit) {
+        throw "Traineddata source commit mismatch: $ActualCommit"
+    }
 }
 $ActualEngBlob = (& git -C $DataRoot rev-parse "HEAD:eng.traineddata").Trim()
-$ActualMyaBlob = (& git -C $DataRoot rev-parse "HEAD:mya.traineddata").Trim()
+$ActualMyaBlob = (& git -C $BestDataRoot rev-parse "HEAD:mya.traineddata").Trim()
 if ($LASTEXITCODE -ne 0 -or $ActualEngBlob -ne $ExpectedEngBlob) {
-    throw "English traineddata Git blob SHA mismatch: $ActualEngBlob"
+    throw "English fast traineddata Git blob SHA mismatch: $ActualEngBlob"
 }
 if ($LASTEXITCODE -ne 0 -or $ActualMyaBlob -ne $ExpectedMyaBlob) {
-    throw "Myanmar traineddata Git blob SHA mismatch: $ActualMyaBlob"
+    throw "Myanmar best traineddata Git blob SHA mismatch: $ActualMyaBlob"
 }
 Copy-Item -LiteralPath (Join-Path $DataRoot "eng.traineddata") -Destination (Join-Path $BundleRoot "tessdata/eng.traineddata")
-Copy-Item -LiteralPath (Join-Path $DataRoot "mya.traineddata") -Destination (Join-Path $BundleRoot "tessdata/mya.traineddata")
+Copy-Item -LiteralPath (Join-Path $BestDataRoot "mya.traineddata") -Destination (Join-Path $BundleRoot "tessdata/mya.traineddata")
 
 Write-Host "===== Bundle Tesseract OCR output configurations ====="
 # Tesseract's searchable PDF renderer is a config file installed under
@@ -202,6 +219,7 @@ foreach ($RequiredConfig in @("pdf", "txt")) {
 Write-Host "===== Collect redistribution notices ====="
 Copy-Item -LiteralPath (Join-Path $SourceRoot "LICENSE") -Destination (Join-Path $BundleRoot "licenses/Tesseract-LICENSE.txt")
 Copy-Item -LiteralPath (Join-Path $DataRoot "LICENSE") -Destination (Join-Path $BundleRoot "licenses/tessdata_fast-LICENSE.txt")
+Copy-Item -LiteralPath (Join-Path $BestDataRoot "LICENSE") -Destination (Join-Path $BundleRoot "licenses/tessdata_best-LICENSE.txt")
 $VcpkgShare = Join-Path $VcpkgInstallRoot "share"
 $LicenseCount = 0
 Get-ChildItem -LiteralPath $VcpkgShare -Directory | ForEach-Object {
@@ -270,9 +288,17 @@ $Manifest = @{
     }
     tessdata_fast = @{
         repository = "https://github.com/tesseract-ocr/tessdata_fast"
-        commit = $TessdataCommit
+        commit = $TessdataFastCommit
         eng_blob = $ActualEngBlob
+    }
+    tessdata_best = @{
+        repository = "https://github.com/tesseract-ocr/tessdata_best"
+        commit = $TessdataBestCommit
         mya_blob = $ActualMyaBlob
+    }
+    model_variants = @{
+        eng = "fast"
+        mya = "best"
     }
     languages = @("eng", "mya")
     files = $Files
@@ -282,7 +308,8 @@ $Manifest | ConvertTo-Json -Depth 12 |
 
 Write-Host "OCR runtime built and verified:"
 Write-Host "  Tesseract: $TesseractTag ($TesseractCommit)"
-Write-Host "  tessdata_fast: $TessdataCommit"
+Write-Host "  English model: tessdata_fast ($TessdataFastCommit)"
+Write-Host "  Myanmar model: tessdata_best ($TessdataBestCommit)"
 Write-Host "  Languages: eng, mya"
 Write-Host "  Runtime files: $($Files.Count)"
 Write-Host "  License notices: $LicenseCount"
