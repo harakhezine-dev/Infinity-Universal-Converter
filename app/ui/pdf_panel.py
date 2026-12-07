@@ -19,7 +19,6 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMessageBox,
-    QProgressBar,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -31,6 +30,7 @@ from app.jobs import JobManager
 from app.models.contracts import ConversionJob
 from app.services.conversion_service import ConversionService
 from app.workers import ConversionBatchWorker
+from app.ui.theme import AnimatedProgressBar
 
 _PDF_EXTENSIONS = {".pdf"}
 _IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}
@@ -193,6 +193,7 @@ class PdfToolsPanel(QWidget):
 
         footer = QHBoxLayout()
         self.start_button = QPushButton(self._labels["start"])
+        self.start_button.setObjectName("primaryButton")
         self.cancel_button = QPushButton(self._labels["cancel"])
         self.start_button.setMinimumHeight(42)
         self.cancel_button.setMinimumHeight(42)
@@ -202,7 +203,7 @@ class PdfToolsPanel(QWidget):
         self.start_button.clicked.connect(self._start)
         self.cancel_button.clicked.connect(self.cancel_active_jobs)
 
-        self.progress_bar = QProgressBar()
+        self.progress_bar = AnimatedProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
         self.progress_label = QLabel(self._labels["ready"])
@@ -498,7 +499,7 @@ class PdfToolsPanel(QWidget):
         self.progress_label.setText(self._labels["cancelled"])
 
     def _on_progress(self, completed: int, total: int) -> None:
-        self.progress_bar.setValue(int(completed * 100 / total) if total else 0)
+        self.progress_bar.set_animated_value(int(completed * 100 / total) if total else 0)
         self.progress_label.setText(f"{completed}/{total} {self._labels['processed']}")
 
     def _on_finished(self) -> None:
