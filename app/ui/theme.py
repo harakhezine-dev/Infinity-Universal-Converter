@@ -129,6 +129,10 @@ def stylesheet_for(theme: str) -> str:
         background: {c['selection']};
         border-color: {c['primary']};
     }}
+    QPushButton:focus, QCheckBox:focus, QRadioButton:focus,
+    QTabBar::tab:focus {{
+        border: 1px solid {c['primary']};
+    }}
     QPushButton:pressed {{
         background: {c['surface']};
         padding-top: 9px;
@@ -160,7 +164,8 @@ def stylesheet_for(theme: str) -> str:
         min-height: 20px;
         selection-background-color: {c['selection']};
     }}
-    QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{
+    QLineEdit:focus, QComboBox:focus, QSpinBox:focus,
+    QDoubleSpinBox:focus, QPlainTextEdit:focus, QTextEdit:focus {{
         border: 1px solid {c['primary']};
     }}
     QComboBox::drop-down {{
@@ -237,9 +242,9 @@ def stylesheet_for(theme: str) -> str:
         color: {c['text']};
         background: {c['track']};
         border: 0;
-        border-radius: 6px;
-        min-height: 10px;
-        max-height: 10px;
+        border-radius: 7px;
+        min-height: 12px;
+        max-height: 12px;
         text-align: center;
     }}
     QProgressBar::chunk {{
@@ -351,6 +356,7 @@ class AnimatedTabWidget(QTabWidget):
             widget.setGraphicsEffect(None)
         if animation is not None:
             animation.deleteLater()
+
 
 class AnimatedProgressBar(QProgressBar):
     """Progress bar with a short, interruptible easing animation."""
