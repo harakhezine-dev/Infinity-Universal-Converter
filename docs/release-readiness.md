@@ -35,6 +35,9 @@ tests, packaged-application tests, and Windows client acceptance evidence.
       tests/assets/ocr/corpus.json with pinned Pyidaungsu Regular, Bold and
       Numbers assets; explicitly state that the synthetic fixture is not
       real-document accuracy acceptance.
+- [x] Add tests/unit/test_support_matrix.py to compare the published
+      resource ceilings with implementation constants and guard explicit
+      format exclusions and pending-acceptance wording against documentation drift.
 
 **Acceptance:** the versioned matrix agrees with the engine/UI implementation;
 batch, format and resource boundaries have regression coverage; no unsupported
