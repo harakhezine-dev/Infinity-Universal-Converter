@@ -145,6 +145,140 @@
           "text": "ပူးတွဲစာရွက်စာတမ်းများကို စစ်ဆေးပြီးမှ ဆက်လက်ဆောင်ရွက်ပါ။"
         }
       ]
+    },
+    {
+      "id": "wagon-application",
+      "language": "mya",
+      "psm": 6,
+      "blocks": [
+        {
+          "style": "bold",
+          "text": "လှည်းတွဲတောင်းခံလွှာ"
+        },
+        {
+          "style": "regular",
+          "text": "ပို့ဆောင်မည့် ဘူတာ - ရန်ကုန်"
+        },
+        {
+          "style": "regular",
+          "text": "လက်ခံမည့် ဘူတာ - မန္တလေး"
+        },
+        {
+          "style": "regular",
+          "text": "ကုန်အမျိုးအစား - ဆန်"
+        },
+        {
+          "style": "regular",
+          "text": "လှည်းတွဲအမျိုးအစား - BG"
+        },
+        {
+          "style": "regular",
+          "text": "တောင်းခံလှည်းတွဲအရေအတွက် - "
+        },
+        {
+          "style": "numbers",
+          "text": "၁၂"
+        },
+        {
+          "style": "regular",
+          "text": "စုစုပေါင်းပမာဏ - "
+        },
+        {
+          "style": "numbers",
+          "text": "၄၉၀"
+        },
+        {
+          "style": "regular",
+          "text": " မက်ထရစ်တန်"
+        },
+        {
+          "style": "regular",
+          "text": "တင်ဆောင်မည့်ရက် - "
+        },
+        {
+          "style": "numbers",
+          "text": "၂၀၂၆/၁၂/၀၇"
+        },
+        {
+          "style": "regular",
+          "text": "အတည်ပြုအမှတ် - "
+        },
+        {
+          "style": "numbers",
+          "text": "SR/၂၀၂၆/၀၀၁"
+        }
+      ]
+    },
+    {
+      "id": "goods-statistics",
+      "language": "mya",
+      "psm": 6,
+      "blocks": [
+        {
+          "style": "bold",
+          "text": "ကုန်စည်ပို့ဆောင်မှု စာရင်းချုပ်"
+        },
+        {
+          "style": "regular",
+          "text": "လစဉ်စာရင်း - "
+        },
+        {
+          "style": "numbers",
+          "text": "၂၀၂၆/၁၂"
+        },
+        {
+          "style": "regular",
+          "text": "ဝင်ကုန် - "
+        },
+        {
+          "style": "numbers",
+          "text": "၁,၂၅၀.၅၀"
+        },
+        {
+          "style": "regular",
+          "text": " မက်ထရစ်တန်"
+        },
+        {
+          "style": "regular",
+          "text": "ထွက်ကုန် - "
+        },
+        {
+          "style": "numbers",
+          "text": "၉၈၀.၇၅"
+        },
+        {
+          "style": "regular",
+          "text": " မက်ထရစ်တန်"
+        },
+        {
+          "style": "regular",
+          "text": "စုစုပေါင်း - "
+        },
+        {
+          "style": "numbers",
+          "text": "၂,၂၃၁.၂၅"
+        },
+        {
+          "style": "regular",
+          "text": " မက်ထရစ်တန်"
+        },
+        {
+          "style": "regular",
+          "text": "ဘူတာအရေအတွက် - "
+        },
+        {
+          "style": "numbers",
+          "text": "၁၈"
+        },
+        {
+          "style": "regular",
+          "text": "လှည်းတွဲအရေအတွက် - "
+        },
+        {
+          "style": "numbers",
+          "text": "၇၆"
+        }
+      ]
     }
   ]
 }
