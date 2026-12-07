@@ -142,7 +142,7 @@ def _safe_relative_path(value: str) -> PurePosixPath:
 
 def _git_blob_sha1(payload: bytes) -> str:
     """Return the Git object ID for a blob without writing it to a repository."""
-    header = f"blob {len(payload)}\\0".encode("ascii")
+    header = f"blob {len(payload)}\0".encode("ascii")
     return hashlib.sha1(header + payload).hexdigest()
 
 
