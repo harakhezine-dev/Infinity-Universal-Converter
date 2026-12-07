@@ -13,6 +13,7 @@ pytest.importorskip("PIL")
 from PIL import Image
 
 from scripts.prepare_ocr_reference_corpus import (
+    DEFAULT_CORPUS,
     DEFAULT_FONT_DIR,
     FONT_GIT_BLOBS,
     generate_corpus,
