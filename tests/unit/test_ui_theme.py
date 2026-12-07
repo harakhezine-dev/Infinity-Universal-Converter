@@ -8,6 +8,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
+from PySide6.QtCore import QAbstractAnimation
 from PySide6.QtWidgets import QApplication, QWidget
 
 from app.ui.theme import AnimatedProgressBar, AnimatedTabWidget, stylesheet_for
@@ -104,6 +105,6 @@ def test_progress_animation_is_disabled_when_reduced_motion_is_enabled(qapp):
         progress.set_reduced_motion(True)
         progress.set_animated_value(75)
         assert progress.value() == 75
-        assert not progress._value_animation.state()
+        assert progress._value_animation.state() == QAbstractAnimation.State.Stopped
     finally:
         progress.close()
