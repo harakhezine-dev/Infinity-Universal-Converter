@@ -2,110 +2,124 @@
 
 ## Scope
 
-The application OCR engine performs local raster-image-to-UTF-8-text and
-raster-image-to-searchable-PDF conversion. It uses the Tesseract executable
-and language data packaged inside the Windows application. The installed
-application must not download executables, language models or runtime
-components.
+The application provides offline image OCR and existing-PDF OCR:
 
-The image OCR interface supports PNG, JPEG, WEBP, BMP and TIFF input with
-\`eng\`, \`mya\` or \`eng+mya\` language selection. Existing multi-page PDF OCR and
-representative Myanmar document accuracy validation remain separate release
-gates.
+- Image inputs: PNG, JPEG, WEBP, BMP and TIFF.
+- Image outputs: UTF-8 TXT or one-page searchable PDF.
+- PDF input/output: selected pages from a PDF are rasterized by PDFium, OCRed
+  by Tesseract and rebuilt as a searchable PDF.
+- OCR languages: English (`eng`), Myanmar (`mya`) or both (`eng+mya`).
+- Tesseract page segmentation modes: 1, 3, 4, 5, 6, 7, 11, 12 and 13.
+  Modes 1 and 12 use the bundled OSD orientation model.
+
+The installed application must not download executables, language models or
+runtime components.
 
 ## Pinned Windows x64 build inputs
 
-The Windows packaging builder is \`scripts/build_ocr_runtime.ps1\`.
+The Windows packaging builder is `scripts/build_ocr_runtime.ps1`.
 
 - Tesseract: 5.5.5, source commit
-  \`4292f6890aa86ef64eba32090358f40f69dd6d28\`.
-- vcpkg: pinned commit
-  \`0e54c56a29db185d784a3afeb864b8ca822c1866\`.
-- vcpkg triplet: \`x64-windows-static\`.
-- Leptonica: built using static library linkage and the static MSVC CRT.
-- Tesseract: built with \`WIN32_MT_BUILD=ON\`, which selects the static MSVC CRT
-  for the executable.
-- tessdata_fast: commit
-  \`87416418657359cb625c412a48b6e1d6d41c29bd\`.
-- English model Git blob:
-  \`bbef4675053b5b468cdb477053e28b1c698ba08e\`.
-- Myanmar model Git blob:
-  \`cf28ddca604dc7f46bc34f2f4c6a193a0706c03b\`.
+  `4292f6890aa86ef64eba32090358f40f69dd6d28`.
+- vcpkg: verified source commit
+  `20653a81e106e32feb6db2eeb114e13926e1845f`.
+- vcpkg triplet: `x64-windows-static`.
+- Leptonica: static library linkage and static MSVC CRT.
+- Tesseract: `WIN32_MT_BUILD=ON`, selecting the static MSVC CRT.
+- English model: `tessdata_fast`, commit
+  `87416418657359cb625c412a48b6e1d6d41c29bd`, Git blob
+  `bbef4675053b5b468cdb477053e28b1c698ba08e`.
+- Myanmar model: `tessdata_best`, commit
+  `e12c65a915945e4c28e237a9b52bc4a8f39a0cec`, Git blob
+  `4adbb96ab500fb339f988de33eb8bb5717e8e6a6`.
+- Orientation model: `osd` from `tessdata_fast`, commit
+  `87416418657359cb625c412a48b6e1d6d41c29bd`, Git blob
+  `527457ca8f8fe1fda7c2f88bce3c0e4be12be9d0`.
 
-The native build checks the source/model revisions, the installed Tesseract
-version and the presence of both language models. It copies Tesseract's
-\`configs\` and \`tessconfigs\` directories into the bundled \`tessdata\` tree.
-The \`configs/pdf\` file is essential for searchable-PDF output; \`configs/txt\`
-is retained for normal text output.
+The English model uses the fast variant while Myanmar uses the best variant
+because Myanmar office-document recognition is the primary accuracy target.
+The OSD model supports orientation-aware page segmentation. The build fetches
+only the pinned language files and license files from each data repository,
+then verifies each Git blob identifier before copying it.
 
-The build inspects \`tesseract.exe\` with \`dumpbin /DEPENDENTS\` and fails if the
-binary still imports a separately installed MSVC CRT or Leptonica DLL. This
-prevents the installed application from relying on a machine-wide Visual C++
-Redistributable or a manually installed Leptonica runtime.
+The native build checks Tesseract's version and confirms that `eng`, `mya`
+and `osd` are loadable. It copies Tesseract's `configs` and `tessconfigs`
+directories into the bundled `tessdata` tree. `configs/pdf` is required for
+searchable-PDF output and `configs/txt` for text output.
+
+The build inspects `tesseract.exe` with `dumpbin /DEPENDENTS` and fails if
+the executable still imports a separately installed MSVC CRT or Leptonica
+DLL. This prevents reliance on a machine-wide Visual C++ Redistributable or a
+manually installed Leptonica runtime.
 
 ## Runtime inventory and integrity
 
-The build produces \`build/windows/ocr-runtime/runtime-manifest.json\`. It
-contains pinned source revisions, the static vcpkg triplet, language list, and
-SHA-256 plus file size for every runtime file. The application checks the
-manifest version/architecture, exact file set, required language files and
+The build produces `build/windows/ocr-runtime/runtime-manifest.json`. It
+contains pinned source revisions, the static vcpkg triplet, supported and
+auxiliary languages, model variants, and SHA-256 plus file size for every
+runtime file. The application checks the manifest version/architecture,
+approved model variants, exact file set, required language/config files and
 every recorded hash before launching Tesseract. Unexpected files, missing
 files, links/reparse points, special files and hash mismatches fail closed.
 
-The PyInstaller package maps the directory to \`_MEIPASS/ocr_runtime\`. The
+The PyInstaller package maps the directory to `_MEIPASS/ocr_runtime`. The
 installer and portable bundle must include the complete directory, including
 configuration files, manifest and license notices.
 
 ## Process and input safety
 
-- The service provides a private input snapshot; the OCR engine makes an
-  additional private copy and validates its image signature before use.
-- Input size, pixel count, output size, accepted languages and page-segmentation
-  modes are bounded.
-- EXIF orientation is applied and the image is normalized to a metadata-free
-  PNG with a white background before OCR.
+- The conversion service provides a private input snapshot; image OCR makes
+  an additional private copy and validates the image signature.
+- Image OCR limits: 80 MiB input, 40 million pixels, 16 MiB text output or
+  128 MiB searchable-PDF output; process timeout 5–300 seconds.
+- PDF OCR limits: 500 MiB input, at most 100 selected pages, 72–300 DPI,
+  40 million pixels per page, 150 million pixels total, 512 MiB output and
+  30 minutes total processing time.
+- PDF passwords are passed only for the active job and are not stored in job
+  history. The output searchable PDF is not encrypted.
+- Every selected PDF page is rasterized before OCR. Source annotations,
+  actions, forms, embedded objects and bookmarks are not copied into the
+  output; the source PDF is never modified.
+- EXIF orientation is applied to image inputs and images are normalized to
+  metadata-light PNG with a white background before OCR.
 - Tesseract is started by absolute executable path, without a shell, with a
   restricted environment and private working directory.
-- Cancellation terminates the OCR child process; a timeout terminates/kills it.
-- OCR output is UTF-8 text or a one-page searchable PDF and is created
-  exclusively. Existing output files are never overwritten.
+- Cancellation terminates the OCR child process; timeout terminates/kills it.
+- Output is created exclusively. Existing output files are never overwritten.
 - The runtime resolver never attempts an online download.
 
 ## Validation required before release
 
-- [ ] Build the pinned static-CRT runtime successfully on the Windows runner.
-- [ ] Verify Tesseract 5.5.5 and both \`eng\`/\`mya\` data files.
-- [ ] Verify \`configs/pdf\` is present and the frozen \`IUC.exe\` makes a
-      searchable PDF offline.
-- [ ] Verify the native executable does not import an external MSVC CRT or
-      Leptonica DLL.
-- [ ] Verify an installed application works without network access and without
-      a machine-wide Visual C++ Redistributable.
-- [ ] Test Burmese and mixed-language samples from a representative document
-      corpus and record accuracy/limitations.
-- [ ] Review actual redistributable license inventory.
-- [ ] Implement and validate OCR of existing multi-page PDF files separately.
+- [x] Build the pinned static-CRT Tesseract runtime on a Windows runner.
+- [x] Verify the executable version and loadability of `eng`, `mya` and `osd`.
+- [x] Verify `configs/pdf`, `configs/txt` and the runtime integrity manifest.
+- [x] Verify that the frozen application can produce image-based searchable
+      PDFs and OCR an existing scanned PDF offline.
+- [x] Verify that the installed application does not require a machine-wide
+      Visual C++ Redistributable or Leptonica DLL.
+- [ ] Compare fast/best model quality and PSM modes using the synthetic corpus.
+- [ ] Validate against a consented, representative office-document sample set.
+- [ ] Review redistributable licenses and select the Qt/PySide6 license path.
 
-A green Python unit-test run alone does not mean the native Tesseract runtime,
-frozen application or OCR recognition quality has been validated.
-
+A green Python unit-test run alone does not mean OCR recognition accuracy is
+production-validated. The synthetic corpus is a regression fixture, not a
+claim of real-world accuracy.
 
 ## Myanmar OCR reference corpus
 
-The Windows packaging workflow generates deterministic synthetic office-style
-samples with the unmodified Pyidaungsu 2.5.3 Regular, Bold and Numbers fonts.
-The source TTF files and their copyright/OFL notices are test-only assets under
-\`tests/assets/ocr\`; they are not installed as application-wide fonts. Their
-upstream Git object identifiers are pinned and verified before Qt renders the
-reference PNGs. Each image has a UTF-8 ground-truth text file and a manifest.
+The Windows packaging workflow generates five deterministic synthetic
+office-style samples with the unmodified Pyidaungsu 2.5.3 Regular, Bold and
+Numbers fonts. They cover an office letter, Myanmar numerals and amounts,
+mixed English/Myanmar text, a wagon application and a goods-statistics
+summary. The examples use fictional data and do not reproduce actual railway
+orders, customer data, licence numbers or official forms.
 
-The samples cover a synthetic office letter, Myanmar numeral/amount fields,
-and a mixed English/Myanmar form. The frozen application OCR smoke test runs
-these images through the bundled Tesseract model and writes a machine-readable
-similarity report. The similarity score is a regression indicator, not a
-substitute for human validation against real, representative office scans.
+The source TTF files are test-only assets under `tests/assets/ocr/fonts`.
+The reference images are generated on the Windows runner; each image has a
+UTF-8 ground-truth text file and a manifest. The frozen smoke test records
+character similarity, recognition time and PSM benchmark results in
+`IUC-OCR-reference-report.json`.
+
+Similarity is a regression indicator, not a substitute for human validation.
 Do not claim a production accuracy percentage until a separate, consented
-railway/business reference set has been reviewed and the thresholds agreed.
-
-The synthetic samples intentionally do not reproduce actual railway orders,
-customer data, licence numbers or official forms.
+reference set has been reviewed and thresholds agreed.
