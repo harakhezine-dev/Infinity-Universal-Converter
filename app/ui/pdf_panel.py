@@ -86,6 +86,7 @@ class PdfToolsPanel(QWidget):
             "background": "နောက်ခံအရောင်" if self._my else "Background color",
             "password": "PDF Password (မသိမ်းဆည်းပါ)" if self._my else "PDF password (not saved)",
             "ocr_language": "OCR ဘာသာစကား" if self._my else "OCR language",
+            "psm": "စာမျက်နှာဖွဲ့စည်းပုံ" if self._my else "Page segmentation",
             "ocr_both": "မြန်မာ + English" if self._my else "Myanmar + English",
             "ocr_mya": "မြန်မာ",
             "ocr_eng": "English",
@@ -201,6 +202,21 @@ class PdfToolsPanel(QWidget):
         self.ocr_language_combo.addItem(self._labels["ocr_eng"], "eng")
         self.ocr_language_combo.setAccessibleName(self._labels["ocr_language"])
         form.addRow(self._labels["ocr_language"], self.ocr_language_combo)
+        self.psm_combo = QComboBox()
+        self.psm_combo.setAccessibleName(self._labels["psm"])
+        for label, value in (
+            ("Auto (3)", 3),
+            ("Column (4)", 4),
+            ("Vertical block (5)", 5),
+            ("Block (6)", 6),
+            ("Single line (7)", 7),
+            ("Sparse text (11)", 11),
+            ("Sparse + OSD (12)", 12),
+            ("Raw line (13)", 13),
+        ):
+            self.psm_combo.addItem(label, value)
+        self.psm_combo.setCurrentIndex(self.psm_combo.findData(6))
+        form.addRow(self._labels["psm"], self.psm_combo)
         root.addWidget(group)
 
         footer = QHBoxLayout()
@@ -251,6 +267,7 @@ class PdfToolsPanel(QWidget):
         self.quality_spin.setEnabled(quality_enabled and not busy)
         self.background_edit.setEnabled(images_operation and not busy)
         self.ocr_language_combo.setEnabled(ocr_operation and not busy)
+        self.psm_combo.setEnabled(ocr_operation and not busy)
         self.password_edit.setEnabled(not busy)
 
     def _add_files(self, file_names: list[str] | tuple[str, ...]) -> int:
@@ -354,7 +371,7 @@ class PdfToolsPanel(QWidget):
             options["dpi"] = self.dpi_spin.value()
         if operation == "ocr_pdf":
             options["languages"] = str(self.ocr_language_combo.currentData())
-            options["psm"] = 6
+            options["psm"] = int(self.psm_combo.currentData())
         if operation == "render":
             image_format = str(self.image_format_combo.currentData())
             options["image_format"] = image_format
