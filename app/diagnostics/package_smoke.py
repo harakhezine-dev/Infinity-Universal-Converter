@@ -286,9 +286,16 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
             if not manifest_path.is_file():
                 raise RuntimeError("Bundled Pyidaungsu OCR reference corpus is missing")
             reference_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            baseline_psms = {
+                int(case["psm"]) for case in reference_manifest.get("cases", [])
+            }
+            if len(baseline_psms) != 1:
+                raise RuntimeError("OCR reference corpus must define one consistent baseline PSM")
+            baseline_psm = next(iter(baseline_psms))
             ocr_reference_report = {
                 "corpus": reference_manifest.get("corpus"),
                 "synthetic": reference_manifest.get("synthetic"),
+                "baseline_psm": baseline_psm,
                 "cases": [],
                 "model_variants": TesseractRuntime.resolve().manifest.get("model_variants"),
                 "bundled_fonts": bundled_font_families,
