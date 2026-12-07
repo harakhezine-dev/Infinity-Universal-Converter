@@ -72,7 +72,7 @@ def stylesheet_for(theme: str) -> str:
     QLabel#appTitle {{
         color: {c['text']};
         font-size: 23pt;
-        font-weight: 750;
+        font-weight: 700;
     }}
     QLabel#appSubtitle, QLabel#ocrPrivacyNotice,
     QLabel#officeToolsLimitations, QLabel#historyPrivacyDescription {{
