@@ -64,6 +64,19 @@ def test_ocr_panel_creates_language_specific_jobs(qapp, tmp_path, index, languag
         panel.close()
 
 
+def test_ocr_panel_exposes_additional_page_segmentation_modes(qapp, tmp_path):
+    source = _image(tmp_path / "source.png")
+    panel = _panel(tmp_path)
+    try:
+        assert panel.psm_combo.count() == 8
+        panel._add_files([str(source)])
+        panel.psm_combo.setCurrentIndex(panel.psm_combo.findData(4))
+        job = panel._build_jobs()[0]
+        assert job.options["psm"] == 4
+    finally:
+        panel.close()
+
+
 def test_ocr_panel_can_select_searchable_pdf_output(qapp, tmp_path):
     source = _image(tmp_path / "source.png")
     panel = _panel(tmp_path)
