@@ -335,7 +335,14 @@ class AnimatedTabWidget(QTabWidget):
         if animation is not None:
             animation.deleteLater()
 
-    def _animate_current_page(self, index: int) -> None:
+    def set_reduced_motion(self, enabled: bool) -> None:
+        """Enable or disable page transitions, cleaning up active motion safely."""
+        reduced = bool(enabled)
+        self.setProperty("reduceMotion", reduced)
+        if reduced:
+            self._clear_page_animation()
+
+    def _animate_current_page(self, index: int) -> None
         self._clear_page_animation()
         if index < 0 or self.property("reduceMotion") is True:
             return
@@ -379,8 +386,19 @@ class AnimatedProgressBar(QProgressBar):
         self._value_animation.setDuration(240)
         self._value_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
 
+    def set_reduced_motion(self, enabled: bool) -> None:
+        """Disable progress interpolation when reduced motion is requested."""
+        reduced = bool(enabled)
+        self.setProperty("reduceMotion", reduced)
+        if reduced:
+            self._value_animation.stop()
+
     def set_animated_value(self, value: int) -> None:
         target = max(self.minimum(), min(self.maximum(), int(value)))
+        if self.property("reduceMotion") is True:
+            self._value_animation.stop()
+            self.setValue(target)
+            return
         if target == self.value():
             return
         self._value_animation.stop()
