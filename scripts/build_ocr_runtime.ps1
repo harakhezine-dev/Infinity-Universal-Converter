@@ -264,8 +264,9 @@ $LanguageCommandExitCode = $LASTEXITCODE
 # than requiring each language to occupy an unindented line by itself.
 $HasEnglishModel = $LanguageOutput -match "(?i)\beng\b"
 $HasMyanmarModel = $LanguageOutput -match "(?i)\bmya\b"
-if ($LanguageCommandExitCode -ne 0 -or -not $HasEnglishModel -or -not $HasMyanmarModel) {
-    throw "Bundled OCR language-data verification failed (exit=$LanguageCommandExitCode, eng=$HasEnglishModel, mya=$HasMyanmarModel): $LanguageOutput"
+$HasOsdModel = $LanguageOutput -match "(?i)\bosd\b"
+if ($LanguageCommandExitCode -ne 0 -or -not $HasEnglishModel -or -not $HasMyanmarModel -or -not $HasOsdModel) {
+    throw "Bundled OCR language-data verification failed (exit=$LanguageCommandExitCode, eng=$HasEnglishModel, mya=$HasMyanmarModel, osd=$HasOsdModel): $LanguageOutput"
 }
 
 Write-Host "===== Generate the complete runtime SHA-256 inventory ====="
@@ -280,7 +281,7 @@ Get-ChildItem -LiteralPath $BundleRoot -File -Recurse |
             size = [int64]$_.Length
         }
     }
-foreach ($Required in @("tesseract.exe", "tessdata/eng.traineddata", "tessdata/mya.traineddata")) {
+foreach ($Required in @("tesseract.exe", "tessdata/eng.traineddata", "tessdata/mya.traineddata", "tessdata/osd.traineddata")) {
     if (-not $Files.Contains($Required)) {
         throw "OCR runtime inventory is missing a required file: $Required"
     }
