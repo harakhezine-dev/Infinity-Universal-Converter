@@ -122,6 +122,33 @@ def test_cancel_running_job(tmp_path):
     assert manager.get_cancellation_token(job_id).is_cancelled
 
 
+def test_cancel_after_commit_started_does_not_mark_published_job_cancelled(tmp_path):
+    manager, job_id = create_manager(tmp_path)
+    manager.start_job(job_id)
+    token = manager.get_cancellation_token(job_id)
+
+    token.begin_commit()
+
+    job = manager.cancel_job(job_id)
+
+    assert token.is_committing
+    assert not token.is_cancelled
+    assert job.status is JobStatus.RUNNING
+    assert manager.complete_job(job_id).status is JobStatus.COMPLETED
+
+
+def test_commit_barrier_rejects_a_prior_cancellation(tmp_path):
+    from app.jobs import JobCancelledError
+
+    manager, job_id = create_manager(tmp_path)
+    manager.start_job(job_id)
+    token = manager.get_cancellation_token(job_id)
+    manager.cancel_job(job_id)
+
+    with pytest.raises(JobCancelledError):
+        token.begin_commit()
+
+
 def test_progress_can_be_updated(tmp_path):
     manager, job_id = create_manager(tmp_path)
     manager.start_job(job_id)
