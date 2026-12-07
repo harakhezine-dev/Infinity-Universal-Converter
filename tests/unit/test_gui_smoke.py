@@ -174,4 +174,3 @@ def test_conversion_progress_bar_uses_interruptible_animation(qapp):
     progress.set_animated_value(75)
     assert progress._value_animation.endValue() == 75
     progress._value_animation.stop()
-
