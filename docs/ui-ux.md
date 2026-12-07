@@ -33,4 +33,4 @@ The Command Palette exposes navigation, add-file, start/cancel, History refresh 
 
 ## Validation
 
-UI smoke tests cover shortcut routing, tab accessibility, the tab animation lifecycle, command filtering, empty search results and action dispatch. Packaged Windows visual review and keyboard-only acceptance on Windows 10/11 remain release gates.
+UI smoke tests cover shortcut routing, tab accessibility, interrupted transitions, reduced-motion persistence and wiring, progress-animation bypass, command filtering, empty search results and action dispatch. Packaged Windows visual review and keyboard-only acceptance on Windows 10/11 remain release gates.
