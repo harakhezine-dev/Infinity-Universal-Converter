@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.settings import AppSettings
+from app.core.limits import MAX_BATCH_FILES
 from app.jobs import JobManager
 from app.models.contracts import ConversionJob
 from app.services.conversion_service import ConversionService
@@ -355,7 +356,7 @@ class PdfToolsPanel(QWidget):
         operation = self._operation()
         if not paths:
             raise ValueError(self._labels["no_files"])
-        if len(paths) > 51:
+        if len(paths) > MAX_BATCH_FILES:
             raise ValueError(self._labels["too_many"])
 
         required_extensions = _IMAGE_EXTENSIONS if operation == "images_to_pdf" else _PDF_EXTENSIONS
