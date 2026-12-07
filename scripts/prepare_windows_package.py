@@ -27,6 +27,12 @@ RUNTIME_DISTRIBUTIONS = (
     "pypdfium2",
 )
 LICENSE_MARKERS = ("license", "licence", "copying", "copyright", "notice")
+QT_LICENSE_SOURCE_COMMIT = "cc4fe1ac462bd3ad3c81a07234baf7d9541ee871"
+QT_LICENSE_FILES = {
+    "LGPL-3.0-only.txt": "513d1c01fe5b5b9724e999d8eb041ff17d444eaa",
+    "GPL-2.0-only.txt": "17cb286430a4d8094e473d06bd7f50f40438ddba",
+    "GPL-3.0-only.txt": "f6cdd22a6c1fbc887e08a215cb4beb3c47048041",
+}
 
 
 def project_version() -> str:
@@ -134,6 +140,39 @@ def _safe_relative_path(value: str) -> PurePosixPath:
     return relative
 
 
+def _git_blob_sha1(payload: bytes) -> str:
+    """Return the Git object ID for a blob without writing it to a repository."""
+    header = f"blob {len(payload)}\\0".encode("ascii")
+    return hashlib.sha1(header + payload).hexdigest()
+
+
+def collect_qt_license_texts() -> list[str]:
+    """Verify and copy the pinned SPDX license texts for Qt/PySide6."""
+    source_root = ROOT / "licenses" / "Qt"
+    target_root = LICENSE_DIR / "Qt"
+    target_root.mkdir(parents=True, exist_ok=True)
+    copied: list[str] = []
+
+    readme = source_root / "README.md"
+    if not readme.is_file() or readme.is_symlink():
+        raise RuntimeError("Qt license-selection notice is missing")
+    shutil.copy2(readme, target_root / readme.name)
+    copied.append("Qt/README.md")
+
+    for filename, expected_blob in QT_LICENSE_FILES.items():
+        source = source_root / filename
+        if source.is_symlink() or not source.is_file():
+            raise RuntimeError(f"Required Qt license text is missing: {filename}")
+        payload = source.read_bytes()
+        if _git_blob_sha1(payload) != expected_blob:
+            raise RuntimeError(f"Qt license text does not match its pinned SPDX blob: {filename}")
+        destination = target_root / filename
+        destination.write_bytes(payload)
+        copied.append(destination.relative_to(LICENSE_DIR).as_posix())
+
+    return copied
+
+
 def collect_runtime_licenses() -> dict[str, object]:
     """Copy license texts shipped by the exact installed runtime wheels."""
     if LICENSE_DIR.exists():
@@ -224,6 +263,8 @@ def collect_runtime_licenses() -> dict[str, object]:
             + ", ".join(missing)
         )
 
+    qt_license_files = collect_qt_license_texts()
+
     runtime_requirements = [
         f"{package['name']}=={package['version']}" for package in packages
     ]
@@ -260,6 +301,11 @@ def collect_runtime_licenses() -> dict[str, object]:
         "python_license_file": python_license_record,
         "pdfium_binary_license_files": pdfium_binary_license_count,
         "all_required_wheel_license_files_found": True,
+        "qt_license_text_files": qt_license_files,
+        "qt_license_source_commit": QT_LICENSE_SOURCE_COMMIT,
+        "qt_license_mode": "unselected",
+        "redistribution_cleared": False,
+        "license_review_required": True,
     }
     (LICENSE_DIR / "license-audit.json").write_text(
         json.dumps(summary, indent=2, ensure_ascii=False) + "\n",
@@ -286,6 +332,8 @@ def collect_runtime_licenses() -> dict[str, object]:
         [
             "",
             f"PDFium bundled license files copied from the wheel: {pdfium_binary_license_count}.",
+            f"Qt/PySide6 alternative license texts included: {', '.join(qt_license_files)}.",
+            "Qt license mode: UNSELECTED. Redistribution is NOT cleared by this build.",
             "",
             "This generated inventory is not a substitute for the release-specific legal review.",
         ]
@@ -312,6 +360,9 @@ def main() -> int:
         "icon_sha256": hashlib.sha256(icon.read_bytes()).hexdigest(),
         "runtime_license_packages": len(licenses["runtime_distributions"]),
         "pdfium_binary_license_files": licenses["pdfium_binary_license_files"],
+        "qt_license_text_files": licenses["qt_license_text_files"],
+        "qt_license_mode": licenses["qt_license_mode"],
+        "redistribution_cleared": licenses["redistribution_cleared"],
     }
     (BUILD_DIR / "build-info.json").write_text(
         json.dumps(build_manifest, indent=2) + "\n",
