@@ -19,7 +19,7 @@ $VcpkgInstallRoot = Join-Path $VcpkgRoot "installed/x64-windows-static"
 
 $TesseractTag = "5.5.5"
 $TesseractCommit = "4292f6890aa86ef64eba32090358f40f69dd6d28"
-$VcpkgCommit = "0e54c56a29db185d784a3afeb864b8ca822c1866"
+$VcpkgCommit = "20653a81e106e32feb6db2eeb114e13926e1845f"
 $TessdataCommit = "87416418657359cb625c412a48b6e1d6d41c29bd"
 $ExpectedEngBlob = "bbef4675053b5b468cdb477053e28b1c698ba08e"
 $ExpectedMyaBlob = "cf28ddca604dc7f46bc34f2f4c6a193a0706c03b"
