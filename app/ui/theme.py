@@ -342,7 +342,7 @@ class AnimatedTabWidget(QTabWidget):
         if reduced:
             self._clear_page_animation()
 
-    def _animate_current_page(self, index: int) -> None
+    def _animate_current_page(self, index: int) -> None:
         self._clear_page_animation()
         if index < 0 or self.property("reduceMotion") is True:
             return
