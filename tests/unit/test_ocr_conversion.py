@@ -268,7 +268,7 @@ def test_ocr_rejects_unsupported_language_and_psm_before_process_start(tmp_path)
     assert calls["count"] == 0
 
 
-@pytest.mark.parametrize("psm", [3, 4, 5, 6, 7, 11, 12, 13])
+@pytest.mark.parametrize("psm", [1, 3, 4, 5, 6, 7, 11, 12, 13])
 def test_ocr_accepts_supported_page_segmentation_modes(tmp_path, psm):
     source = _png(tmp_path / f"source-{psm}.png")
     runtime = _runtime(tmp_path / f"runtime-{psm}")
