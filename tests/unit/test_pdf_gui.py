@@ -56,7 +56,7 @@ def test_pdf_panel_has_six_tools_and_password_is_ephemeral(qapp, tmp_path):
     make_pdf(second, 2)
     panel = create_panel(tmp_path)
     try:
-        assert panel.operation_combo.count() == 6
+        assert panel.operation_combo.count() == 7
         panel.operation_combo.setCurrentIndex(3)  # Merge
         assert panel._add_files([str(first), str(second)]) == 2
         panel.password_edit.setText("temporary-password")
@@ -94,6 +94,41 @@ def test_pdf_panel_builds_render_job_with_explicit_options(qapp, tmp_path):
             "page_end": 3,
         }
         assert ephemeral == {}
+    finally:
+        panel.close()
+
+
+def test_pdf_panel_builds_multi_page_ocr_job_with_ephemeral_password(qapp, tmp_path):
+    source = tmp_path / "scanned.pdf"
+    make_pdf(source, 3)
+    panel = create_panel(tmp_path)
+    try:
+        panel.operation_combo.setCurrentIndex(6)
+        assert panel._add_files([str(source)]) == 1
+        panel.all_pages_checkbox.setChecked(False)
+        panel.page_start_spin.setValue(2)
+        panel.page_end_spin.setValue(3)
+        panel.dpi_spin.setValue(200)
+        panel.ocr_language_combo.setCurrentIndex(1)
+        panel.skip_text_pages_checkbox.setChecked(False)
+        panel.password_edit.setText("temporary-password")
+
+        jobs, ephemeral = panel._build_jobs()
+
+        assert len(jobs) == 1
+        assert jobs[0].output_path.suffix == ".pdf"
+        assert jobs[0].output_path.name == "scanned_searchable.pdf"
+        assert jobs[0].options == {
+            "operation": "ocr_pdf",
+            "dpi": 200,
+            "languages": "mya",
+            "psm": 6,
+            "skip_text_pages": False,
+            "page_start": 2,
+            "page_end": 3,
+        }
+        assert ephemeral[jobs[0].job_id] == {"password": "temporary-password"}
+        assert "password" not in jobs[0].options
     finally:
         panel.close()
 
