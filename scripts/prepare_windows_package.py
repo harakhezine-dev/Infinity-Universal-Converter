@@ -461,22 +461,22 @@ def prepare_runtime_fonts() -> dict[str, object]:
     }
     manifest_path = runtime_root / "runtime-font-manifest.json"
     manifest_path.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
-        newline="\\n",
+        newline="\n",
     )
 
     notice_path = LICENSE_DIR / "THIRD_PARTY_NOTICES.md"
-    with notice_path.open("a", encoding="utf-8", newline="\\n") as stream:
+    with notice_path.open("a", encoding="utf-8", newline="\n") as stream:
         stream.write(
-            "\\n| Pyidaungsu 2.5.3 | 2.5.3 | SIL Open Font License 1.1 | "
-            f"{len(copied_notices)} |\\n"
+            "\n| Pyidaungsu 2.5.3 | 2.5.3 | SIL Open Font License 1.1 | "
+            f"{len(copied_notices)} |\n"
         )
         stream.write(
-            "\\nThe application bundles the three unmodified Pyidaungsu 2.5.3 "
+            "\nThe application bundles the three unmodified Pyidaungsu 2.5.3 "
             "font faces for in-process Qt rendering. They are not installed "
             "into the Windows system font directory. Full OFL and attribution "
-            "notices are included under _licenses/Pyidaungsu.\\n"
+            "notices are included under _licenses/Pyidaungsu.\n"
         )
 
     audit_path = LICENSE_DIR / "license-audit.json"
@@ -493,9 +493,9 @@ def prepare_runtime_fonts() -> dict[str, object]:
     audit["redistribution_cleared"] = False
     audit["license_review_required"] = True
     audit_path.write_text(
-        json.dumps(audit, ensure_ascii=False, indent=2) + "\\n",
+        json.dumps(audit, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
-        newline="\\n",
+        newline="\n",
     )
     return manifest
 
