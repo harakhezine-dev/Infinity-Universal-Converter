@@ -32,6 +32,11 @@ MAX_TEXT_WIDTH = PAGE_WIDTH - (MARGIN_X * 2)
 BACKGROUND = QColor("#FFFFFF")
 FOREGROUND = QColor("#151515")
 
+# Keep the Qt application alive for the full Python process. Creating a local
+# QGuiApplication inside generate_corpus() and releasing it on return can
+# tear down Qt before later PySide6 GUI tests run in the same pytest process.
+_QT_APPLICATION: QGuiApplication | None = None
+
 
 def _git_blob_sha1(payload: bytes) -> str:
     header = f"blob {len(payload)}\0".encode("ascii")
@@ -94,9 +99,11 @@ def generate_corpus(
     output_dir: Path = ROOT / "build" / "windows" / "ocr-reference",
     corpus_path: Path = DEFAULT_CORPUS,
 ) -> dict[str, Any]:
+    global _QT_APPLICATION
     app = QGuiApplication.instance()
     if app is None:
         app = QGuiApplication([])
+    _QT_APPLICATION = app
     if app is None:
         raise RuntimeError("Could not create a Qt application for OCR reference rendering")
 
