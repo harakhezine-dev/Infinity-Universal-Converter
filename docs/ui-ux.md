@@ -25,7 +25,8 @@ The Command Palette exposes navigation, add-file, start/cancel, History refresh 
 
 - Tab transitions use a 150 ms OutCubic opacity fade through the reusable `AnimatedTabWidget`.
 - A running transition is stopped and cleaned up when the user changes pages rapidly.
-- The `reduceMotion` property disables tab transitions for users who prefer reduced motion.
+- A persistent Myanmar/English **Reduce motion** preference disables both page transitions and progress interpolation.
+- Enabling the preference immediately interrupts and cleans up any active animation; the setting is stored with the other local preferences.
 - Tabs expose tooltips, What’s This text and accessible names.
 - The tab bar remains fixed and uses scroll buttons when the window is narrow.
 - The command list exposes accessible names and tooltips; Escape closes the dialog, Enter accepts the current result.
