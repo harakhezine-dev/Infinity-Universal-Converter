@@ -68,5 +68,8 @@ jobs:
       - name: Audit installed Python dependencies
         run: pip-audit --strict --no-deps --requirement build/dependency-audit-requirements.txt
 
+      - name: Diagnose Pyidaungsu OCR reference corpus
+        run: python -m pytest -vv --tb=long tests/unit/test_ocr_reference_corpus.py
+
       - name: Run tests
         run: python -m pytest
