@@ -32,7 +32,8 @@ def test_pyidaungsu_test_fonts_include_the_ofl_and_attribution_notice():
     assert "SIL OPEN FONT LICENSE" in license_text
     assert "Pyidaungsu 2.5.3 Numbers" in notice
     assert "bundled unchanged in the Windows application runtime" in notice
-    assert "not installed" in notice
+    assert "does not add" in notice
+    assert "Windows system font directory or registry" in notice
 
 
 def test_windows_packager_copies_all_pinned_fonts_and_ofl_notices(tmp_path, monkeypatch):
