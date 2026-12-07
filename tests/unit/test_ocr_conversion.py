@@ -496,3 +496,10 @@ def test_ocr_runtime_missing_fails_closed(tmp_path):
     engine = OCRConversionEngine()
     with pytest.raises(ConversionError, match="not installed"):
         engine.convert(_request(source, tmp_path / "out.txt"))
+
+
+def test_ocr_option_default_uses_benchmark_guided_psm_11():
+    languages, psm, timeout = OCRConversionEngine._validate_options({}, 180)
+    assert languages == "eng+mya"
+    assert psm == 11
+    assert timeout == 180

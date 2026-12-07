@@ -44,6 +44,8 @@ segmentation modes are 1, 3, 4, 5, 6, 7, 11, 12 and 13. Modes 1 and 12 require
 the bundled OSD data. Each Tesseract process has a bounded timeout.
 
 The synthetic Pyidaungsu regression corpus covers five office-style examples.
+PSM 11 is the current starting selection because it produced the lowest CER
+on four samples and tied PSM 6 on the fifth. All modes remain selectable.
 The Windows package smoke test compares PSM 3, 4, 6 and 11 for every sample
 and reports similarity, CER, whitespace-tokenized WER and runtime. These are
 regression measurements only, not a claim of production accuracy or evidence

@@ -104,6 +104,7 @@ def test_pdf_panel_builds_multi_page_ocr_job_with_ephemeral_password(qapp, tmp_p
     panel = create_panel(tmp_path)
     try:
         panel.operation_combo.setCurrentIndex(6)
+        assert panel.psm_combo.currentData() == 11
         assert panel._add_files([str(source)]) == 1
         panel.all_pages_checkbox.setChecked(False)
         panel.page_start_spin.setValue(2)

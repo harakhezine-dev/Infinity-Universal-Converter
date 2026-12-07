@@ -145,8 +145,11 @@ open.
       traineddata hashes, the PDF/TXT config files, native import requirements,
       the runtime manifest, notices and frozen OCR smoke-test startup. Repeat
       this check for each release candidate.
-- [ ] Review the Pyidaungsu-based synthetic Myanmar/Numbers/mixed-language
-      OCR regression report and set evidence-based thresholds. Follow with
+- [x] Run the Pyidaungsu synthetic regression benchmark across PSM 3/4/6/11
+      with CER/WER/runtime evidence; PSM 11 is the provisional starting
+      selection for this fixed corpus.
+- [ ] Set release acceptance thresholds and review against human-validated
+      representative railway/business scans. Record CER/WER, image-quality
       human-reviewed, representative railway/business scans and record CER/WER,
       image-quality conditions, font coverage and known failure modes. Synthetic
       tests do not establish production recognition accuracy.

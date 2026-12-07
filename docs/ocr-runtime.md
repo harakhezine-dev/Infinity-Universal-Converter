@@ -97,7 +97,8 @@ configuration files, manifest and license notices.
       PDFs and OCR an existing scanned PDF offline.
 - [x] Verify that the installed application does not require a machine-wide
       Visual C++ Redistributable or Leptonica DLL.
-- [ ] Compare fast/best model quality and PSM modes using the synthetic corpus.
+- [x] Compare PSM 3, 4, 6 and 11 across all five synthetic cases; record CER, WER and runtime.
+- [ ] Compare `tessdata_fast` and `tessdata_best` model quality using a controlled corpus.
 - [ ] Validate against a consented, representative office-document sample set.
 - [ ] Review redistributable licenses and select the Qt/PySide6 license path.
 
@@ -123,6 +124,12 @@ per-sample PSM 3/4/6/11 benchmark results in
 sample using CER then WER; this is diagnostic evidence only and is not used to
 silently change a user-selected OCR mode.
 
+On the 2026-12-07 Windows x64 validation run, PSM 11 had the lowest
+CER on four of the five synthetic cases and tied PSM 6 on the fifth. Mean
+synthetic per-case CER was 4.98% with PSM 11 versus 32.30% with PSM 6.
+The desktop UI therefore preselects PSM 11 as a starting point while keeping
+all supported modes selectable. This result applies only to this fixed
+synthetic corpus; it is not evidence that PSM 11 is best for every scan.
 WER uses whitespace tokenization, which is a coarse measure for Myanmar
 prose because word boundaries are not consistently represented by spaces.
 CER is the stronger regression metric for Myanmar character sequences, but it

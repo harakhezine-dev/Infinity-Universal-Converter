@@ -59,7 +59,7 @@ def test_ocr_panel_creates_language_specific_jobs(qapp, tmp_path, index, languag
         assert len(jobs) == 1
         assert jobs[0].input_path == source
         assert jobs[0].output_path.suffix == ".txt"
-        assert jobs[0].options == {"operation": "ocr", "languages": language, "psm": 6}
+        assert jobs[0].options == {"operation": "ocr", "languages": language, "psm": 11}
     finally:
         panel.close()
 
@@ -85,7 +85,7 @@ def test_ocr_panel_can_select_searchable_pdf_output(qapp, tmp_path):
         panel.output_format_combo.setCurrentIndex(1)
         job = panel._build_jobs()[0]
         assert job.output_path.suffix == ".pdf"
-        assert job.options == {"operation": "ocr", "languages": "eng+mya", "psm": 6}
+        assert job.options == {"operation": "ocr", "languages": "eng+mya", "psm": 11}
     finally:
         panel.close()
 

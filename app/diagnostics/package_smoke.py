@@ -350,7 +350,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
             # Benchmark layout modes across every synthetic document type.
             # PSM 6 is already measured in the primary pass above; only the
             # additional modes are executed here to avoid duplicate work.
-            psm_benchmarks: dict[str, dict[str, dict[str, float | int]]] = {}
+            psm_benchmarks: dict[str, dict[str, dict[str, float | int | str]]] = {}
             for case, baseline in zip(
                 reference_manifest.get("cases", []),
                 ocr_reference_report["cases"],
@@ -363,6 +363,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                         "word_error_rate": baseline["word_error_rate"],
                         "seconds": baseline["seconds"],
                         "recognized_characters": baseline["recognized_characters"],
+                        "recognized_text": baseline["recognized_text"],
                     }
                 }
                 for psm in (3, 4, 11):
@@ -405,6 +406,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                         "word_error_rate": quality["word_error_rate"],
                         "seconds": round(elapsed, 2),
                         "recognized_characters": len(recognized),
+                        "recognized_text": benchmark_text[:4000],
                     }
                 best = min(
                     psm_benchmarks[case["id"]].items(),

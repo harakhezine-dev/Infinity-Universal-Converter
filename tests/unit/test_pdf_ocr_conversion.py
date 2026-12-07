@@ -217,3 +217,9 @@ def test_engine_registry_routes_pdf_ocr_to_the_dedicated_engine():
         options={"operation": "ocr_pdf", "languages": "eng+mya"},
     )
     assert isinstance(engine, PdfOCRConversionEngine)
+
+
+def test_pdf_ocr_option_default_uses_benchmark_guided_psm_11():
+    options = PdfOCRConversionEngine._validate_options({"operation": "ocr_pdf"})
+    assert options["psm"] == 11
+    assert options["languages"] == "eng+mya"
