@@ -41,6 +41,7 @@ _OPERATIONS = (
     ("PDF → Merge files", "merge"),
     ("PDF → Optimize (lossless)", "compress"),
     ("Images → Multi-page PDF", "images_to_pdf"),
+    ("PDF → Searchable PDF (OCR)", "ocr_pdf"),
 )
 
 
@@ -84,6 +85,11 @@ class PdfToolsPanel(QWidget):
             "quality": "Quality" if self._my else "Quality",
             "background": "နောက်ခံအရောင်" if self._my else "Background color",
             "password": "PDF Password (မသိမ်းဆည်းပါ)" if self._my else "PDF password (not saved)",
+            "ocr_language": "OCR ဘာသာစကား" if self._my else "OCR language",
+            "ocr_both": "မြန်မာ + English" if self._my else "Myanmar + English",
+            "ocr_mya": "မြန်မာ",
+            "ocr_eng": "English",
+            "skip_text": "စာသားရှိပြီးသား စာမျက်နှာများကို မပြောင်းပါ" if self._my else "Skip pages that already contain text",
             "start": "စတင်မည်" if self._my else "Start",
             "cancel": "ပယ်ဖျက်ရန်" if self._my else "Cancel",
             "empty": "PDF သို့မဟုတ် Image ဖိုင်များထည့်ပါ" if self._my else "Add PDF or image files",
@@ -189,6 +195,16 @@ class PdfToolsPanel(QWidget):
         self.password_edit.setMaxLength(1024)
         self.password_edit.setAccessibleName(self._labels["password"])
         form.addRow(self._labels["password"], self.password_edit)
+
+        self.ocr_language_combo = QComboBox()
+        self.ocr_language_combo.addItem(self._labels["ocr_both"], "eng+mya")
+        self.ocr_language_combo.addItem(self._labels["ocr_mya"], "mya")
+        self.ocr_language_combo.addItem(self._labels["ocr_eng"], "eng")
+        self.ocr_language_combo.setAccessibleName(self._labels["ocr_language"])
+        form.addRow(self._labels["ocr_language"], self.ocr_language_combo)
+        self.skip_text_pages_checkbox = QCheckBox(self._labels["skip_text"])
+        self.skip_text_pages_checkbox.setChecked(True)
+        form.addRow("", self.skip_text_pages_checkbox)
         root.addWidget(group)
 
         footer = QHBoxLayout()
@@ -223,20 +239,23 @@ class PdfToolsPanel(QWidget):
     def _sync_operation_controls(self) -> None:
         operation = self._operation()
         busy = self._active_worker is not None
-        page_operation = operation in {"render", "split", "extract"}
+        page_operation = operation in {"render", "split", "extract", "ocr_pdf"}
         render_operation = operation == "render"
         images_operation = operation == "images_to_pdf"
+        ocr_operation = operation == "ocr_pdf"
         self.all_pages_checkbox.setEnabled(page_operation and not busy)
         page_fields = page_operation and not self.all_pages_checkbox.isChecked() and not busy
         self.page_start_spin.setEnabled(page_fields)
         self.page_end_spin.setEnabled(page_fields)
-        self.dpi_spin.setEnabled((render_operation or images_operation) and not busy)
+        self.dpi_spin.setEnabled((render_operation or images_operation or ocr_operation) and not busy)
         self.image_format_combo.setEnabled(render_operation and not busy)
         quality_enabled = (
             render_operation and self.image_format_combo.currentData() in {"jpg", "webp"}
         ) or images_operation
         self.quality_spin.setEnabled(quality_enabled and not busy)
         self.background_edit.setEnabled(images_operation and not busy)
+        self.ocr_language_combo.setEnabled(ocr_operation and not busy)
+        self.skip_text_pages_checkbox.setEnabled(ocr_operation and not busy)
         self.password_edit.setEnabled(not busy)
 
     def _add_files(self, file_names: list[str] | tuple[str, ...]) -> int:
@@ -336,8 +355,12 @@ class PdfToolsPanel(QWidget):
         self.settings.output_directory = str(output_folder)
 
         options: dict[str, object] = {"operation": operation}
-        if operation in {"render", "images_to_pdf"}:
+        if operation in {"render", "images_to_pdf", "ocr_pdf"}:
             options["dpi"] = self.dpi_spin.value()
+        if operation == "ocr_pdf":
+            options["languages"] = str(self.ocr_language_combo.currentData())
+            options["psm"] = 6
+            options["skip_text_pages"] = self.skip_text_pages_checkbox.isChecked()
         if operation == "render":
             image_format = str(self.image_format_combo.currentData())
             options["image_format"] = image_format
@@ -347,7 +370,7 @@ class PdfToolsPanel(QWidget):
             options["quality"] = self.quality_spin.value()
             options["background"] = self.background_edit.text().strip()
 
-        if operation in {"render", "split", "extract"} and not self.all_pages_checkbox.isChecked():
+        if operation in {"render", "split", "extract", "ocr_pdf"} and not self.all_pages_checkbox.isChecked():
             start_page = self.page_start_spin.value()
             end_page = self.page_end_spin.value()
             if end_page and end_page < start_page:
@@ -376,6 +399,7 @@ class PdfToolsPanel(QWidget):
                 "split": "_split",
                 "extract": "_pages",
                 "compress": "_optimized",
+                "ocr_pdf": "_searchable",
             }[operation]
             for source in paths:
                 output = self._unique_output_path(
