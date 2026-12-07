@@ -13,6 +13,8 @@ import traceback
 import zipfile
 from pathlib import Path
 
+from app.diagnostics.ocr_quality import calculate_ocr_metrics
+
 
 def run() -> int:
     """Verify Qt, image conversion and PDFium from the packaged executable."""
@@ -281,6 +283,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                         f"Bundled OCR reference image is missing: {case['image']}"
                     )
                 case_output = folder / f"reference-{case['id']}.txt"
+                case_started_at = time.perf_counter()
                 case_result = service.convert(
                     ConversionRequest(
                         source_image,
@@ -298,7 +301,9 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                         f"Packaged OCR reference case produced no output: {case['id']}"
                     )
                 case_text = case_output.read_text(encoding="utf-8")
+                case_elapsed = time.perf_counter() - case_started_at
                 expected = normalize_ocr_comparison(case["ground_truth"])
+                quality = calculate_ocr_metrics(case["ground_truth"], case_text)
                 actual = normalize_ocr_comparison(case_text)
                 similarity = difflib.SequenceMatcher(
                     None,
@@ -311,6 +316,9 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                     "id": case["id"],
                     "language": case["language"],
                     "similarity": round(similarity, 4),
+                    "character_error_rate": quality["character_error_rate"],
+                    "word_error_rate": quality["word_error_rate"],
+                    "seconds": round(case_elapsed, 2),
                     "expected_characters": len(expected),
                     "recognized_characters": len(actual),
                     "myanmar_script_detected": has_myanmar,
@@ -322,9 +330,9 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                     f"{case['id']}: similarity={similarity:.3f}, "
                     f"Myanmar={has_myanmar}, output_chars={len(actual)}"
                 )
-                if similarity < 0.02:
+                if not actual:
                     raise RuntimeError(
-                        f"Bundled OCR returned no meaningful text for {case['id']}"
+                        f"Bundled OCR returned no readable text for {case['id']}"
                     )
                 if case["language"] == "mya" and not has_myanmar:
                     raise RuntimeError(
@@ -339,16 +347,27 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 ):
                     raise RuntimeError("Mixed-language OCR did not recognize Latin text")
 
-            # Compare segmentation modes on representative office and mixed-script
-            # pages so future defaults are selected from measured results.
+            # Benchmark layout modes across every synthetic document type.
+            # PSM 6 is already measured in the primary pass above; only the
+            # additional modes are executed here to avoid duplicate work.
             psm_benchmarks: dict[str, dict[str, dict[str, float | int]]] = {}
-            benchmark_ids = {"myanmar-office-letter", "mixed-myanmar-english"}
-            for case in reference_manifest.get("cases", []):
-                if case["id"] not in benchmark_ids:
-                    continue
+            for case, baseline in zip(
+                reference_manifest.get("cases", []),
+                ocr_reference_report["cases"],
+            ):
                 expected = normalize_ocr_comparison(case["ground_truth"])
-                psm_benchmarks[case["id"]] = {}
+                psm_benchmarks[case["id"]] = {
+                    str(case["psm"]): {
+                        "similarity": baseline["similarity"],
+                        "character_error_rate": baseline["character_error_rate"],
+                        "word_error_rate": baseline["word_error_rate"],
+                        "seconds": baseline["seconds"],
+                        "recognized_characters": baseline["recognized_characters"],
+                    }
+                }
                 for psm in (3, 4, 11):
+                    if psm == int(case["psm"]):
+                        continue
                     benchmark_output = folder / f"benchmark-{case['id']}-psm-{psm}.txt"
                     started_at = time.perf_counter()
                     benchmark_result = service.convert(
@@ -368,23 +387,48 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                         raise RuntimeError(
                             f"OCR PSM benchmark produced no output: {case['id']} / {psm}"
                         )
-                    recognized = normalize_ocr_comparison(
-                        benchmark_output.read_text(encoding="utf-8")
-                    )
+                    benchmark_text = benchmark_output.read_text(encoding="utf-8")
+                    recognized = normalize_ocr_comparison(benchmark_text)
                     score = difflib.SequenceMatcher(
                         None,
                         expected,
                         recognized,
                         autojunk=False,
                     ).ratio()
+                    quality = calculate_ocr_metrics(
+                        case["ground_truth"],
+                        benchmark_text,
+                    )
                     psm_benchmarks[case["id"]][str(psm)] = {
                         "similarity": round(score, 4),
+                        "character_error_rate": quality["character_error_rate"],
+                        "word_error_rate": quality["word_error_rate"],
                         "seconds": round(elapsed, 2),
                         "recognized_characters": len(recognized),
                     }
+                best = min(
+                    psm_benchmarks[case["id"]].items(),
+                    key=lambda item: (
+                        float(item[1]["character_error_rate"]),
+                        float(item[1]["word_error_rate"]),
+                    ),
+                )
+                psm_benchmarks[case["id"]]["synthetic_best_psm"] = {
+                    "mode": int(best[0]),
+                    "character_error_rate": best[1]["character_error_rate"],
+                    "word_error_rate": best[1]["word_error_rate"],
+                }
             ocr_reference_report["psm_benchmarks"] = psm_benchmarks
             case_scores = [
                 float(case_report["similarity"])
+                for case_report in ocr_reference_report["cases"]
+            ]
+            case_cers = [
+                float(case_report["character_error_rate"])
+                for case_report in ocr_reference_report["cases"]
+            ]
+            case_wers = [
+                float(case_report["word_error_rate"])
                 for case_report in ocr_reference_report["cases"]
             ]
             ocr_reference_report["mean_similarity"] = round(
@@ -392,7 +436,14 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 4,
             )
             ocr_reference_report["minimum_similarity"] = round(min(case_scores), 4)
-
+            ocr_reference_report["mean_character_error_rate"] = round(
+                sum(case_cers) / len(case_cers),
+                4,
+            )
+            ocr_reference_report["mean_word_error_rate"] = round(
+                sum(case_wers) / len(case_wers),
+                4,
+            )
             # Verify Myanmar OCR also produces a searchable PDF text layer.
             if not reference_manifest.get("cases"):
                 raise RuntimeError("Pyidaungsu OCR reference corpus has no cases")

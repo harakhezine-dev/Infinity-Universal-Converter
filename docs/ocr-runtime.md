@@ -116,10 +116,17 @@ orders, customer data, licence numbers or official forms.
 
 The source TTF files are test-only assets under `tests/assets/ocr/fonts`.
 The reference images are generated on the Windows runner; each image has a
-UTF-8 ground-truth text file and a manifest. The frozen smoke test records
-character similarity, recognition time and PSM benchmark results in
-`IUC-OCR-reference-report.json`.
+UTF-8 ground-truth text file and a manifest. The frozen smoke test records character similarity, Character Error Rate
+(CER), whitespace-tokenized Word Error Rate (WER), recognition time and
+per-sample PSM 3/4/6/11 benchmark results in
+`IUC-OCR-reference-report.json`. It reports the best PSM for each synthetic
+sample using CER then WER; this is diagnostic evidence only and is not used to
+silently change a user-selected OCR mode.
 
-Similarity is a regression indicator, not a substitute for human validation.
-Do not claim a production accuracy percentage until a separate, consented
-reference set has been reviewed and thresholds agreed.
+WER uses whitespace tokenization, which is a coarse measure for Myanmar
+prose because word boundaries are not consistently represented by spaces.
+CER is the stronger regression metric for Myanmar character sequences, but it
+still does not measure visual layout, reading order or semantic correctness.
+Neither metric substitutes for human validation. Do not claim a production
+accuracy percentage until a separate, consented reference set has been
+reviewed and thresholds agreed.
