@@ -140,10 +140,10 @@ def _safe_relative_path(value: str) -> PurePosixPath:
     return relative
 
 
-def _git_blob_sha1(payload: bytes) -> str:
-    """Return the Git object ID for a blob without writing it to a repository."""
+def _git_blob_sha256(payload: bytes) -> str:
+    """Return the SHA-256 Git blob ID without writing it to a repository."""
     header = f"blob {len(payload)}\0".encode("ascii")
-    return hashlib.sha1(header + payload).hexdigest()
+    return hashlib.sha256(header + payload).hexdigest()
 
 
 def collect_qt_license_texts() -> list[str]:
