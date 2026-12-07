@@ -139,6 +139,7 @@ class OCRToolsPanel(QWidget):
         self.psm_combo = QComboBox()
         self.psm_combo.setAccessibleName(self._labels["psm"])
         psm_labels = (
+            ("အလိုအလျောက် OSD (1)" if self._my else "Auto + OSD (1)", 1),
             ("အလိုအလျောက် (3)" if self._my else "Auto (3)", 3),
             ("ကော်လံ (4)" if self._my else "Column (4)", 4),
             ("ဒေါင်လိုက် (5)" if self._my else "Vertical block (5)", 5),
