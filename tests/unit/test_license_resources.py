@@ -7,7 +7,7 @@ from scripts.prepare_windows_package import (
     QT_LICENSE_FILES,
     QT_LICENSE_SOURCE_COMMIT,
     ROOT,
-    _git_blob_sha1,
+    _git_blob_sha256,
 )
 
 
@@ -15,7 +15,7 @@ def test_qt_alternative_license_texts_match_pinned_spdx_blobs():
     assert QT_LICENSE_SOURCE_COMMIT == "cc4fe1ac462bd3ad3c81a07234baf7d9541ee871"
     for filename, expected_blob in QT_LICENSE_FILES.items():
         payload = (ROOT / "licenses" / "Qt" / filename).read_bytes()
-        assert _git_blob_sha1(payload) == expected_blob
+        assert _git_blob_sha256(payload) == expected_blob
 
 
 def test_qt_license_notice_explicitly_keeps_license_choice_unselected():
