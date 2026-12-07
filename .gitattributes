@@ -1,0 +1,2 @@
+# Keep the exact pinned SPDX license bytes stable across Windows checkouts.
+/licenses/Qt/*.txt text eol=lf
