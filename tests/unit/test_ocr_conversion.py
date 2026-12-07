@@ -372,6 +372,7 @@ def test_ocr_runtime_manifest_checks_all_required_core_hashes(tmp_path):
             "version": "5.5.5",
             "architecture": "x64",
             "languages": ["eng", "mya"],
+            "model_variants": {"eng": "fast", "mya": "best"},
             "files": entries,
         }),
         encoding="utf-8",
@@ -382,6 +383,38 @@ def test_ocr_runtime_manifest_checks_all_required_core_hashes(tmp_path):
     assert runtime.tessdata.is_dir()
 
 
+def test_ocr_runtime_manifest_rejects_unapproved_model_variants(tmp_path):
+    runtime = _runtime(tmp_path)
+    files = {
+        name: {
+            "sha256": hashlib.sha256((runtime.root / name).read_bytes()).hexdigest(),
+            "size": (runtime.root / name).stat().st_size,
+        }
+        for name in (
+            "tesseract.exe",
+            "tessdata/eng.traineddata",
+            "tessdata/mya.traineddata",
+            "tessdata/configs/pdf",
+            "tessdata/configs/txt",
+        )
+    }
+    manifest = {
+        "runtime": "tesseract",
+        "version": "5.5.5",
+        "architecture": "x64",
+        "languages": ["eng", "mya"],
+        "model_variants": {"eng": "fast", "mya": "fast"},
+        "files": files,
+    }
+    (runtime.root / "runtime-manifest.json").write_text(
+        json.dumps(manifest),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(ConversionError, match="model variants"):
+        TesseractRuntime.from_root(runtime.root)
+
+
 def test_ocr_runtime_manifest_rejects_modified_language_data(tmp_path):
     runtime = _runtime(tmp_path)
     (runtime.root / "runtime-manifest.json").write_text(
@@ -390,6 +423,7 @@ def test_ocr_runtime_manifest_rejects_modified_language_data(tmp_path):
             "version": "5.5.5",
             "architecture": "x64",
             "languages": ["eng", "mya"],
+            "model_variants": {"eng": "fast", "mya": "best"},
             "files": {
                 name: {
                     "sha256": hashlib.sha256((runtime.root / name).read_bytes()).hexdigest(),
