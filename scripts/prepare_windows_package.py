@@ -469,14 +469,12 @@ def prepare_runtime_fonts() -> dict[str, object]:
     notice_path = LICENSE_DIR / "THIRD_PARTY_NOTICES.md"
     with notice_path.open("a", encoding="utf-8", newline="\n") as stream:
         stream.write(
-            "\n| Pyidaungsu 2.5.3 | 2.5.3 | SIL Open Font License 1.1 | "
-            f"{len(copied_notices)} |\n"
-        )
-        stream.write(
-            "\nThe application bundles the three unmodified Pyidaungsu 2.5.3 "
-            "font faces for in-process Qt rendering. They are not installed "
-            "into the Windows system font directory. Full OFL and attribution "
-            "notices are included under _licenses/Pyidaungsu.\n"
+            "\n## Additional bundled font assets\n\n"
+            "Pyidaungsu 2.5.3 Regular, Bold and Numbers are bundled unchanged "
+            "for in-process Qt rendering under the SIL Open Font License 1.1. "
+            "They are not installed into the Windows system font directory. "
+            "Full OFL and attribution notices are included under "
+            "_licenses/Pyidaungsu.\n"
         )
 
     audit_path = LICENSE_DIR / "license-audit.json"
