@@ -24,8 +24,8 @@ class ConversionRequest:
     overwrite: bool = False
     options: Mapping[str, Any] = field(default_factory=dict)
     cancellation_check: Callable[[], None] | None = None
-    commit_start: Callable[[], None] | None = None
     additional_input_paths: tuple[Path, ...] = ()
+    commit_start: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
         input_path = Path(self.input_path)
