@@ -83,6 +83,7 @@ class OCRToolsPanel(QWidget):
             "lang_eng": "English",
             "lang_mya": "မြန်မာ",
             "lang_both": "English + မြန်မာ",
+            "psm": "စာမျက်နှာဖွဲ့စည်းပုံ" if self._my else "Page segmentation",
         }
 
         root = QVBoxLayout(self)
@@ -135,6 +136,23 @@ class OCRToolsPanel(QWidget):
         self.output_format_combo.addItem(self._labels["pdf"], "pdf")
         options.addWidget(QLabel(self._labels["format"]))
         options.addWidget(self.output_format_combo, 1)
+        self.psm_combo = QComboBox()
+        self.psm_combo.setAccessibleName(self._labels["psm"])
+        psm_labels = (
+            ("အလိုအလျောက် (3)" if self._my else "Auto (3)", 3),
+            ("ကော်လံ (4)" if self._my else "Column (4)", 4),
+            ("ဒေါင်လိုက် (5)" if self._my else "Vertical block (5)", 5),
+            ("စာပိုဒ် (6)" if self._my else "Block (6)", 6),
+            ("စာကြောင်း (7)" if self._my else "Single line (7)", 7),
+            ("နေရာကွက်စာသား (11)" if self._my else "Sparse text (11)", 11),
+            ("OSD ပါသော Sparse (12)" if self._my else "Sparse + OSD (12)", 12),
+            ("Raw line (13)", 13),
+        )
+        for label, value in psm_labels:
+            self.psm_combo.addItem(label, value)
+        self.psm_combo.setCurrentIndex(self.psm_combo.findData(6))
+        options.addWidget(QLabel(self._labels["psm"]))
+        options.addWidget(self.psm_combo, 1)
         root.addLayout(options)
 
         output_row = QHBoxLayout()
@@ -267,7 +285,7 @@ class OCRToolsPanel(QWidget):
         options = {
             "operation": "ocr",
             "languages": str(self.language_combo.currentData()),
-            "psm": 6,
+            "psm": int(self.psm_combo.currentData()),
         }
         reserved: set[Path] = set()
         jobs: list[ConversionJob] = []
