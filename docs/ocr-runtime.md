@@ -66,6 +66,27 @@ The PyInstaller package maps the directory to `_MEIPASS/ocr_runtime`. The
 installer and portable bundle must include the complete directory, including
 configuration files, manifest and license notices.
 
+## Myanmar font runtime
+
+The Windows packaging step copies the unmodified Pyidaungsu 2.5.3 Regular,
+Bold and Numbers fonts from `tests/assets/ocr/fonts` into
+`build/windows/runtime-fonts`. The source Git blob IDs and SHA-256 digests
+are pinned in `scripts/prepare_windows_package.py`; the generated
+`runtime-font-manifest.json` records font family, style, size and hashes.
+
+PyInstaller maps these files to `_MEIPASS/fonts`. The Qt application loads
+them with `QFontDatabase.addApplicationFont` and validates their SHA-256
+hashes and font-family metadata before use. Registration is process-local:
+the installer does not write to the Windows system font directory or font
+registry. If a required packaged font is missing or modified, the loader
+fails closed and logs a diagnostic; it does not silently claim the bundled
+Myanmar font set is available.
+
+The exact OFL 1.1 text, MCF attribution/trademark references and font notices
+are copied into the packaged `_licenses/Pyidaungsu` directory. This record
+documents the selected font license, not final legal clearance for the
+application's full dependency bundle.
+
 ## Process and input safety
 
 - The conversion service provides a private input snapshot; image OCR makes
@@ -98,6 +119,10 @@ configuration files, manifest and license notices.
 - [x] Verify that the installed application does not require a machine-wide
       Visual C++ Redistributable or Leptonica DLL.
 - [x] Compare PSM 3, 4, 6 and 11 across all five synthetic cases; record CER, WER and runtime.
+- [ ] Verify all three pinned Pyidaungsu font faces load and render Myanmar text,
+      English fallback and Myanmar numerals in the frozen Windows application.
+- [ ] Verify frozen multi-page PDF OCR with two or more scanned pages, including
+      page count/order and text-layer validation on every output page.
 - [ ] Compare `tessdata_fast` and `tessdata_best` model quality using a controlled corpus.
 - [ ] Validate against a consented, representative office-document sample set.
 - [ ] Review redistributable licenses and select the Qt/PySide6 license path.
@@ -115,21 +140,26 @@ mixed English/Myanmar text, a wagon application and a goods-statistics
 summary. The examples use fictional data and do not reproduce actual railway
 orders, customer data, licence numbers or official forms.
 
-The source TTF files are test-only assets under `tests/assets/ocr/fonts`.
-The reference images are generated on the Windows runner; each image has a
-UTF-8 ground-truth text file and a manifest. The frozen smoke test records character similarity, Character Error Rate
+The original TTF source files are stored under `tests/assets/ocr/fonts`
+for deterministic corpus generation. The Windows packaging build also copies
+the same unmodified font binaries into the installed application runtime and
+includes their OFL/copyright notices. The reference images are generated on
+the Windows runner; each image has a UTF-8 ground-truth text file and a manifest. The frozen smoke test records character similarity, Character Error Rate
 (CER), whitespace-tokenized Word Error Rate (WER), recognition time and
 per-sample PSM 3/4/6/11 benchmark results in
 `IUC-OCR-reference-report.json`. It reports the best PSM for each synthetic
 sample using CER then WER; this is diagnostic evidence only and is not used to
 silently change a user-selected OCR mode.
 
-On the 2026-12-07 Windows x64 validation run, PSM 11 had the lowest
-CER on four of the five synthetic cases and tied PSM 6 on the fifth. Mean
-synthetic per-case CER was 4.98% with PSM 11 versus 32.30% with PSM 6.
-The desktop UI therefore preselects PSM 11 as a starting point while keeping
-all supported modes selectable. This result applies only to this fixed
-synthetic corpus; it is not evidence that PSM 11 is best for every scan.
+The reference corpus records PSM 11 as its provisional baseline because
+the 2026-12-07 Windows x64 PSM comparison found the lowest CER on four of
+the five synthetic cases and a tie with PSM 6 on the fifth. Mean synthetic
+per-case CER was 4.98% with PSM 11 versus 32.30% with PSM 6. The frozen
+report's top-level case metrics use the corpus's PSM 11 baseline, while the
+separate benchmark table continues to measure PSM 3, 4, 6 and 11. The desktop
+UI preselects PSM 11 but keeps all supported modes selectable. This result
+applies only to this fixed synthetic corpus; it is not evidence that PSM 11
+is best for every scan.
 WER uses whitespace tokenization, which is a coarse measure for Myanmar
 prose because word boundaries are not consistently represented by spaces.
 CER is the stronger regression metric for Myanmar character sequences, but it
