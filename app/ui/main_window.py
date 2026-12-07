@@ -23,7 +23,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QSpinBox,
-    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -39,7 +38,7 @@ from app.ui.pdf_panel import PdfToolsPanel
 from app.ui.office_panel import OfficeToolsPanel
 from app.ui.ocr_panel import OCRToolsPanel
 from app.ui.history_panel import JobHistoryPanel
-from app.ui.theme import AnimatedProgressBar, apply_theme
+from app.ui.theme import AnimatedProgressBar, AnimatedTabWidget, apply_theme
 
 _TRANSLATIONS = {
     "my": {
@@ -289,7 +288,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.progress_bar)
         layout.addWidget(self.progress_label)
 
-        self.tab_widget = QTabWidget()
+        self.tab_widget = AnimatedTabWidget()
         self.tab_widget.addTab(
             central,
             "Image Converter" if self.settings.language == "en" else "ပုံဖိုင်ပြောင်းစနစ်",
