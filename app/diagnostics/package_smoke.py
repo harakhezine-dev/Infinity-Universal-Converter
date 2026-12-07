@@ -545,6 +545,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                     "on every page"
                 )
             ocr_reference_report["multi_page_pdf_ocr"] = {
+                "pages": len(scanned_reader.pages),
                 "source_pages": 2,
                 "output_pages": len(scanned_reader.pages),
                 "pages_with_myanmar_unicode": sum(page_unicode_flags),
