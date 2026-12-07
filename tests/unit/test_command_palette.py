@@ -149,3 +149,23 @@ def test_command_palette_uses_myanmar_default_language(qapp):
         assert "ရွေးချယ်ရန်" in dialog.keyboard_hint_label.text()
     finally:
         dialog.close()
+
+
+def test_main_window_reduced_motion_preference_updates_all_motion(qapp, tmp_path):
+    from app.core.settings import AppSettings
+    from app.ui.main_window import MainWindow
+
+    settings = AppSettings(language="en", output_directory=str(tmp_path))
+    window = MainWindow(settings)
+    try:
+        assert window.reduce_motion_checkbox.isChecked() is False
+        window.reduce_motion_checkbox.setChecked(True)
+        assert settings.reduce_motion is True
+        assert window.tab_widget.property("reduceMotion") is True
+        assert window.progress_bar.property("reduceMotion") is True
+        window.reduce_motion_checkbox.setChecked(False)
+        assert settings.reduce_motion is False
+        assert window.tab_widget.property("reduceMotion") is False
+        assert window.progress_bar.property("reduceMotion") is False
+    finally:
+        window.close()
