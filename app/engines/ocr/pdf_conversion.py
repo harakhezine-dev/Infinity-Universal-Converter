@@ -185,6 +185,7 @@ class PdfOCRConversionEngine:
                         output.write(chunk)
                 output.flush()
                 os.fsync(output.fileno())
+            created = False
             return total
         except FileExistsError as exc:
             raise OutputExistsError("The PDF OCR output already exists") from exc
