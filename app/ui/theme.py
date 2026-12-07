@@ -3,7 +3,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation
 from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import QApplication, QProgressBar
+from PySide6.QtWidgets import (
+    QApplication,
+    QGraphicsOpacityEffect,
+    QProgressBar,
+    QTabWidget,
+)
 
 
 def resolve_theme(application: QApplication, theme: str) -> str:
@@ -285,6 +290,67 @@ def apply_theme(application: QApplication, theme: str) -> str:
     application.setStyleSheet(stylesheet_for(resolved))
     return resolved
 
+
+class AnimatedTabWidget(QTabWidget):
+    """Tab widget with subtle, interruptible page transitions.
+
+    Set the ``reduceMotion`` dynamic property to True to disable transitions.
+    """
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._page_animation: QPropertyAnimation | None = None
+        self._page_widget = None
+        self._page_effect: QGraphicsOpacityEffect | None = None
+        self.currentChanged.connect(self._animate_current_page)
+
+    def _clear_page_animation(self) -> None:
+        animation = self._page_animation
+        widget = self._page_widget
+        effect = self._page_effect
+        self._page_animation = None
+        self._page_widget = None
+        self._page_effect = None
+        if animation is not None:
+            animation.stop()
+        if widget is not None and widget.graphicsEffect() is effect:
+            widget.setGraphicsEffect(None)
+        if animation is not None:
+            animation.deleteLater()
+
+    def _animate_current_page(self, index: int) -> None:
+        self._clear_page_animation()
+        if index < 0 or self.property("reduceMotion") is True:
+            return
+        page = self.widget(index)
+        if page is None or page.graphicsEffect() is not None:
+            return
+
+        effect = QGraphicsOpacityEffect(page)
+        effect.setOpacity(0.92)
+        page.setGraphicsEffect(effect)
+        animation = QPropertyAnimation(effect, b"opacity", self)
+        animation.setDuration(150)
+        animation.setStartValue(0.92)
+        animation.setEndValue(1.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.finished.connect(self._finish_page_animation)
+        self._page_widget = page
+        self._page_effect = effect
+        self._page_animation = animation
+        animation.start()
+
+    def _finish_page_animation(self) -> None:
+        animation = self._page_animation
+        widget = self._page_widget
+        effect = self._page_effect
+        self._page_animation = None
+        self._page_widget = None
+        self._page_effect = None
+        if widget is not None and widget.graphicsEffect() is effect:
+            widget.setGraphicsEffect(None)
+        if animation is not None:
+            animation.deleteLater()
 
 class AnimatedProgressBar(QProgressBar):
     """Progress bar with a short, interruptible easing animation."""
