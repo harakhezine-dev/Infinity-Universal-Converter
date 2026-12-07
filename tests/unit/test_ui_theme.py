@@ -10,7 +10,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtWidgets import QApplication, QWidget
 
-from app.ui.theme import AnimatedTabWidget, stylesheet_for
+from app.ui.theme import AnimatedProgressBar, AnimatedTabWidget, stylesheet_for
 
 
 @pytest.mark.parametrize(
@@ -78,3 +78,32 @@ def test_animated_tabs_respect_reduced_motion_setting(qapp):
         assert tabs.widget(1).graphicsEffect() is None
     finally:
         tabs.close()
+
+
+def test_reduced_motion_can_interrupt_an_active_page_transition(qapp):
+    tabs = AnimatedTabWidget()
+    tabs.addTab(QWidget(), "Images")
+    tabs.addTab(QWidget(), "PDF")
+    try:
+        tabs.setCurrentIndex(1)
+        assert tabs._page_animation is not None
+        tabs.set_reduced_motion(True)
+        assert tabs._page_animation is None
+        assert tabs.widget(1).graphicsEffect() is None
+        tabs.setCurrentIndex(0)
+        assert tabs._page_animation is None
+    finally:
+        tabs.close()
+
+
+def test_progress_animation_is_disabled_when_reduced_motion_is_enabled(qapp):
+    progress = AnimatedProgressBar()
+    progress.setRange(0, 100)
+    progress.setValue(10)
+    try:
+        progress.set_reduced_motion(True)
+        progress.set_animated_value(75)
+        assert progress.value() == 75
+        assert not progress._value_animation.state()
+    finally:
+        progress.close()
