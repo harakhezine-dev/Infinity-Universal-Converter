@@ -367,6 +367,44 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 "myanmar_unicode_detected": True,
                 "characters": len(myanmar_pdf_text),
             }
+
+            # Render the same Pyidaungsu reference page into an image-only PDF,
+            # then exercise the multi-page PDF OCR engine in the frozen bundle.
+            scanned_pdf = folder / "myanmar-scan.pdf"
+            with Image.open(reference_root / first_reference["image"]) as reference_image:
+                reference_image.convert("RGB").save(
+                    scanned_pdf,
+                    format="PDF",
+                    resolution=150,
+                )
+            searchable_scanned_pdf = folder / "myanmar-pdf-ocr.pdf"
+            scanned_result = service.convert(
+                ConversionRequest(
+                    scanned_pdf,
+                    searchable_scanned_pdf,
+                    options={
+                        "operation": "ocr_pdf",
+                        "languages": "mya",
+                        "psm": int(first_reference["psm"]),
+                        "dpi": 150,
+                        "skip_text_pages": False,
+                        "timeout_seconds": 180,
+                    },
+                )
+            )
+            if not searchable_scanned_pdf.is_file() or scanned_result.bytes_written <= 0:
+                raise RuntimeError("Packaged multi-page PDF OCR produced no output")
+            scanned_reader = PdfReader(searchable_scanned_pdf, strict=True)
+            if len(scanned_reader.pages) != 1:
+                raise RuntimeError("Packaged PDF OCR returned an unexpected page count")
+            scanned_text = scanned_reader.pages[0].extract_text() or ""
+            if not any("\\u1000" <= character <= "\\u109f" for character in scanned_text):
+                raise RuntimeError("Packaged PDF OCR did not expose Myanmar Unicode text")
+            ocr_reference_report["multi_page_pdf_ocr"] = {
+                "pages": len(scanned_reader.pages),
+                "myanmar_unicode_detected": True,
+                "characters": len(scanned_text),
+            }
             (Path(tempfile.gettempdir()) / "IUC-OCR-reference-report.json").write_text(
                 json.dumps(ocr_reference_report, ensure_ascii=False, indent=2),
                 encoding="utf-8",
