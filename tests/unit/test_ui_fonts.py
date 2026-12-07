@@ -10,6 +10,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import QApplication
 
 import app.ui.fonts as font_runtime
@@ -34,6 +35,10 @@ def test_qt_loads_all_three_pinned_pyidaungsu_font_faces(qapp):
     assert qapp.property("iucBundledFontFamilies") == (
         "regular=Pyidaungsu;bold=Pyidaungsu;numbers=Pyidaungsu Numbers"
     )
+    myanmar_metrics = QFontMetrics(QFont("Pyidaungsu", 12))
+    number_metrics = QFontMetrics(QFont("Pyidaungsu Numbers", 12))
+    assert myanmar_metrics.horizontalAdvance("မြန်မာစာ") > 0
+    assert number_metrics.horizontalAdvance("၀၁၂၃၄၅၆၇၈၉") > 0
 
 
 def _create_runtime_font_fixture(tmp_path):
