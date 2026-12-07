@@ -8,7 +8,6 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QDialog, QGraphicsOpacityEffect
 
 from app.ui.command_palette import CommandPalette, PaletteCommand
@@ -27,7 +26,7 @@ def test_command_palette_filters_commands_and_accepts_the_selected_action(qapp):
         PaletteCommand("Refresh history", "Reload local jobs", "F5",
                        lambda: called.append("history"), "History"),
     )
-    dialog = CommandPalette(commands)
+    dialog = CommandPalette(commands, language="en")
     try:
         dialog.search_edit.setText("history")
         assert dialog.result_count_label.text() == "1 command"
@@ -44,7 +43,8 @@ def test_command_palette_filters_commands_and_accepts_the_selected_action(qapp):
 
 def test_command_palette_empty_search_results_are_safe(qapp):
     dialog = CommandPalette(
-        (PaletteCommand("Open PDF", "Open PDF tools", "Ctrl+2", lambda: None),)
+        (PaletteCommand("Open PDF", "Open PDF tools", "Ctrl+2", lambda: None),),
+        language="en",
     )
     try:
         dialog.search_edit.setText("no matching command")
@@ -125,3 +125,33 @@ def test_keyboard_shortcuts_route_add_start_and_cancel_to_current_page(qapp, tmp
         for animation in window._tab_animations.values():
             animation.stop()
         window.close()
+
+
+def test_command_palette_arrow_keys_move_between_visible_results(qapp):
+    commands = (
+        PaletteCommand("Open Image", "Image converter", "Ctrl+1", lambda: None),
+        PaletteCommand("Open PDF", "PDF tools", "Ctrl+2", lambda: None),
+        PaletteCommand("Open OCR", "OCR tools", "Ctrl+4", lambda: None),
+    )
+    dialog = CommandPalette(commands, language="en")
+    try:
+        assert dialog.command_list.currentRow() == 0
+        dialog._move_selection(1)
+        assert dialog.command_list.currentItem().text().startswith("Open PDF")
+        dialog.search_edit.setText("ocr")
+        assert dialog.command_list.currentRow() == 2
+        dialog._move_selection(-1)
+        assert dialog.command_list.currentRow() == 2
+    finally:
+        dialog.close()
+
+
+def test_command_palette_uses_myanmar_default_language(qapp):
+    command = PaletteCommand("History", "Local jobs", "F5", lambda: None)
+    dialog = CommandPalette((command,))
+    try:
+        assert dialog.search_edit.placeholderText().startswith("လုပ်ဆောင်ချက်")
+        assert dialog.result_count_label.text() == "ရလဒ် 1 ခု"
+        assert "ရွေးချယ်ရန်" in dialog.keyboard_hint_label.text()
+    finally:
+        dialog.close()
