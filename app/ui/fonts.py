@@ -226,6 +226,8 @@ def load_bundled_fonts(application=None) -> dict[str, str]:
             family.casefold() for family in families
         }:
             raise RuntimeError(f"Bundled font family metadata is unexpected: {filename}")
+        if _sha256_regular_file(font_path) != expected_sha256:
+            raise RuntimeError(f"Bundled font changed while Qt was loading it: {filename}")
         loaded[role] = expected_family
 
     application.setProperty("iucBundledFontFamilies", ";".join(
