@@ -28,6 +28,11 @@ The raster engine verifies the decoded image format against the input extension.
 EXIF orientation is applied to pixels. EXIF/XMP and unrelated metadata are not
 promised to survive. Transparent pixels are composited on white by default for
 JPEG/BMP, or on the configured background.
+
+For raster conversion, a multi-frame input or multi-page TIFF must be reduced
+to one explicitly selected frame using the zero-based frame index. The
+application does not claim to preserve GIF/TIFF animation or all pages in a
+single raster output.
 ### PDF and image/PDF operations
 | Input | Output | Operation | Implementation behavior and limits | Status |
 |---|---|---|---|---|
@@ -39,7 +44,9 @@ JPEG/BMP, or on the configured background.
 | PNG, JPEG/JPG, WEBP, BMP, TIFF/TIF | Multi-page PDF | Create PDF from images | Maximum 51 input images; 40,000,000 pixels per image; 100,000,000 combined pixels; configurable 72–300 DPI (default 150); JPEG quality 1–100 | Implemented |
 | PDF | Searchable PDF | Multi-page OCR | See the dedicated PDF OCR limits under OCR below; source pages are rasterized and rebuilt | Implemented — acceptance pending |
 PDF render output is **PNG, JPEG or WEBP only**. BMP and TIFF are accepted as
-image-to-PDF inputs, not as PDF-render output formats. Render and split results
+image-to-PDF inputs, not as PDF-render output formats. Image-to-PDF rejects
+multi-frame files, including multi-page TIFF; use one single-frame image per
+input file. Render and split results
 are ZIP packages, not loose collections of files. PDF rewriting may remove
 interactive forms, annotations, actions, embedded objects, portfolios or
 bookmarks and may invalidate digital signatures. The original source is never
@@ -54,6 +61,11 @@ The packaged OCR engine target is Tesseract 5.5.5 x64 with bundled eng, mya
 and osd data. The currently approved segmentation modes are 1, 3, 4, 5, 6, 7,
 11, 12 and 13; modes 1 and 12 require OSD data. The default PSM is 11.
 The installed application does not download the executable or traineddata.
+OCR image input must contain exactly one frame/page. Animated or multi-page
+images, including multi-page TIFF files, are rejected; split them into
+single-page images first. Image-to-PDF input likewise requires one frame/page
+per selected image file.
+
 OCR accuracy is not yet accepted for production documents. The current
 five-example Pyidaungsu corpus is synthetic and is a regression fixture only.
 It does not establish real-world Myanmar OCR accuracy, reliable recognition
@@ -70,6 +82,13 @@ Python's standard library. The engine rejects unsafe ZIP paths, corrupt
 packages, macros/VBA, ActiveX, OLE embeddings, external links, unsupported
 compression methods and dangerous XML declarations. It does not provide
 Microsoft Office rendering or full-fidelity document conversion.
+
+Office safety/resource ceilings: 128 MiB input; at most 10,000 ZIP entries;
+64 MiB per package member; 512 MiB combined uncompressed package size;
+maximum compression ratio 250:1; 16 MiB per XML part; 64 MiB output;
+250,000 worksheet rows, 4,096 columns and 250,000 cells per worksheet;
+500,000 expanded cells per workbook. These are engine guards, not guarantees
+that every file near a limit will fit in available memory.
 ### Text and tabular data
 | Input | Output | Operation | Notes | Status |
 |---|---|---|---|---|
@@ -82,6 +101,10 @@ These are the supported text-engine pairs. Other pairings, round-trip fidelity
 and automatic encoding conversion are not promised. CSV-like formula-leading
 text is protected against spreadsheet formula injection; numeric negative
 values remain numeric.
+
+Text/CSV safety ceilings: 32 MiB input; 200,000 CSV rows; 4,096 columns
+per CSV row; 1 MiB per CSV field; 64 MiB converted output. CSV input must be
+valid UTF-8 and structurally valid for Python's strict CSV reader.
 ## Detection-only formats
 The offline FileDetector recognizes extension/signature hints for PDF, PNG,
 JPEG, GIF, TIFF, BMP, WEBP, WAV, MP3, ZIP containers, legacy OLE Office files
