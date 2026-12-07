@@ -65,6 +65,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git diff --check "origin/$baseBranch...HEAD"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -vv --tb=long tests/unit/test_ocr_reference_corpus.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
