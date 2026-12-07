@@ -110,6 +110,7 @@ def test_pdf_panel_builds_multi_page_ocr_job_with_ephemeral_password(qapp, tmp_p
         panel.page_end_spin.setValue(3)
         panel.dpi_spin.setValue(200)
         panel.ocr_language_combo.setCurrentIndex(1)
+        panel.psm_combo.setCurrentIndex(panel.psm_combo.findData(4))
         panel.password_edit.setText("temporary-password")
 
         jobs, ephemeral = panel._build_jobs()
@@ -121,7 +122,7 @@ def test_pdf_panel_builds_multi_page_ocr_job_with_ephemeral_password(qapp, tmp_p
             "operation": "ocr_pdf",
             "dpi": 200,
             "languages": "mya",
-            "psm": 6,
+            "psm": 4,
             "page_start": 2,
             "page_end": 3,
         }
