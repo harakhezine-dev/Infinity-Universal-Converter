@@ -24,7 +24,7 @@ SUPPORTED_OCR_INPUT_FORMATS = frozenset(
     {"bmp", "jpg", "jpeg", "png", "tif", "tiff", "webp"}
 )
 SUPPORTED_OCR_LANGUAGES = frozenset({"eng", "mya", "eng+mya"})
-SUPPORTED_PAGE_SEGMENTATION_MODES = frozenset({3, 4, 5, 6, 7, 11, 12, 13})
+SUPPORTED_PAGE_SEGMENTATION_MODES = frozenset({1, 3, 4, 5, 6, 7, 11, 12, 13})
 MAX_OCR_INPUT_BYTES = 80 * 1024 * 1024
 MAX_OCR_IMAGE_PIXELS = 40_000_000
 MAX_OCR_OUTPUT_BYTES = 16 * 1024 * 1024
@@ -340,7 +340,7 @@ class OCRConversionEngine(BaseConversionEngine):
             or psm not in SUPPORTED_PAGE_SEGMENTATION_MODES
         ):
             raise ConversionError(
-                "OCR page segmentation mode must be one of 3, 4, 5, 6, 7, 11, 12 or 13"
+                "OCR page segmentation mode must be one of 1, 3, 4, 5, 6, 7, 11, 12 or 13"
             )
         timeout = options.get("timeout_seconds", default_timeout)
         if (
