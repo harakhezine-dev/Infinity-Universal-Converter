@@ -5,7 +5,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -28,6 +30,25 @@ class PaletteCommand:
     category: str = "General"
 
 
+class _PaletteSearchEdit(QLineEdit):
+    """Keep arrow-key navigation in the results list while search has focus."""
+
+    def __init__(self, move_selection: Callable[[int], None], parent=None) -> None:
+        super().__init__(parent)
+        self._move_selection = move_selection
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Down:
+            self._move_selection(1)
+            event.accept()
+            return
+        if event.key() == Qt.Key.Key_Up:
+            self._move_selection(-1)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
 class CommandPalette(QDialog):
     """Filter and launch workspace commands without leaving the keyboard."""
 
@@ -35,9 +56,12 @@ class CommandPalette(QDialog):
         self,
         commands: Sequence[PaletteCommand],
         parent: QWidget | None = None,
+        *,
+        language: str = "my",
     ) -> None:
         super().__init__(parent)
         self._commands = tuple(commands)
+        self._language = language if language in {"my", "en"} else "my"
         self._selected_command: PaletteCommand | None = None
         self.setWindowTitle("Command Palette")
         self.setAccessibleName("Infinity Universal Converter command palette")
@@ -53,10 +77,13 @@ class CommandPalette(QDialog):
         title.setObjectName("commandPaletteTitle")
         root.addWidget(title)
 
-        self.search_edit = QLineEdit()
+        self.search_edit = _PaletteSearchEdit(self._move_selection, self)
         self.search_edit.setObjectName("commandPaletteSearch")
         self.search_edit.setAccessibleName("Search commands")
-        self.search_edit.setPlaceholderText("Search actions, tools, or shortcuts…")
+        self.search_edit.setPlaceholderText(
+            "Search actions, tools, or shortcuts…" if self._language == "en"
+            else "လုပ်ဆောင်ချက်၊ Tools သို့မဟုတ် Shortcut ရှာရန်…"
+        )
         self.search_edit.setClearButtonEnabled(True)
         root.addWidget(self.search_edit)
 
@@ -64,7 +91,7 @@ class CommandPalette(QDialog):
         self.command_list.setObjectName("commandPaletteList")
         self.command_list.setAccessibleName("Available commands")
         self.command_list.setSelectionMode(
-            QListWidget.SelectionMode.SingleSelection
+            QAbstractItemView.SelectionMode.SingleSelection
         )
         self.command_list.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
@@ -77,6 +104,8 @@ class CommandPalette(QDialog):
         footer.addWidget(self.result_count_label, 1)
         self.keyboard_hint_label = QLabel(
             "↑ ↓ Navigate   ·   Enter Run   ·   Esc Close"
+            if self._language == "en"
+            else "↑ ↓ ရွေးချယ်ရန်   ·   Enter လုပ်ဆောင်ရန်   ·   Esc ပိတ်ရန်"
         )
         self.keyboard_hint_label.setObjectName("commandPaletteHints")
         footer.addWidget(self.keyboard_hint_label)
@@ -85,15 +114,18 @@ class CommandPalette(QDialog):
         for index, command in enumerate(self._commands):
             shortcut_text = f"  ·  {command.shortcut}" if command.shortcut else ""
             item = QListWidgetItem(
-                f"{command.title}{shortcut_text}\n{command.description}"
+                f"{command.title}  ·  {command.description}{shortcut_text}"
             )
             item.setData(Qt.ItemDataRole.UserRole, index)
-            item.setToolTip(
-                f"{command.category} · {command.description}"
+            item.setData(
+                Qt.ItemDataRole.AccessibleTextRole,
+                f"{command.title}. {command.description}. {command.shortcut}",
             )
-            item.setAccessibleText(
-                f"{command.title}. {command.description}. {command.shortcut}"
+            item.setData(
+                Qt.ItemDataRole.AccessibleDescriptionRole,
+                f"{command.category} · {command.description}",
             )
+            item.setToolTip(f"{command.category} · {command.description}")
             self.command_list.addItem(item)
 
         self.search_edit.textChanged.connect(self._filter_commands)
@@ -131,10 +163,31 @@ class CommandPalette(QDialog):
                 visible_count += 1
                 if first_visible < 0:
                     first_visible = row
-        self.result_count_label.setText(
-            f"{visible_count} commands" if visible_count != 1 else "1 command"
-        )
+        if self._language == "en":
+            count_text = f"{visible_count} commands" if visible_count != 1 else "1 command"
+        else:
+            count_text = f"ရလဒ် {visible_count} ခု"
+        self.result_count_label.setText(count_text)
         self.command_list.setCurrentRow(first_visible)
+
+    def _move_selection(self, direction: int) -> None:
+        visible_rows = [
+            row
+            for row in range(self.command_list.count())
+            if not self.command_list.item(row).isHidden()
+        ]
+        if not visible_rows:
+            return
+        current_row = self.command_list.currentRow()
+        try:
+            current_index = visible_rows.index(current_row)
+        except ValueError:
+            next_index = 0 if direction > 0 else len(visible_rows) - 1
+        else:
+            next_index = max(0, min(len(visible_rows) - 1, current_index + direction))
+        target_row = visible_rows[next_index]
+        self.command_list.setCurrentRow(target_row)
+        self.command_list.scrollToItem(self.command_list.item(target_row))
 
     def _execute_current(self) -> None:
         item = self.command_list.currentItem()

@@ -581,7 +581,11 @@ class MainWindow(QMainWindow):
         return tuple(commands)
 
     def _open_command_palette(self) -> None:
-        dialog = CommandPalette(self._build_palette_commands(), self)
+        dialog = CommandPalette(
+            self._build_palette_commands(),
+            self,
+            language=self.settings.language,
+        )
         if dialog.exec() == QDialog.DialogCode.Accepted:
             command = dialog.selected_command
             if command is not None:
