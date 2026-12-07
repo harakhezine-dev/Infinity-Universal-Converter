@@ -48,6 +48,7 @@ def run() -> int:
     from app.engines.ocr import TesseractRuntime
     from app.services.conversion_service import ConversionService
     from app.ui.application import create_application
+    from app.ui.fonts import load_bundled_fonts
     from app.ui.main_window import MainWindow
 
     application: QApplication | None = None
@@ -55,6 +56,11 @@ def run() -> int:
 
     try:
         application = create_application(["IUC", "--smoke-test"])
+        bundled_font_families = load_bundled_fonts(application)
+        if set(bundled_font_families) != {"regular", "bold", "numbers"}:
+            raise RuntimeError("The packaged Pyidaungsu font family is incomplete")
+        if bundled_font_families["numbers"] != "Pyidaungsu Numbers":
+            raise RuntimeError("The bundled Pyidaungsu Numbers font was not loaded")
         if application.windowIcon().isNull():
             raise RuntimeError("The bundled application icon could not be loaded")
 
@@ -285,6 +291,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 "synthetic": reference_manifest.get("synthetic"),
                 "cases": [],
                 "model_variants": TesseractRuntime.resolve().manifest.get("model_variants"),
+                "bundled_fonts": bundled_font_families,
             }
 
             def normalize_ocr_comparison(value: str) -> str:
