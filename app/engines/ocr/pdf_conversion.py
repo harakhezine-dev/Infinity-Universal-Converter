@@ -114,7 +114,6 @@ class PdfOCRConversionEngine(BaseConversionEngine):
             "page_start",
             "page_end",
             "password",
-            "skip_text_pages",
         }
         unknown = set(options) - allowed
         if unknown:
@@ -139,9 +138,6 @@ class PdfOCRConversionEngine(BaseConversionEngine):
         password = options.get("password")
         if password is not None and (not isinstance(password, str) or len(password) > 1024):
             raise ConversionError("PDF password must be text of at most 1024 characters")
-        skip_text_pages = options.get("skip_text_pages", True)
-        if not isinstance(skip_text_pages, bool):
-            raise ConversionError("skip_text_pages must be a boolean")
         return {
             "languages": languages,
             "psm": psm,
@@ -150,7 +146,6 @@ class PdfOCRConversionEngine(BaseConversionEngine):
             "page_start": options.get("page_start", 1),
             "page_end": options.get("page_end"),
             "password": password or None,
-            "skip_text_pages": skip_text_pages,
         }
 
     @staticmethod
@@ -290,16 +285,6 @@ class PdfOCRConversionEngine(BaseConversionEngine):
                             raise ConversionError("PDFium and pypdf reported different page counts")
                         for page_index in page_indices:
                             self._check_cancel(request)
-                            source_page = reader.pages[page_index]
-                            if options["skip_text_pages"]:
-                                try:
-                                    existing_text = source_page.extract_text() or ""
-                                except Exception:
-                                    existing_text = ""
-                                if existing_text.strip():
-                                    writer.add_page(source_page)
-                                    continue
-
                             page = document[page_index]
                             try:
                                 width_points, height_points = page.get_size()
