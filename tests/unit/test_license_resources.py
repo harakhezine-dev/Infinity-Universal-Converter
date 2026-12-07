@@ -44,7 +44,7 @@ def test_windows_packager_copies_all_pinned_fonts_and_ofl_notices(tmp_path, monk
     license_dir = build_dir / "third_party_licenses"
     license_dir.mkdir(parents=True)
     (license_dir / "THIRD_PARTY_NOTICES.md").write_text(
-        "# Third-party runtime notices\\n", encoding="utf-8"
+        "# Third-party runtime notices\n", encoding="utf-8"
     )
     (license_dir / "license-audit.json").write_text(
         json.dumps({"redistribution_cleared": False}), encoding="utf-8"
