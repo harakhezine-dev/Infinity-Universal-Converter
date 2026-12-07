@@ -165,7 +165,13 @@ foreach ($Repository in @(
     Invoke-Native -File git -Arguments @("-C", $Repository.Path, "init")
     Invoke-Native -File git -Arguments @("-C", $Repository.Path, "remote", "add", "origin", $Repository.Url)
     Invoke-Native -File git -Arguments @(
-        "-C", $Repository.Path, "fetch", "--depth", "1", "origin", $Repository.Commit
+        "-C", $Repository.Path, "fetch", "--depth", "1", "--filter=blob:none",
+        "origin", $Repository.Commit
+    )
+    Invoke-Native -File git -Arguments @("-C", $Repository.Path, "sparse-checkout", "init", "--no-cone")
+    Invoke-Native -File git -Arguments @(
+        "-C", $Repository.Path, "sparse-checkout", "set", "--no-cone",
+        "eng.traineddata", "mya.traineddata", "LICENSE"
     )
     Invoke-Native -File git -Arguments @("-C", $Repository.Path, "checkout", "--detach", "FETCH_HEAD")
     $ActualCommit = (& git -C $Repository.Path rev-parse HEAD).Trim()
