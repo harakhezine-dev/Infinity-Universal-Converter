@@ -267,6 +267,28 @@ def test_ocr_rejects_unsupported_language_and_psm_before_process_start(tmp_path)
     assert calls["count"] == 0
 
 
+@pytest.mark.parametrize("psm", [3, 4, 5, 6, 7, 11, 12, 13])
+def test_ocr_accepts_supported_page_segmentation_modes(tmp_path, psm):
+    source = _png(tmp_path / f"source-{psm}.png")
+    runtime = _runtime(tmp_path / f"runtime-{psm}")
+    calls = []
+
+    def fake_popen(args, **kwargs):
+        calls.append(args)
+        return _CompletedProcess(args, kwargs)
+
+    engine = OCRConversionEngine(runtime, popen_factory=fake_popen)
+    engine.convert(
+        _request(
+            source,
+            tmp_path / f"result-{psm}.txt",
+            languages="mya",
+            psm=psm,
+        )
+    )
+    assert calls[0][calls[0].index("--psm") + 1] == str(psm)
+
+
 def test_ocr_rejects_unknown_conversion_options(tmp_path):
     source = _png(tmp_path / "source.png")
     engine = OCRConversionEngine(_runtime(tmp_path))
