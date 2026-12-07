@@ -387,7 +387,6 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                         "languages": "mya",
                         "psm": int(first_reference["psm"]),
                         "dpi": 150,
-                        "skip_text_pages": False,
                         "timeout_seconds": 180,
                     },
                 )
