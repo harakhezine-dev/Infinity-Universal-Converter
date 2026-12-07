@@ -64,7 +64,7 @@ def stylesheet_for(theme: str) -> str:
     return f"""
     QWidget {{
         color: {c['text']};
-        font-family: "Segoe UI", "Pyidaungsu", "Myanmar Text", sans-serif;
+        font-family: "Segoe UI", "Pyidaungsu Numbers", "Pyidaungsu", "Myanmar Text", sans-serif;
         font-size: 10pt;
         outline: none;
     }}
