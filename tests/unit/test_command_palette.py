@@ -162,10 +162,22 @@ def test_main_window_reduced_motion_preference_updates_all_motion(qapp, tmp_path
         window.reduce_motion_checkbox.setChecked(True)
         assert settings.reduce_motion is True
         assert window.tab_widget.property("reduceMotion") is True
-        assert window.progress_bar.property("reduceMotion") is True
+        for progress_bar in (
+            window.progress_bar,
+            window.pdf_tools_panel.progress_bar,
+            window.office_tools_panel.progress_bar,
+            window.ocr_tools_panel.progress_bar,
+        ):
+            assert progress_bar.property("reduceMotion") is True
         window.reduce_motion_checkbox.setChecked(False)
         assert settings.reduce_motion is False
         assert window.tab_widget.property("reduceMotion") is False
-        assert window.progress_bar.property("reduceMotion") is False
+        for progress_bar in (
+            window.progress_bar,
+            window.pdf_tools_panel.progress_bar,
+            window.office_tools_panel.progress_bar,
+            window.ocr_tools_panel.progress_bar,
+        ):
+            assert progress_bar.property("reduceMotion") is False
     finally:
         window.close()
