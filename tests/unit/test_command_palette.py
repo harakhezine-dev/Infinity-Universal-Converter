@@ -181,3 +181,27 @@ def test_main_window_reduced_motion_preference_updates_all_motion(qapp, tmp_path
             assert progress_bar.property("reduceMotion") is False
     finally:
         window.close()
+
+
+def test_main_window_restores_reduced_motion_across_all_workspaces(qapp, tmp_path):
+    from app.core.settings import AppSettings
+    from app.ui.main_window import MainWindow
+
+    settings = AppSettings(
+        language="en",
+        output_directory=str(tmp_path),
+        reduce_motion=True,
+    )
+    window = MainWindow(settings)
+    try:
+        assert window.reduce_motion_checkbox.isChecked() is True
+        assert window.tab_widget.property("reduceMotion") is True
+        for progress_bar in (
+            window.progress_bar,
+            window.pdf_tools_panel.progress_bar,
+            window.office_tools_panel.progress_bar,
+            window.ocr_tools_panel.progress_bar,
+        ):
+            assert progress_bar.property("reduceMotion") is True
+    finally:
+        window.close()
