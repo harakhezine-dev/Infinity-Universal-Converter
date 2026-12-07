@@ -53,3 +53,9 @@ def test_generates_synthetic_myanmar_office_reference_images(tmp_path):
         "wagon-application",
         "goods-statistics",
     ]
+
+
+def test_reference_corpus_uses_the_current_provisional_psm_11_baseline():
+    corpus = json.loads(DEFAULT_CORPUS.read_text(encoding="utf-8"))
+    assert len(corpus["cases"]) == 5
+    assert {case["psm"] for case in corpus["cases"]} == {11}
