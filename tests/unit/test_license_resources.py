@@ -21,7 +21,7 @@ def test_qt_alternative_license_texts_match_pinned_spdx_blobs():
 def test_qt_license_notice_explicitly_keeps_license_choice_unselected():
     notice = (ROOT / "licenses" / "Qt" / "README.md").read_text(encoding="utf-8")
     assert "No Qt license option has been selected" in notice
-    assert "not authorize redistribution" in notice
+    assert "or authorize redistribution" in notice
 
 
 def test_pyidaungsu_test_fonts_include_the_ofl_and_attribution_notice():
