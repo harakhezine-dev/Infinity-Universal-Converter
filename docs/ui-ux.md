@@ -25,7 +25,7 @@ The Command Palette exposes navigation, add-file, start/cancel, History refresh 
 
 - Tab transitions use a 150 ms OutCubic opacity fade through the reusable `AnimatedTabWidget`.
 - A running transition is stopped and cleaned up when the user changes pages rapidly.
-- A persistent Myanmar/English **Reduce motion** preference disables both page transitions and progress interpolation.
+- A persistent Myanmar/English **Reduce motion** preference disables page transitions and progress interpolation across Image, PDF, Office and OCR workspaces.
 - Enabling the preference immediately interrupts and cleans up any active animation; the setting is stored with the other local preferences.
 - Tabs expose tooltips, What’s This text and accessible names.
 - The tab bar remains fixed and uses scroll buttons when the window is narrow.
@@ -33,4 +33,4 @@ The Command Palette exposes navigation, add-file, start/cancel, History refresh 
 
 ## Validation
 
-UI smoke tests cover shortcut routing, tab accessibility, interrupted transitions, reduced-motion persistence and wiring, progress-animation bypass, command filtering, empty search results and action dispatch. Packaged Windows visual review and keyboard-only acceptance on Windows 10/11 remain release gates.
+UI smoke tests cover shortcut routing, tab accessibility, interrupted transitions, reduced-motion persistence and startup restoration across all workspaces, progress-animation bypass, command filtering, empty search results and action dispatch. Packaged Windows visual review and keyboard-only acceptance on Windows 10/11 remain release gates.
