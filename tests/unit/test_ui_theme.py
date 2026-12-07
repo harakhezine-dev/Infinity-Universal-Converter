@@ -1,11 +1,16 @@
 """Regression tests for the adaptive desktop theme definitions."""
 from __future__ import annotations
 
+import os
+
 import pytest
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from app.ui.theme import stylesheet_for
+from PySide6.QtWidgets import QApplication, QWidget
+
+from app.ui.theme import AnimatedTabWidget, stylesheet_for
 
 
 @pytest.mark.parametrize(
@@ -31,3 +36,45 @@ def test_theme_stylesheet_contains_consistent_palette_tokens(
 def test_stylesheet_rejects_unresolved_system_theme():
     with pytest.raises(ValueError, match="light or dark"):
         stylesheet_for("system")
+
+
+@pytest.fixture(scope="module")
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+def test_animated_tabs_fade_and_clean_up_when_navigation_is_interrupted(qapp):
+    tabs = AnimatedTabWidget()
+    tabs.addTab(QWidget(), "Images")
+    tabs.addTab(QWidget(), "PDF")
+    try:
+        tabs.setCurrentIndex(1)
+        first_animation = tabs._page_animation
+        assert first_animation is not None
+        assert first_animation.endValue() == 1.0
+        assert tabs.widget(1).graphicsEffect() is not None
+
+        tabs.setCurrentIndex(0)
+        assert tabs.widget(1).graphicsEffect() is None
+        assert tabs._page_animation is not None
+        assert tabs.widget(0).graphicsEffect() is not None
+
+        tabs._page_animation.stop()
+        tabs._finish_page_animation()
+        assert tabs.widget(0).graphicsEffect() is None
+        assert tabs._page_animation is None
+    finally:
+        tabs.close()
+
+
+def test_animated_tabs_respect_reduced_motion_setting(qapp):
+    tabs = AnimatedTabWidget()
+    tabs.setProperty("reduceMotion", True)
+    tabs.addTab(QWidget(), "Images")
+    tabs.addTab(QWidget(), "PDF")
+    try:
+        tabs.setCurrentIndex(1)
+        assert tabs._page_animation is None
+        assert tabs.widget(1).graphicsEffect() is None
+    finally:
+        tabs.close()
