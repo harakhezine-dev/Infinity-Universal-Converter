@@ -11,6 +11,7 @@ from app.core.settings import AppSettings
 from app.core.identity import APP_DISPLAY_NAME, APP_ICON_PATH, APP_SHORT_NAME
 from app.ui.application import create_application
 from app.ui.main_window import MainWindow
+from app.ui.theme import AnimatedProgressBar
 
 
 @pytest.fixture(scope="module")
@@ -150,3 +151,27 @@ def test_main_window_uses_one_shared_background_conversion_slot(qapp, tmp_path):
         assert window.ocr_tools_panel.thread_pool is window._thread_pool
     finally:
         window.close()
+
+
+def test_main_window_theme_selector_updates_application_theme(qapp, tmp_path):
+    settings = AppSettings(language="en", theme="system", output_directory=str(tmp_path))
+    window = MainWindow(settings)
+    try:
+        assert window.theme_combo.currentData() == "system"
+        window.theme_combo.setCurrentIndex(window.theme_combo.findData("dark"))
+        assert settings.theme == "dark"
+        assert "#0B1220" in qapp.styleSheet()
+        window.theme_combo.setCurrentIndex(window.theme_combo.findData("light"))
+        assert settings.theme == "light"
+        assert "#F3F6FC" in qapp.styleSheet()
+    finally:
+        window.close()
+
+
+def test_conversion_progress_bar_uses_interruptible_animation(qapp):
+    progress = AnimatedProgressBar()
+    progress.setRange(0, 100)
+    progress.set_animated_value(75)
+    assert progress._value_animation.endValue() == 75
+    progress._value_animation.stop()
+
