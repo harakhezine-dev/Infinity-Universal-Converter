@@ -50,6 +50,7 @@ _TRANSLATIONS = {
         "theme_light": "အလင်းရောင်",
         "theme_dark": "အမှောင်",
         "reduce_motion": "လှုပ်ရှားမှု လျှော့ရန်",
+        "font_warning": "Pyidaungsu font များကို ဖွင့်မရပါ။ Application installation ကို Repair လုပ်ပါ။",
         "add_files": "ပုံဖိုင်များထည့်ရန်",
         "remove": "ရွေးထားသည်ကို ဖယ်ရှားရန်",
         "clear": "Queue ရှင်းရန်",
@@ -86,6 +87,7 @@ _TRANSLATIONS = {
         "theme_light": "Light",
         "theme_dark": "Dark",
         "reduce_motion": "Reduce motion",
+        "font_warning": "Pyidaungsu fonts could not be loaded. Repair the application installation.",
         "add_files": "Add images",
         "remove": "Remove selected",
         "clear": "Clear queue",
@@ -356,6 +358,8 @@ class MainWindow(QMainWindow):
         self._configure_tab_accessibility()
         self._install_workspace_shortcuts()
         self.statusBar().showMessage(self._labels["ready"])
+        if application is not None and application.property("iucBundledFontLoadError"):
+            self.statusBar().showMessage(self._labels["font_warning"], 30000)
         self._sync_option_visibility()
         self._update_empty_state()
         self._update_queue_controls()
