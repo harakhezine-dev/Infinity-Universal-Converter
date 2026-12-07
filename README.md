@@ -77,6 +77,7 @@ The current desktop application includes:
 - Bounded UTF-8 text conversion operations: TXT-to-Markdown, TXT-to-CSV,
   Markdown-to-TXT, CSV-to-TXT (tab-separated) and CSV-to-Markdown.
 - Background batch jobs, per-file states, progress and cooperative cancellation.
+- Adaptive System/Light/Dark desktop themes, consistent rounded controls, accessible focus/selection states and eased progress animations across conversion panels.
 - Persistent SQLite job metadata history, with browsing, clearing terminal
   records, configurable record-count retention, individual terminal-record
   deletion and metadata-only CSV export.
