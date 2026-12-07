@@ -105,6 +105,10 @@ class TesseractRuntime:
         if manifest.get("architecture") != "x64":
             raise ConversionError("The bundled OCR runtime architecture is not supported")
 
+        model_variants = manifest.get("model_variants")
+        if model_variants != {"eng": "fast", "mya": "best"}:
+            raise ConversionError("The bundled OCR language model variants are not approved")
+
         files = manifest.get("files")
         if not isinstance(files, dict):
             raise ConversionError("The OCR runtime manifest does not list its files")
