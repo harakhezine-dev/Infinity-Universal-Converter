@@ -148,11 +148,10 @@ open.
 - [x] Run the Pyidaungsu synthetic regression benchmark across PSM 3/4/6/11
       with CER/WER/runtime evidence; PSM 11 is the provisional starting
       selection for this fixed corpus.
-- [ ] Set release acceptance thresholds and review against human-validated
+- [ ] Set release acceptance thresholds and review human-validated,
       representative railway/business scans. Record CER/WER, image-quality
-      human-reviewed, representative railway/business scans and record CER/WER,
-      image-quality conditions, font coverage and known failure modes. Synthetic
-      tests do not establish production recognition accuracy.
+      conditions, font coverage and known failure modes. Synthetic tests do not
+      establish production recognition accuracy.
 - [ ] Implement OCR of existing multi-page PDF files with bounded page/DPI/
       pixel processing, per-page image rendering and verified PDF page merging.
       Preserve the original source and validate text-layer alignment/integrity.
