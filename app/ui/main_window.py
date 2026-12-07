@@ -374,7 +374,14 @@ class MainWindow(QMainWindow):
     def _on_reduce_motion_changed(self, enabled: bool) -> None:
         self.settings.reduce_motion = bool(enabled)
         self.tab_widget.set_reduced_motion(enabled)
-        self.progress_bar.set_reduced_motion(enabled)
+        progress_bars = (
+            self.progress_bar,
+            self.pdf_tools_panel.progress_bar,
+            self.office_tools_panel.progress_bar,
+            self.ocr_tools_panel.progress_bar,
+        )
+        for progress_bar in progress_bars:
+            progress_bar.set_reduced_motion(enabled)
 
     def _on_tab_changed(self, index: int) -> None:
         if self.tab_widget.widget(index) is self.history_panel:
