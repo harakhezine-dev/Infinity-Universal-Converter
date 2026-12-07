@@ -85,6 +85,25 @@ def test_main_window_builds_unique_non_overwriting_batch_outputs(qapp, tmp_path)
 
 
 
+def test_main_window_rejects_image_batches_above_shared_limit(qapp, tmp_path):
+    window = MainWindow(
+        AppSettings(language="en", output_directory=str(tmp_path / "out"))
+    )
+    paths = []
+    for index in range(52):
+        path = tmp_path / f"image-{index:02d}.png"
+        path.write_bytes(b"queued but not decoded")
+        paths.append(str(path))
+
+    try:
+        assert window._add_input_files(paths) == 52
+        with pytest.raises(ValueError, match="at most 51"):
+            window._build_jobs()
+        assert window.job_manager.list_jobs() == ()
+    finally:
+        window.close()
+
+
 def test_main_window_runs_real_image_conversion_in_background(qapp, tmp_path):
     pil_image = pytest.importorskip("PIL.Image")
     source = tmp_path / "real-source.png"
