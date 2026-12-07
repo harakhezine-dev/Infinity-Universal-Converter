@@ -29,9 +29,9 @@ RUNTIME_DISTRIBUTIONS = (
 LICENSE_MARKERS = ("license", "licence", "copying", "copyright", "notice")
 QT_LICENSE_SOURCE_COMMIT = "cc4fe1ac462bd3ad3c81a07234baf7d9541ee871"
 QT_LICENSE_FILES = {
-    "LGPL-3.0-only.txt": "513d1c01fe5b5b9724e999d8eb041ff17d444eaa",
-    "GPL-2.0-only.txt": "17cb286430a4d8094e473d06bd7f50f40438ddba",
-    "GPL-3.0-only.txt": "f6cdd22a6c1fbc887e08a215cb4beb3c47048041",
+    "LGPL-3.0-only.txt": "8975c56b0632c2f9645d175b37f318cbd77b8c7a1a05ac181e245aef95ea3b7d",
+    "GPL-2.0-only.txt": "0ddb74d2254c2beeed143b0e6868a24af6723f96040a8ccc4d844452daf4f00f",
+    "GPL-3.0-only.txt": "4c03aab353e6590c1cbedcce083466b80934dd40156d3e04be0bc3bef8bd70a2",
 }
 
 
@@ -164,7 +164,7 @@ def collect_qt_license_texts() -> list[str]:
         if source.is_symlink() or not source.is_file():
             raise RuntimeError(f"Required Qt license text is missing: {filename}")
         payload = source.read_bytes()
-        if _git_blob_sha1(payload) != expected_blob:
+        if _git_blob_sha256(payload) != expected_blob:
             raise RuntimeError(f"Qt license text does not match its pinned SPDX blob: {filename}")
         destination = target_root / filename
         destination.write_bytes(payload)
