@@ -25,6 +25,7 @@ $TessdataFastCommit = "87416418657359cb625c412a48b6e1d6d41c29bd"
 $TessdataBestCommit = "e12c65a915945e4c28e237a9b52bc4a8f39a0cec"
 $ExpectedEngBlob = "bbef4675053b5b468cdb477053e28b1c698ba08e"
 $ExpectedMyaBlob = "4adbb96ab500fb339f988de33eb8bb5717e8e6a6"
+$ExpectedOsdBlob = "527457ca8f8fe1fda7c2f88bce3c0e4be12be9d0"
 
 function Invoke-Native {
     param(
@@ -171,7 +172,7 @@ foreach ($Repository in @(
     Invoke-Native -File git -Arguments @("-C", $Repository.Path, "sparse-checkout", "init", "--no-cone")
     Invoke-Native -File git -Arguments @(
         "-C", $Repository.Path, "sparse-checkout", "set", "--no-cone",
-        "eng.traineddata", "mya.traineddata", "LICENSE"
+        "eng.traineddata", "mya.traineddata", "osd.traineddata", "LICENSE"
     )
     Invoke-Native -File git -Arguments @("-C", $Repository.Path, "checkout", "--detach", "FETCH_HEAD")
     $ActualCommit = (& git -C $Repository.Path rev-parse HEAD).Trim()
@@ -181,14 +182,19 @@ foreach ($Repository in @(
 }
 $ActualEngBlob = (& git -C $DataRoot rev-parse "HEAD:eng.traineddata").Trim()
 $ActualMyaBlob = (& git -C $BestDataRoot rev-parse "HEAD:mya.traineddata").Trim()
+$ActualOsdBlob = (& git -C $DataRoot rev-parse "HEAD:osd.traineddata").Trim()
 if ($LASTEXITCODE -ne 0 -or $ActualEngBlob -ne $ExpectedEngBlob) {
     throw "English fast traineddata Git blob SHA mismatch: $ActualEngBlob"
 }
 if ($LASTEXITCODE -ne 0 -or $ActualMyaBlob -ne $ExpectedMyaBlob) {
     throw "Myanmar best traineddata Git blob SHA mismatch: $ActualMyaBlob"
 }
+if ($LASTEXITCODE -ne 0 -or $ActualOsdBlob -ne $ExpectedOsdBlob) {
+    throw "OSD auxiliary traineddata Git blob SHA mismatch: $ActualOsdBlob"
+}
 Copy-Item -LiteralPath (Join-Path $DataRoot "eng.traineddata") -Destination (Join-Path $BundleRoot "tessdata/eng.traineddata")
 Copy-Item -LiteralPath (Join-Path $BestDataRoot "mya.traineddata") -Destination (Join-Path $BundleRoot "tessdata/mya.traineddata")
+Copy-Item -LiteralPath (Join-Path $DataRoot "osd.traineddata") -Destination (Join-Path $BundleRoot "tessdata/osd.traineddata")
 
 Write-Host "===== Bundle Tesseract OCR output configurations ====="
 # Tesseract's searchable PDF renderer is a config file installed under
@@ -305,8 +311,10 @@ $Manifest = @{
     model_variants = @{
         eng = "fast"
         mya = "best"
+        osd = "fast"
     }
     languages = @("eng", "mya")
+    auxiliary_languages = @("osd")
     files = $Files
 }
 $Manifest | ConvertTo-Json -Depth 12 |
