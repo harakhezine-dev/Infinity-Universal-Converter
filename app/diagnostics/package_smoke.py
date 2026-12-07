@@ -16,6 +16,26 @@ from pathlib import Path
 from app.diagnostics.ocr_quality import calculate_ocr_metrics
 
 
+def _create_two_page_scan_pdf(image_path: Path, output_path: Path) -> None:
+    """Create a genuine two-page image-only PDF from one deterministic scan."""
+    from PIL import Image
+
+    with Image.open(image_path) as source_image:
+        first_page = source_image.convert("RGB")
+    second_page = first_page.copy()
+    try:
+        first_page.save(
+            output_path,
+            format="PDF",
+            resolution=150,
+            save_all=True,
+            append_images=[second_page],
+        )
+    finally:
+        first_page.close()
+        second_page.close()
+
+
 def run() -> int:
     """Verify Qt, image conversion and PDFium from the packaged executable."""
     from PIL import Image, ImageDraw, ImageFont
@@ -478,15 +498,14 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 "characters": len(myanmar_pdf_text),
             }
 
-            # Render the same Pyidaungsu reference page into an image-only PDF,
-            # then exercise the multi-page PDF OCR engine in the frozen bundle.
+            # Render two copies of the same Pyidaungsu page into a genuine
+            # two-page image-only PDF, then exercise PDF OCR page sequencing
+            # and searchable text extraction in the frozen application.
             scanned_pdf = folder / "myanmar-scan.pdf"
-            with Image.open(reference_root / first_reference["image"]) as reference_image:
-                reference_image.convert("RGB").save(
-                    scanned_pdf,
-                    format="PDF",
-                    resolution=150,
-                )
+            _create_two_page_scan_pdf(
+                reference_root / first_reference["image"],
+                scanned_pdf,
+            )
             searchable_scanned_pdf = folder / "myanmar-pdf-ocr.pdf"
             scanned_result = service.convert(
                 ConversionRequest(
@@ -504,15 +523,28 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
             if not searchable_scanned_pdf.is_file() or scanned_result.bytes_written <= 0:
                 raise RuntimeError("Packaged multi-page PDF OCR produced no output")
             scanned_reader = PdfReader(searchable_scanned_pdf, strict=True)
-            if len(scanned_reader.pages) != 1:
-                raise RuntimeError("Packaged PDF OCR returned an unexpected page count")
-            scanned_text = scanned_reader.pages[0].extract_text() or ""
-            if not any("\u1000" <= character <= "\u109f" for character in scanned_text):
-                raise RuntimeError("Packaged PDF OCR did not expose Myanmar Unicode text")
+            if len(scanned_reader.pages) != 2:
+                raise RuntimeError("Packaged two-page PDF OCR returned an unexpected page count")
+            scanned_page_texts = [
+                page.extract_text() or "" for page in scanned_reader.pages
+            ]
+            page_unicode_flags = [
+                any("\u1000" <= character <= "\u109f" for character in page_text)
+                for page_text in scanned_page_texts
+            ]
+            if not all(page_unicode_flags):
+                raise RuntimeError(
+                    "Packaged two-page PDF OCR did not expose Myanmar Unicode text "
+                    "on every page"
+                )
             ocr_reference_report["multi_page_pdf_ocr"] = {
-                "pages": len(scanned_reader.pages),
-                "myanmar_unicode_detected": True,
-                "characters": len(scanned_text),
+                "source_pages": 2,
+                "output_pages": len(scanned_reader.pages),
+                "pages_with_myanmar_unicode": sum(page_unicode_flags),
+                "page_myanmar_unicode_flags": page_unicode_flags,
+                "page_character_counts": [
+                    len(page_text) for page_text in scanned_page_texts
+                ],
             }
             report_path = Path(
                 os.environ.get(
