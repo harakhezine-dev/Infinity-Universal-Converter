@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unicodedata
 import traceback
 import zipfile
@@ -22,6 +23,7 @@ def run() -> int:
     from app.core.settings import AppSettings
     from app.engines.base import ConversionRequest
     from app.engines.builtin import create_default_engine_registry
+    from app.engines.ocr import TesseractRuntime
     from app.services.conversion_service import ConversionService
     from app.ui.application import create_application
     from app.ui.main_window import MainWindow
@@ -260,6 +262,7 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 "corpus": reference_manifest.get("corpus"),
                 "synthetic": reference_manifest.get("synthetic"),
                 "cases": [],
+                "model_variants": TesseractRuntime.resolve().manifest.get("model_variants"),
             }
 
             def normalize_ocr_comparison(value: str) -> str:
@@ -335,6 +338,60 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                     character.isascii() and character.isalpha() for character in case_text
                 ):
                     raise RuntimeError("Mixed-language OCR did not recognize Latin text")
+
+            # Compare segmentation modes on representative office and mixed-script
+            # pages so future defaults are selected from measured results.
+            psm_benchmarks: dict[str, dict[str, dict[str, float | int]]] = {}
+            benchmark_ids = {"myanmar-office-letter", "mixed-myanmar-english"}
+            for case in reference_manifest.get("cases", []):
+                if case["id"] not in benchmark_ids:
+                    continue
+                expected = normalize_ocr_comparison(case["ground_truth"])
+                psm_benchmarks[case["id"]] = {}
+                for psm in (3, 4, 6, 11):
+                    benchmark_output = folder / f"benchmark-{case['id']}-psm-{psm}.txt"
+                    started_at = time.perf_counter()
+                    benchmark_result = service.convert(
+                        ConversionRequest(
+                            reference_root / case["image"],
+                            benchmark_output,
+                            options={
+                                "operation": "ocr",
+                                "languages": case["language"],
+                                "psm": psm,
+                                "timeout_seconds": 180,
+                            },
+                        )
+                    )
+                    elapsed = time.perf_counter() - started_at
+                    if not benchmark_output.is_file() or benchmark_result.bytes_written <= 0:
+                        raise RuntimeError(
+                            f"OCR PSM benchmark produced no output: {case['id']} / {psm}"
+                        )
+                    recognized = normalize_ocr_comparison(
+                        benchmark_output.read_text(encoding="utf-8")
+                    )
+                    score = difflib.SequenceMatcher(
+                        None,
+                        expected,
+                        recognized,
+                        autojunk=False,
+                    ).ratio()
+                    psm_benchmarks[case["id"]][str(psm)] = {
+                        "similarity": round(score, 4),
+                        "seconds": round(elapsed, 2),
+                        "recognized_characters": len(recognized),
+                    }
+            ocr_reference_report["psm_benchmarks"] = psm_benchmarks
+            case_scores = [
+                float(case_report["similarity"])
+                for case_report in ocr_reference_report["cases"]
+            ]
+            ocr_reference_report["mean_similarity"] = round(
+                sum(case_scores) / len(case_scores),
+                4,
+            )
+            ocr_reference_report["minimum_similarity"] = round(min(case_scores), 4)
 
             # Verify Myanmar OCR also produces a searchable PDF text layer.
             if not reference_manifest.get("cases"):
