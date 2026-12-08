@@ -128,13 +128,13 @@ legacy DOC/XLS/PPT and ODT/ODS/ODP. These must not be presented as convertible.
 | Output staging | Engine output is written to a private staging location and validated before publication |
 | Output publication | Existing destinations are not overwritten by default; UI plans collision-free names; publication revalidates the destination and uses no-replace semantics |
 | Windows overwrite | Explicit replacement of an existing output is deliberately rejected; users must select a new output filename |
-| Cancellation | Cancellation is cooperative at engine/service checkpoints; OCR subprocesses can be terminated. A running Pillow/native decode or encode call may not stop until it returns to a checkpoint |
+| Cancellation | Built-in Pillow, PDF/PDFium, OCR, OOXML and text engines execute in disposable child processes. Parent cancellation terminates the worker process tree and escalates to hard kill; OCR also contains its Tesseract child. Plugin engines retain their separate execution contract and are not covered by this built-in worker guarantee |
 | Partial results | A failed or cancelled conversion must not publish its staged partial output; already completed independent files in a batch remain completed |
 | Crash recovery | Running history records are marked failed on the next application start; jobs are not automatically resumed or replayed |
 | History | Local SQLite metadata only; record-count retention defaults to 2,000 and is configurable from 100 to 10,000. Optional age retention is disabled by default (0) and can be set from 1 to 3,650 days; it prunes terminal records only. Local text search and status filtering do not modify stored records. Output/file-location opening is user-triggered and rejects symlink/reparse-point components in the selected output path. CSV export remains metadata-only; document contents, OCR text and conversion options are not exported. |
 | Settings | Local UTF-8 JSON; settings file maximum 1 MiB |
 | Network | Conversion engines run locally; no runtime cloud conversion, telemetry or first-run engine/model download |
-| Global resource reservation | There is no hard process-RAM ceiling, global output-disk quota or disk-space reservation. Engine limits are input/output and format-level guardrails, not a promise of a fixed RAM footprint |
+| Native worker resources | Each built-in engine worker is capped at 3 GiB address space/process memory, 1,800 seconds CPU time and 1,800 seconds wall time; POSIX additionally caps one output file at 1 GiB and open descriptors at 128. Windows applies memory/CPU limits through a Job Object and fails closed if assignment fails |\n| Global resource reservation | There is no hard aggregate process-RAM ceiling for the whole application (parent plus worker), global output-disk quota or disk-space reservation. The per-worker ceiling does not guarantee that every input near a format limit fits in available system memory |
 History records contain job identifiers, input/output paths, statuses,
 timestamps, progress and bounded error text. Document contents, OCR text,
 conversion options and PDF passwords are excluded. CSV history export includes
