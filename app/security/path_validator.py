@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO
 
+from app.security.windows_publication import open_windows_regular_file
+
 from app.security.errors import (
     FileSizeLimitError,
     InvalidInputFileError,
@@ -134,19 +136,30 @@ class PathValidator:
                     "and reparse points are not permitted"
                 )
 
-            flags = (
-                os.O_RDONLY
-                | getattr(os, "O_BINARY", 0)
-                | getattr(os, "O_NOFOLLOW", 0)
-                | getattr(os, "O_NONBLOCK", 0)
-            )
-            descriptor = os.open(candidate, flags)
-            stream = os.fdopen(descriptor, "rb")
-            descriptor = None
+            if os.name == "nt":
+                # Windows does not provide a dependable O_NOFOLLOW equivalent.
+                # Use an OPEN_REPARSE_POINT native handle and verify its file ID.
+                stream = open_windows_regular_file(candidate)
+            else:
+                flags = (
+                    os.O_RDONLY
+                    | getattr(os, "O_BINARY", 0)
+                    | getattr(os, "O_NOFOLLOW", 0)
+                    | getattr(os, "O_NONBLOCK", 0)
+                )
+                descriptor = os.open(candidate, flags)
+                stream = os.fdopen(descriptor, "rb")
+                descriptor = None
 
             opened_info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(opened_info.st_mode):
-                raise InvalidInputFileError("Opened input is not a regular file")
+            reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+            if (
+                not stat.S_ISREG(opened_info.st_mode)
+                or getattr(opened_info, "st_file_attributes", 0) & reparse_flag
+            ):
+                raise InvalidInputFileError(
+                    "Opened input is not a regular non-reparse file"
+                )
             if not self._same_identity(candidate_info, opened_info):
                 raise InvalidInputFileError(
                     "Input identity could not be verified or changed during open"
