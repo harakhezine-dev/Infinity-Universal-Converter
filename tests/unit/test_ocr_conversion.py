@@ -6,6 +6,8 @@ import json
 import os
 import stat
 from pathlib import Path
+import struct
+import zlib
 
 import pytest
 
@@ -503,3 +505,55 @@ def test_ocr_option_default_uses_benchmark_guided_psm_11():
     assert languages == "eng+mya"
     assert psm == 11
     assert timeout == 180
+
+
+
+def _write_ocr_png_header_only(path: Path, width: int, height: int) -> None:
+    """Write only a PNG IHDR so Pillow can reject dimensions before decode."""
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    chunk = b"IHDR" + header
+    path.write_bytes(
+        b"\\x89PNG\\r\\n\\x1a\\n"
+        + struct.pack(">I", len(header))
+        + chunk
+        + struct.pack(">I", zlib.crc32(chunk) & 0xFFFFFFFF)
+    )
+
+
+def test_ocr_rejects_pillow_decompression_bomb_before_starting_tesseract(tmp_path):
+    source = tmp_path / "decompression-bomb.png"
+    _write_ocr_png_header_only(source, width=10_000, height=10_000)
+    runtime = _runtime(tmp_path)
+    calls = {"count": 0}
+
+    def fake_popen(*args, **kwargs):
+        calls["count"] += 1
+        return _CompletedProcess(args[0], kwargs)
+
+    engine = OCRConversionEngine(runtime, popen_factory=fake_popen)
+    with pytest.raises(ConversionError, match="safe decoding limit"):
+        engine.convert(_request(source, tmp_path / "out.txt"))
+
+    assert calls["count"] == 0
+    assert not (tmp_path / "out.txt").exists()
+
+
+def test_ocr_rejects_input_above_configured_byte_limit_before_process_start(tmp_path):
+    source = _png(tmp_path / "oversized.png")
+    runtime = _runtime(tmp_path)
+    calls = {"count": 0}
+
+    def fake_popen(*args, **kwargs):
+        calls["count"] += 1
+        return _CompletedProcess(args[0], kwargs)
+
+    engine = OCRConversionEngine(
+        runtime,
+        max_input_bytes=8,
+        popen_factory=fake_popen,
+    )
+    with pytest.raises(ConversionError, match="configured size limit"):
+        engine.convert(_request(source, tmp_path / "out.txt"))
+
+    assert calls["count"] == 0
+    assert not (tmp_path / "out.txt").exists()
