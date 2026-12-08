@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feature/architecture-extension, feature/windows-packaging, feature/ui-workspace-experience]
+    branches: [main, feature/architecture-extension, feature/windows-packaging, feature/ui-workspace-experience, feature/gate-3-conversion-workflows]
   workflow_dispatch:
   schedule:
     - cron: "17 5 * * 1"
