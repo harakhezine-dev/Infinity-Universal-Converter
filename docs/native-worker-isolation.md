@@ -18,8 +18,9 @@ cannot be selected by this worker entry point.
 POSIX workers create a new session and apply RLIMIT_AS (3 GiB), RLIMIT_CPU
 (1,800 seconds), RLIMIT_FSIZE (1 GiB) and RLIMIT_NOFILE (128). Windows workers
 must be assigned to a Job Object with per-process memory and CPU-time limits
-and KILL_ON_JOB_CLOSE. If Windows resource containment cannot be established,
-the conversion fails closed.
+and KILL_ON_JOB_CLOSE. A startup Event prevents the child from importing or
+executing any engine until the parent has attached that Job Object. If Windows
+resource containment cannot be established, the conversion fails closed.
 
 The parent polls the existing cancellation callback. Cancellation and wall
 timeout terminate the process tree, escalating from graceful termination to

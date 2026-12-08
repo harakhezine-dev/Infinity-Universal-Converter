@@ -58,11 +58,13 @@ def _apply_posix_limits(memory_limit_bytes: int) -> None:
     resource.setrlimit(resource.RLIMIT_NOFILE, (128, 128))
 
 
-def _worker_entry(payload: dict[str, Any], result_queue: Any) -> None:
+def _worker_entry(payload: dict[str, Any], result_queue: Any, start_event: Any) -> None:
     try:
         if os.name != "nt":
             os.setsid()
         _apply_posix_limits(payload["memory_limit_bytes"])
+        if not start_event.wait(15):
+            raise RuntimeError("Parent did not authorize worker execution")
         from app.engines.base import ConversionRequest
         from app.engines.builtin import create_default_engine_registry
         registry = create_default_engine_registry()
@@ -217,7 +219,8 @@ def run_engine_isolated(
     }
     context = multiprocessing.get_context("spawn")
     result_queue = context.Queue(maxsize=1)
-    process = context.Process(target=_worker_entry, args=(payload, result_queue), daemon=False)
+    start_event = context.Event()
+    process = context.Process(target=_worker_entry, args=(payload, result_queue, start_event), daemon=False)
     windows_job = None
     started = time.monotonic()
     try:
@@ -229,6 +232,9 @@ def run_engine_isolated(
                 process.terminate()
                 process.join(TERMINATION_GRACE_SECONDS)
                 raise ConversionError("Could not apply mandatory Windows worker resource limits") from exc
+        # The child cannot import or execute an engine until the parent has
+        # attached its Windows Job Object. This closes the descendant-spawn race.
+        start_event.set()
 
         while process.is_alive():
             if cancellation_check is not None:
