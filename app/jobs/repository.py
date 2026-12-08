@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
 from threading import RLock
 from typing import Protocol
 
@@ -34,22 +35,54 @@ class JobRepository(Protocol):
     def set_retention_limit(self, max_entries: int) -> None:
         ...
 
+    def set_retention_days(self, retention_days: int) -> None:
+        ...
+
 
 class InMemoryJobRepository:
     """Thread-safe repository for the current application process."""
 
-    def __init__(self, *, max_history_entries: int = 2000) -> None:
+    def __init__(
+        self,
+        *,
+        max_history_entries: int = 2000,
+        history_retention_days: int = 0,
+    ) -> None:
         if (
             isinstance(max_history_entries, bool)
             or not isinstance(max_history_entries, int)
             or max_history_entries < 1
         ):
             raise ValueError("max_history_entries must be a positive integer")
+        if (
+            isinstance(history_retention_days, bool)
+            or not isinstance(history_retention_days, int)
+            or not 0 <= history_retention_days <= 3650
+        ):
+            raise ValueError("history_retention_days must be between 0 and 3650")
         self._jobs: dict[str, ConversionJob] = {}
         self._max_history_entries = max_history_entries
+        self._history_retention_days = history_retention_days
         self._lock = RLock()
 
     def _prune_locked(self) -> None:
+        terminal_ids = [
+            job_id
+            for job_id, job in self._jobs.items()
+            if job.status.value in {"completed", "failed", "cancelled"}
+        ]
+        if self._history_retention_days:
+            cutoff = datetime.now(timezone.utc) - timedelta(
+                days=self._history_retention_days
+            )
+            expired_ids = [
+                job_id
+                for job_id in terminal_ids
+                if (self._jobs[job_id].finished_at or self._jobs[job_id].created_at) < cutoff
+            ]
+            for job_id in expired_ids:
+                self._jobs.pop(job_id, None)
+            terminal_ids = [job_id for job_id in terminal_ids if job_id not in set(expired_ids)]
         terminal = [
             job
             for job in self._jobs.values()
@@ -128,3 +161,16 @@ class InMemoryJobRepository:
         with self._lock:
             self._max_history_entries = max_entries
             self._prune_locked()
+
+    def set_retention_days(self, retention_days: int) -> None:
+        """Set age retention for terminal records; zero disables age-based pruning."""
+        if (
+            isinstance(retention_days, bool)
+            or not isinstance(retention_days, int)
+            or not 0 <= retention_days <= 3650
+        ):
+            raise ValueError("retention_days must be between 0 and 3650")
+        with self._lock:
+            self._history_retention_days = retention_days
+            self._prune_locked()
+
