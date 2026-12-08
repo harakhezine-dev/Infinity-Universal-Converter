@@ -109,3 +109,23 @@ def test_invalid_job_history_limit_is_rejected(value):
 def test_invalid_reduce_motion_setting_is_rejected(value):
     with pytest.raises(SettingsError, match="reduce_motion"):
         AppSettings.from_dict({"reduce_motion": value})
+
+
+def test_job_history_age_retention_round_trip_is_opt_in(tmp_path):
+    store = SettingsStore(tmp_path / "settings.json")
+    expected = AppSettings(
+        language="my",
+        job_history_limit=4000,
+        job_history_retention_days=365,
+    )
+
+    store.save(expected)
+
+    assert store.load() == expected
+    assert store.load().job_history_retention_days == 365
+
+
+@pytest.mark.parametrize("value", [True, -1, 3651, "30", None])
+def test_invalid_job_history_age_retention_is_rejected(value):
+    with pytest.raises(SettingsError, match="job_history_retention_days"):
+        AppSettings.from_dict({"job_history_retention_days": value})
