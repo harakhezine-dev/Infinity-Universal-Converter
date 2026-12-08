@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
+import shutil
 import stat
 from pathlib import Path
 import struct
@@ -20,6 +22,7 @@ from app.core.errors import ConversionError, OutputExistsError, UnsupportedConve
 from app.engines.base import ConversionRequest
 from app.engines.builtin import create_default_engine_registry
 from app.engines.ocr import OCRConversionEngine, TesseractRuntime
+from app.engines.ocr import conversion as ocr_conversion
 from app.jobs.errors import JobCancelledError
 
 
@@ -557,3 +560,44 @@ def test_ocr_rejects_input_above_configured_byte_limit_before_process_start(tmp_
 
     assert calls["count"] == 0
     assert not (tmp_path / "out.txt").exists()
+
+
+
+def test_ocr_workspace_cleanup_failure_is_logged_without_false_failure(
+    tmp_path, monkeypatch, caplog
+):
+    source = _png(tmp_path / "source.png")
+    output = tmp_path / "recognized.txt"
+    workspace = tmp_path / "iuc-ocr-retained"
+
+    class LockedTemporaryDirectory:
+        def __init__(self, *, prefix):
+            self.name = str(workspace)
+            workspace.mkdir()
+
+        def cleanup(self):
+            raise PermissionError("simulated locked OCR workspace")
+
+    monkeypatch.setattr(
+        ocr_conversion.tempfile,
+        "TemporaryDirectory",
+        LockedTemporaryDirectory,
+    )
+    engine = OCRConversionEngine(
+        _runtime(tmp_path),
+        popen_factory=lambda args, kwargs=None, **extra: _CompletedProcess(
+            args,
+            kwargs or extra,
+            text="OCR cleanup diagnostic",
+        ),
+    )
+
+    with caplog.at_level(logging.ERROR, logger="infinity_converter"):
+        result = engine.convert(_request(source, output))
+
+    assert output.read_text(encoding="utf-8") == "OCR cleanup diagnostic\n"
+    assert result.bytes_written == output.stat().st_size
+    assert "OCR temporary workspace cleanup failed" in caplog.text
+    assert "iuc-ocr-retained" in caplog.text
+    assert (workspace / "source.png").is_file()
+    shutil.rmtree(workspace)
