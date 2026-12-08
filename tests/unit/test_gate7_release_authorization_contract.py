@@ -16,10 +16,11 @@ def test_gate7_remains_preparation_until_gates_zero_to_six_are_closed():
 def test_gate7_keeps_merge_tag_and_publication_as_separate_owner_actions():
     runbook = (ROOT / "docs" / "gate-7-release-authorization.md").read_text(encoding="utf-8")
 
+    normalized = " ".join(runbook.split())
     assert "Merge authorization" in runbook
     assert "Tag authorization" in runbook
     assert "Public publication authorization" in runbook
-    assert "must not merge PRs, create or move version tags, or publish a public release" in runbook
+    assert "must not merge PRs, create or move version tags, or publish a public release" in normalized
 
 
 def test_gate7_allows_unsigned_release_only_with_disclosure_and_integrity_evidence():
