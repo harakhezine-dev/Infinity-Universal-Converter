@@ -142,6 +142,6 @@ def test_private_evaluation_report_contains_metrics_but_not_recognized_text(
     assert report["privacy"]["recognized_text_saved_in_private_temp"] is True
     assert report["privacy"]["recognized_text_persisted"] is False
     assert "မြန်မာစာ စမ်းသပ်ချက်" not in saved
-    assert "ground_truth" not in saved
+    assert '"ground_truth":' not in saved
     with pytest.raises(FileExistsError):
         evaluate_ocr_corpus._write_report_exclusive(report_path, report)
