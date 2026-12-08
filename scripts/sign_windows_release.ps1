@@ -1,0 +1,109 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateScript({ Test-Path -LiteralPath $_ -PathType Container })]
+    [string]$RuntimeDirectory,
+    [string]$InstallerPath,
+    [Parameter(Mandatory = $true)]
+    [string]$AttestationPath
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+$required = @("IUC_SIGNING_CERT_PFX_BASE64", "IUC_SIGNING_CERT_PASSWORD", "IUC_SIGNING_CERT_THUMBPRINT", "IUC_TIMESTAMP_SERVER")
+foreach ($name in $required) {
+    if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+        throw "Required signing secret is not configured: $name"
+    }
+}
+$expectedThumbprint = $env:IUC_SIGNING_CERT_THUMBPRINT -replace "\s", ""
+if ($expectedThumbprint -notmatch "^[0-9A-Fa-f]{40}$") { throw "IUC_SIGNING_CERT_THUMBPRINT must be a 40-character SHA-1 thumbprint." }
+if ($env:IUC_TIMESTAMP_SERVER -notmatch "^https://") { throw "IUC_TIMESTAMP_SERVER must use HTTPS." }
+
+$root = (Resolve-Path -LiteralPath $RuntimeDirectory).Path
+$tempRoot = [Environment]::GetEnvironmentVariable("RUNNER_TEMP")
+if ([string]::IsNullOrWhiteSpace($tempRoot)) { $tempRoot = [Environment]::GetEnvironmentVariable("TEMP") }
+$temp = Join-Path $tempRoot ("IUC-Signing-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $temp -Force | Out-Null
+$pfxPath = Join-Path $temp "signing.pfx"
+$storePath = "Cert:\CurrentUser\My\$expectedThumbprint"
+$imported = $false
+
+function Get-SignTool {
+    $programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+    $kitsRoot = Join-Path $programFilesX86 "Windows Kits/10/bin"
+    $candidates = @(
+        Get-ChildItem -LiteralPath $kitsRoot -Filter signtool.exe -File -Recurse -ErrorAction Stop |
+        Where-Object { $_.Directory.Name -eq "x64" } |
+        Sort-Object { [version]$_.Directory.Parent.Name } -Descending
+    )
+    if ($candidates.Count -eq 0) { throw "Windows SDK x64 signtool.exe was not found." }
+    return $candidates[0].FullName
+}
+
+try {
+    $pfxBytes = [Convert]::FromBase64String($env:IUC_SIGNING_CERT_PFX_BASE64)
+    if ($pfxBytes.Length -gt 10MB -or $pfxBytes.Length -lt 512) { throw "Signing certificate payload has an invalid size." }
+    [IO.File]::WriteAllBytes($pfxPath, $pfxBytes)
+    [Array]::Clear($pfxBytes, 0, $pfxBytes.Length)
+
+    $password = ConvertTo-SecureString $env:IUC_SIGNING_CERT_PASSWORD -AsPlainText -Force
+    $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation "Cert:\CurrentUser\My" -Password $password -Exportable:$false
+    if ($null -eq $cert -or $cert.Thumbprint -ne $expectedThumbprint) { throw "Imported signing certificate does not match the configured thumbprint." }
+    $now = Get-Date
+    if ($cert.NotBefore -gt $now -or $cert.NotAfter -le $now) { throw "The Authenticode certificate is not currently valid." }
+    $eku = @($cert.EnhancedKeyUsageList | ForEach-Object { $_.ObjectId.Value })
+    if ($eku -notcontains "1.3.6.1.5.5.7.3.3") { throw "The configured certificate does not contain the Code Signing EKU." }
+    $imported = $true
+
+    $signtool = Get-SignTool
+    $targets = @(
+        Get-ChildItem -LiteralPath $root -File -Recurse |
+        Where-Object { $_.Extension.ToLowerInvariant() -in @(".exe", ".dll", ".pyd") }
+    )
+    if ($targets.Count -eq 0) { throw "No native executable or library files were found to sign." }
+    if (-not [string]::IsNullOrWhiteSpace($InstallerPath)) {
+        if (-not (Test-Path -LiteralPath $InstallerPath -PathType Leaf)) { throw "Installer file does not exist: $InstallerPath" }
+        $targets += Get-Item -LiteralPath $InstallerPath
+    }
+
+    $results = @()
+    foreach ($target in $targets) {
+        & $signtool sign /fd SHA256 /td SHA256 /tr $env:IUC_TIMESTAMP_SERVER /sha1 $expectedThumbprint /s My $target.FullName
+        if ($LASTEXITCODE -ne 0) { throw "Authenticode signing failed for $($target.FullName) (exit $LASTEXITCODE)." }
+        & $signtool verify /pa /all /v $target.FullName
+        if ($LASTEXITCODE -ne 0) { throw "Authenticode verification failed for $($target.FullName) (exit $LASTEXITCODE)." }
+        $signature = Get-AuthenticodeSignature -LiteralPath $target.FullName
+        if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Thumbprint -ne $expectedThumbprint) {
+            throw "PowerShell signature verification did not confirm the expected signer: $($target.FullName)"
+        }
+        $results += [ordered]@{
+            path = $target.FullName
+            sha256 = (Get-FileHash -LiteralPath $target.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            signer_thumbprint = $signature.SignerCertificate.Thumbprint
+            signer_subject = $signature.SignerCertificate.Subject
+            signature_status = $signature.Status.ToString()
+        }
+    }
+    $attestation = [ordered]@{
+        schema_version = 1
+        product = "Infinity Universal Converter"
+        signing_status = "signed-and-verified"
+        timestamp_server = $env:IUC_TIMESTAMP_SERVER
+        certificate_thumbprint = $cert.Thumbprint
+        certificate_subject = $cert.Subject
+        certificate_not_after_utc = $cert.NotAfter.ToUniversalTime().ToString("o")
+        signed_file_count = $results.Count
+        files = $results
+    }
+    $attestationDirectory = Split-Path -Parent $AttestationPath
+    New-Item -ItemType Directory -Path $attestationDirectory -Force | Out-Null
+    $attestation | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $AttestationPath -Encoding UTF8
+    Write-Host "Successfully signed and verified $($results.Count) native binaries/installer files."
+}
+finally {
+    if ($imported -and (Test-Path -LiteralPath $storePath)) { Remove-Item -LiteralPath $storePath -Force -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+    $env:IUC_SIGNING_CERT_PASSWORD = $null
+    $env:IUC_SIGNING_CERT_PFX_BASE64 = $null
+}
