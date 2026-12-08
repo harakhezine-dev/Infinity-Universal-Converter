@@ -259,12 +259,8 @@ def evaluate_corpus(
                 expected_words = int(metrics["expected_words"])
                 total_expected_characters += expected_characters
                 total_expected_words += expected_words
-                total_character_errors += (
-                    float(metrics["character_error_rate"]) * expected_characters
-                )
-                total_word_errors += (
-                    float(metrics["word_error_rate"]) * expected_words
-                )
+                total_character_errors += int(metrics["character_edit_distance"])
+                total_word_errors += int(metrics["word_edit_distance"])
                 total_elapsed += elapsed
                 results.append({
                     "id": case["id"],
@@ -275,6 +271,8 @@ def evaluate_corpus(
                     "image_bytes": case["image_bytes"],
                     "character_error_rate": metrics["character_error_rate"],
                     "word_error_rate": metrics["word_error_rate"],
+                    "character_edit_distance": metrics["character_edit_distance"],
+                    "word_edit_distance": metrics["word_edit_distance"],
                     "expected_characters": expected_characters,
                     "recognized_characters": int(metrics["recognized_characters"]),
                     "expected_words": expected_words,
