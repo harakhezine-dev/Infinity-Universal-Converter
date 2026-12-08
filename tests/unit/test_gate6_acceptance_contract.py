@@ -23,6 +23,7 @@ def test_gate6_preflight_is_fail_closed_and_does_not_mutate_network_state():
         "tesseract",
         "soffice",
         "preflight_passed",
+        "detection_scope",
         "exit 2",
     ):
         assert token in script
