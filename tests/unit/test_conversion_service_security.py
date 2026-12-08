@@ -547,7 +547,9 @@ def test_input_workspace_cleanup_failure_is_logged_without_false_job_failure(
     assert destination.read_text(encoding="utf-8") == "workspace data"
     assert result.bytes_written == len("workspace data")
     assert "Input snapshot workspace cleanup failed" in caplog.text
-    assert (workspace / "input-source.txt").read_text(encoding="utf-8") == "workspace data"
+    snapshots = list(workspace.glob("input-*.txt"))
+    assert len(snapshots) == 1
+    assert snapshots[0].read_text(encoding="utf-8") == "workspace data"
     shutil.rmtree(workspace)
 
 
