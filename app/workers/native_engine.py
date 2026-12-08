@@ -226,9 +226,11 @@ def run_engine_isolated(
     start_event = context.Event()
     process = context.Process(target=_worker_entry, args=(payload, result_queue, start_event), daemon=False)
     windows_job = None
+    process_started = False
     started = time.monotonic()
     try:
         process.start()
+        process_started = True
         if os.name == "nt":
             try:
                 windows_job = _WindowsWorkerJob(process, memory_limit_bytes)
@@ -275,7 +277,7 @@ def run_engine_isolated(
             engine_id=engine_id, bytes_written=message["bytes_written"],
         )
     finally:
-        if process.is_alive():
+        if process_started and process.is_alive():
             _terminate_process_tree(process, windows_job)
             process.join(TERMINATION_GRACE_SECONDS)
         if windows_job is not None:

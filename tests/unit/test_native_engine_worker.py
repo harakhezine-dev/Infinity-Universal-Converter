@@ -187,3 +187,26 @@ def test_worker_hard_kills_remaining_process_group_after_parent_exits(monkeypatc
         (987654322, signal.SIGTERM),
         (987654322, signal.SIGKILL),
     ]
+
+
+
+def test_native_worker_start_failure_does_not_mask_original_error(monkeypatch, tmp_path):
+    import app.workers.native_engine as worker
+
+    class StartFailureProcess(_FakeProcess):
+        def start(self):
+            raise OSError("controlled process-start failure")
+
+    class StartFailureContext(_FakeContext):
+        def Process(self, *args, **kwargs):
+            self.process = StartFailureProcess()
+            return self.process
+
+    context = StartFailureContext()
+    monkeypatch.setattr(worker.multiprocessing, "get_context", lambda method: context)
+
+    with pytest.raises(OSError, match="controlled process-start failure"):
+        run_engine_isolated(
+            "python-text",
+            ConversionRequest(tmp_path / "source.txt", tmp_path / "output.md"),
+        )
