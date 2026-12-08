@@ -66,7 +66,7 @@ Use the same image preprocessing and supported language settings that the intend
 
 ## 4. Metrics and review
 
-The evaluator reports per-case and pooled Character Error Rate (CER), whitespace-tokenized Word Error Rate (WER), expected/recognized character and word counts, runtime and failed cases.
+The evaluator reports per-case and pooled Character Error Rate (CER), whitespace-tokenized Word Error Rate (WER), expected/recognized character and word counts, exact edit distances, runtime and failed cases. Pooled rates are calculated from summed edit distances and denominators rather than rounded per-case rates.
 
 - CER is the primary automatic regression metric for Myanmar text.
 - WER is useful for English and as a coarse supplementary metric. Whitespace tokenization is not a reliable linguistic segmentation standard for Myanmar prose.
