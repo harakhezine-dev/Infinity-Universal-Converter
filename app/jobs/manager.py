@@ -88,6 +88,12 @@ class JobManager:
         with self._lock:
             self._repository.set_retention_limit(max_entries)
 
+
+    def set_history_retention_days(self, retention_days: int) -> None:
+        """Set age-based retention for terminal history; zero disables it."""
+        with self._lock:
+            self._repository.set_retention_days(retention_days)
+
     def _get_or_create_token_locked(
         self,
         job_id: str,
