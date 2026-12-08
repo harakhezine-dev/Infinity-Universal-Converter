@@ -391,6 +391,34 @@ corresponding-source asset, and is released only after independent legal
 approval and owner authorization. A successful hosted build alone is not
 release clearance.
 
+### Historical Gate 5 artifact audit — run #666 (not a release candidate)
+
+Inspection of the downloaded run #666 artifacts found the following issues. The
+artifact is retained as diagnostic evidence only and must not be used for Gate 6
+or public distribution:
+
+- The Defender report recorded `unavailable`; the workflow step generated a
+  report but did not complete an antivirus scan. This must not be described as
+  a passed scan.
+- The native dependency report contained 40 unresolved import records because
+  the Windows system-DLL inventory was incomplete. The updated audit now checks
+  the actual Windows System32 file before classifying an import as a system
+  dependency.
+- The native license review contained 53 unmapped binary records. The updated
+  inventory assigns candidate owners for Windows API-set files, CPython,
+  OpenSSL, SQLite and Microsoft VC runtime DLLs while keeping each item subject
+  to manual review.
+- The generated third-party notices contained a stale “Qt license mode:
+  UNSELECTED” statement alongside a later selected-LGPL section. The notice
+  generation is now synchronized and idempotent.
+- The runtime included OpenSSL 3.0.16 DLLs without a dedicated OpenSSL license
+  notice and SQLite without a runtime version/public-domain record. Both are
+  now added to the packaging audit and notices.
+
+The Gate 5 source fixes require a fresh exact-head Windows package build and a
+new review of its reports. The previous artifact hashes do not identify the
+updated source and must not be reused as the release candidate.
+
 ## Gate 6 — clean-machine and offline acceptance
 
 - [ ] Windows 11 x64 clean VM/client: install, launch, update, repair, uninstall.
