@@ -137,6 +137,8 @@ def test_private_evaluation_report_contains_metrics_but_not_recognized_text(
     assert report["passed"] == 1
     assert report["failed"] == 0
     assert report["pooled_character_error_rate"] == 0.0
+    assert report["results"][0]["character_edit_distance"] == 0
+    assert report["results"][0]["word_edit_distance"] == 0
     assert report["privacy"]["source_images_uploaded"] is False
     assert report["privacy"]["recognized_text_saved_in_report"] is False
     assert report["privacy"]["recognized_text_saved_in_private_temp"] is True
