@@ -586,9 +586,9 @@ def test_windows_locked_output_directory_fails_closed(tmp_path):
     handle = windows_publication._open_handle(
         kernel32,
         output_directory,
-        access=windows_publication._FILE_READ_ATTRIBUTES,
+        access=windows_publication._GENERIC_READ,
         flags=windows_publication._FILE_FLAG_BACKUP_SEMANTICS,
-        share=windows_publication._FILE_SHARE_READ | windows_publication._FILE_SHARE_WRITE,
+        share=0,
     )
     try:
         with pytest.raises(InvalidOutputPathError):
