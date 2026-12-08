@@ -25,7 +25,7 @@ bundled dependency licenses cannot be found.
 
 ## CPython native runtime components
 
-The Windows build currently pins CPython 3.12.10. Its native runtime inventory includes OpenSSL shared libraries and SQLite. The packaging step verifies that Python reports OpenSSL 3.0.16, copies the upstream OpenSSL 3.0.16 Apache-2.0 license text from licenses/OpenSSL/LICENSE.txt, and records the SQLite runtime version with a public-domain notice. These entries are included in the generated license audit and runtime notice package.
+The Windows build currently pins CPython 3.12.10 and cryptography 51.0.1. Its native runtime inventory includes CPython's OpenSSL 3.0.16 DLL pair and cryptography's OpenSSL 3.5.9 DLL pair. The packaging step extracts and verifies both embedded binary versions, copies the upstream Apache-2.0 license text (verified identical at OpenSSL tags 3.0.16 and 3.5.9) from licenses/OpenSSL/LICENSE.txt, and records both binary pairs in the generated audit. It also records the exact SQLite runtime version with a public-domain notice.
 
 The native inventory also identifies Microsoft Windows API-set forwarders and Microsoft Visual C++ / Universal CRT runtime DLLs. They remain subject to exact binary provenance, applicable Microsoft redistribution terms and target Windows 10/11 availability review. A path inside a PySide6 or Shiboken directory does not make a Microsoft runtime DLL a Qt component.
 
