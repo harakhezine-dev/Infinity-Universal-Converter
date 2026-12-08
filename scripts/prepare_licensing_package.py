@@ -124,7 +124,8 @@ def prepare_licensing_package(
     audit.update(
         {
             "application_license": "Proprietary",
-            "application_license_file": "Application/PROPRIETARY-LICENSE.txt",\n            "installer_license_file": "Application/INSTALL-LICENSE.txt",
+            "application_license_file": "Application/PROPRIETARY-LICENSE.txt",
+            "installer_license_file": "Application/INSTALL-LICENSE.txt",
             "qt_license_mode": "LGPL-3.0-only",
             "qt_license_version": EXPECTED_QT_VERSION,
             "qt_runtime_version_verified": qt_version,
