@@ -407,7 +407,7 @@ def collect_runtime_licenses() -> dict[str, object]:
 
     cryptography_openssl_text = cryptography_backend.openssl_version_text()
     cryptography_openssl_match = re.match(
-        r"^OpenSSL\\s+(\\d+\\.\\d+\\.\\d+)\\b",
+        r"^OpenSSL\s+(\d+\.\d+\.\d+)\b",
         cryptography_openssl_text,
     )
     if cryptography_openssl_match is None:
@@ -426,8 +426,8 @@ def collect_runtime_licenses() -> dict[str, object]:
     cryptography_native_extensions = [
         Path(cryptography_distribution.locate_file(entry))
         for entry in cryptography_distribution.files or ()
-        if PurePosixPath(str(entry).replace("\\\\", "/")).name.casefold().startswith("_rust")
-        and PurePosixPath(str(entry).replace("\\\\", "/")).name.casefold().endswith(".pyd")
+        if PurePosixPath(str(entry).replace("\\", "/")).name.casefold().startswith("_rust")
+        and PurePosixPath(str(entry).replace("\\", "/")).name.casefold().endswith(".pyd")
     ]
     if len(cryptography_native_extensions) != 1:
         raise RuntimeError(
@@ -442,7 +442,7 @@ def collect_runtime_licenses() -> dict[str, object]:
         )
     cryptography_shared_openssl_files = [
         entry for entry in cryptography_distribution.files or ()
-        if PurePosixPath(str(entry).replace("\\\\", "/")).name.casefold()
+        if PurePosixPath(str(entry).replace("\\", "/")).name.casefold()
         in {"libcrypto-3-x64.dll", "libssl-3-x64.dll"}
     ]
     if cryptography_shared_openssl_files:
