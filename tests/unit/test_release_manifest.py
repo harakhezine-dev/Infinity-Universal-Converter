@@ -168,6 +168,8 @@ def test_release_manifest_allows_unsigned_candidate_when_all_other_gates_pass(tm
         native_license_mapping_record_url=record,
         qt_relink_test_approved=True,
         qt_relink_test_record_url=record,
+        native_dependency_review_approved=True,
+        native_dependency_review_record_url=record,
     )
 
     assert result["signing_status"] == "unsigned"
