@@ -79,3 +79,33 @@ def test_native_sbom_fails_when_a_binary_differs_from_the_runtime_manifest(tmp_p
             tmp_path / "native.cdx.json",
             tmp_path / "review.csv",
         )
+
+
+def test_native_sbom_classifies_known_runtime_owners_without_clearing_review():
+    from scripts.create_native_runtime_sbom import _candidate
+
+    cases = {
+        "_internal/api-ms-win-core-console-l1-1-0.dll": "Microsoft Windows API-set forwarder",
+        "_internal/libcrypto-3.dll": "OpenSSL shared runtime",
+        "_internal/libssl-3.dll": "OpenSSL shared runtime",
+        "_internal/libffi-8.dll": "libffi shared runtime",
+        "_internal/python312.dll": "CPython runtime",
+        "_internal/sqlite3.dll": "SQLite runtime",
+        "_internal/PySide6/VCRUNTIME140.dll": "Microsoft Visual C++ runtime",
+        "_internal/PySide6/MSVCP140.dll": "Microsoft Visual C++ runtime",
+    }
+    for path, expected_owner in cases.items():
+        owner, license_candidate, review_status = _candidate(path)
+        assert owner == expected_owner
+        assert license_candidate
+        assert review_status != "unmapped"
+        assert "review-required" in review_status
+
+
+def test_native_sbom_keeps_qt_module_specific_review_separate():
+    from scripts.create_native_runtime_sbom import _candidate
+
+    owner, license_candidate, review_status = _candidate("_internal/PySide6/Qt6Core.dll")
+    assert owner == "Qt framework or plugin"
+    assert "LGPL-3.0-only" in license_candidate
+    assert review_status == "module-specific-review-required"
