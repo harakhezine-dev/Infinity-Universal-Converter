@@ -44,3 +44,11 @@ def test_empty_recognition_is_a_full_error_for_nonempty_ground_truth():
     result = calculate_ocr_metrics("မြန်မာ OCR", "")
     assert result["character_error_rate"] == 1.0
     assert result["word_error_rate"] == 1.0
+
+
+
+def test_metrics_expose_exact_edit_distances_for_pooled_reporting():
+    result = calculate_ocr_metrics("cat dog", "bat dogs")
+
+    assert result["character_edit_distance"] == 2
+    assert result["word_edit_distance"] == 2
