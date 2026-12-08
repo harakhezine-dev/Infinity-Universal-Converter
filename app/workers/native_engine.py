@@ -150,7 +150,10 @@ class _WindowsWorkerJob:
                 ctypes.byref(limits), ctypes.sizeof(limits),
             ):
                 raise ctypes.WinError(ctypes.get_last_error())
-            process_handle = getattr(process, "_handle", None)
+            # multiprocessing.Process stores the native Windows process
+            # handle on its Popen backend, not on the Process wrapper itself.
+            process_popen = getattr(process, "_popen", None)
+            process_handle = getattr(process_popen, "_handle", None)
             if process_handle is None or not self._kernel32.AssignProcessToJobObject(
                 self._handle, wintypes.HANDLE(int(process_handle))
             ):
