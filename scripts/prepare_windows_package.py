@@ -38,7 +38,7 @@ QT_LICENSE_FILES = {
 }
 SELECTED_QT_LICENSE = "LGPL-3.0-only.txt"
 EXPECTED_CPYTHON_OPENSSL_VERSION = "3.0.16"
-EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION = "3.5.9"
+EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION = "4.1.1"
 
 # Git blob SHA-1s and SHA-256 digests for the unmodified Pyidaungsu 2.5.3
 # fonts. The source copies are also used to render synthetic OCR fixtures.
@@ -400,21 +400,57 @@ def collect_runtime_licenses() -> dict[str, object]:
         raise RuntimeError("CPython libssl-3.dll sibling runtime is missing")
 
     cryptography_version = metadata.version("cryptography")
-    cryptography_openssl_binary = _distribution_binary(
-        "cryptography", "libcrypto-3-x64.dll"
+    # The official Windows cryptography wheel statically links OpenSSL into its
+    # native extension. It intentionally does not ship libcrypto/libssl DLLs.
+    # Query the actual backend rather than incorrectly requiring shared DLLs.
+    from cryptography.hazmat.backends.openssl.backend import backend as cryptography_backend
+
+    cryptography_openssl_text = cryptography_backend.openssl_version_text()
+    cryptography_openssl_match = re.match(
+        r"^OpenSSL\\s+(\\d+\\.\\d+\\.\\d+)\\b",
+        cryptography_openssl_text,
     )
-    cryptography_openssl_dll_version = _extract_openssl_version(
-        cryptography_openssl_binary
-    )
-    if cryptography_openssl_dll_version != EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION:
+    if cryptography_openssl_match is None:
         raise RuntimeError(
-            f"Unexpected cryptography OpenSSL DLL version: "
-            f"{cryptography_openssl_dll_version}; "
+            f"Could not identify cryptography OpenSSL backend version: "
+            f"{cryptography_openssl_text!r}"
+        )
+    cryptography_openssl_version = cryptography_openssl_match.group(1)
+    if cryptography_openssl_version != EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION:
+        raise RuntimeError(
+            f"Unexpected cryptography OpenSSL backend version: "
+            f"{cryptography_openssl_version}; "
             f"expected {EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION}"
         )
-    cryptography_libssl = cryptography_openssl_binary.with_name("libssl-3-x64.dll")
-    if not cryptography_libssl.is_file() or cryptography_libssl.is_symlink():
-        raise RuntimeError("Cryptography libssl-3-x64.dll sibling runtime is missing")
+    cryptography_distribution = metadata.distribution("cryptography")
+    cryptography_native_extensions = [
+        Path(cryptography_distribution.locate_file(entry))
+        for entry in cryptography_distribution.files or ()
+        if PurePosixPath(str(entry).replace("\\\\", "/")).name.casefold().startswith("_rust")
+        and PurePosixPath(str(entry).replace("\\\\", "/")).name.casefold().endswith(".pyd")
+    ]
+    if len(cryptography_native_extensions) != 1:
+        raise RuntimeError(
+            "Expected exactly one cryptography Windows native extension; "
+            f"found {len(cryptography_native_extensions)}"
+        )
+    cryptography_native_extension = cryptography_native_extensions[0]
+    if cryptography_native_extension.is_symlink() or not cryptography_native_extension.is_file():
+        raise RuntimeError(
+            f"Cryptography native extension is not a regular file: "
+            f"{cryptography_native_extension}"
+        )
+    cryptography_shared_openssl_files = [
+        entry for entry in cryptography_distribution.files or ()
+        if PurePosixPath(str(entry).replace("\\\\", "/")).name.casefold()
+        in {"libcrypto-3-x64.dll", "libssl-3-x64.dll"}
+    ]
+    if cryptography_shared_openssl_files:
+        raise RuntimeError(
+            "The pinned Windows cryptography wheel was expected to statically link "
+            "OpenSSL, but separate OpenSSL DLLs were found: "
+            f"{[str(item) for item in cryptography_shared_openssl_files]}"
+        )
 
     openssl_license_source = ROOT / "licenses" / "OpenSSL" / "LICENSE.txt"
     if openssl_license_source.is_symlink() or not openssl_license_source.is_file():
@@ -437,8 +473,12 @@ def collect_runtime_licenses() -> dict[str, object]:
         },
         {
             "source": f"cryptography {cryptography_version} Windows wheel",
-            "version": cryptography_openssl_dll_version,
-            "binaries": ["libcrypto-3-x64.dll", "libssl-3-x64.dll"],
+            "version": cryptography_openssl_version,
+            "linkage": "statically-linked",
+            "binaries": [cryptography_native_extension.name],
+            "binary_sha256": hashlib.sha256(
+                cryptography_native_extension.read_bytes()
+            ).hexdigest(),
             "license": "Apache-2.0",
             "license_file": "OpenSSL/LICENSE.txt",
         },
@@ -496,7 +536,7 @@ def collect_runtime_licenses() -> dict[str, object]:
             f"PDFium bundled license files copied from the wheel: {pdfium_binary_license_count}.",
             f"Qt/PySide6 alternative license texts included: {', '.join(qt_license_files)}.",
             "Qt license mode: LGPL-3.0-only selected for eligible components. Redistribution is NOT cleared by this build.",
-            f"OpenSSL shared runtimes {python_openssl_dll_version} (CPython) and {cryptography_openssl_dll_version} (cryptography): Apache-2.0; notice copied to OpenSSL/LICENSE.txt.",
+            f"OpenSSL {python_openssl_dll_version} (CPython shared runtime) and {cryptography_openssl_version} (cryptography statically linked Windows wheel): Apache-2.0; notice copied to OpenSSL/LICENSE.txt.",
             f"SQLite runtime {sqlite_version}: public domain; notice copied to SQLite/PUBLIC-DOMAIN-NOTICE.txt.",
             "",
             "This generated inventory is not a substitute for the release-specific legal review.",
