@@ -306,8 +306,8 @@ must not be marked complete while any of those conditions remains open.
 
 ### Gate 5 workstream opened
 
-Gate 5 is being developed independently on the stacked Draft PR #8:
-https://github.com/harakhezine-dev/Infinity-Universal-Converter/pull/8
+Gate 5 continues on the existing stacked Draft PR #7:
+https://github.com/harakhezine-dev/Infinity-Universal-Converter/pull/7
 
 ## Gate 5 — supply chain, signing and release integrity
 
