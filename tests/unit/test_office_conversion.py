@@ -507,7 +507,7 @@ def test_office_conversion_output_limit_is_enforced(tmp_path, monkeypatch):
 
 def test_office_rejects_corrupt_zip_container(tmp_path):
     source = tmp_path / "corrupt.docx"
-    source.write_bytes(b"PK\\x03\\x04truncated-container")
+    source.write_bytes(bytes((0x50, 0x4B, 0x03, 0x04)) + b"truncated-container")
 
     with pytest.raises(ConversionError, match="valid, safe OOXML package"):
         _convert(source, tmp_path / "out.txt")
