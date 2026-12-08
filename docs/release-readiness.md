@@ -428,6 +428,34 @@ Gate 6 PR #9 is preparation-only. Its clean-machine preflight and acceptance
 runbook must be validated by CI, then executed on disposable Windows 11 and
 eligible Windows 10 client environments using the exact signed candidate.
 
+### Historical Gate 5 artifact audit — run #666 (not a release candidate)
+
+Inspection of the downloaded run #666 artifacts found the following issues. The
+artifact is retained as diagnostic evidence only and must not be used for Gate 6
+or public distribution:
+
+- The Defender report recorded `unavailable`; the workflow step generated a
+  report but did not complete an antivirus scan. This must not be described as
+  a passed scan.
+- The native dependency report contained 40 unresolved import records because
+  the Windows system-DLL inventory was incomplete. The updated audit now checks
+  the actual Windows System32 file before classifying an import as a system
+  dependency.
+- The native license review contained 53 unmapped binary records. The updated
+  inventory assigns candidate owners for Windows API-set files, CPython,
+  OpenSSL, SQLite and Microsoft VC runtime DLLs while keeping each item subject
+  to manual review.
+- The generated third-party notices contained a stale “Qt license mode:
+  UNSELECTED” statement alongside a later selected-LGPL section. The notice
+  generation is now synchronized and idempotent.
+- The runtime included OpenSSL 3.0.16 DLLs without a dedicated OpenSSL license
+  notice and SQLite without a runtime version/public-domain record. Both are
+  now added to the packaging audit and notices.
+
+The Gate 5 source fixes require a fresh exact-head Windows package build and a
+new review of its reports. The previous artifact hashes do not identify the
+updated source and must not be reused as the release candidate.
+
 ## Gate 6 — clean-machine and offline acceptance
 
 **Preparation:** [Gate 6 clean-machine acceptance runbook](gate-6-clean-machine-acceptance.md) and [preflight evidence helper](../scripts/prepare_gate6_evidence.ps1) are prepared on the stacked Gate 6 branch. This is preparation only; no physical Windows 10/11 client acceptance has been claimed. Entry criteria require Gate 4 legal/relinking approval and Gate 5 signed, reviewed release artifacts.
