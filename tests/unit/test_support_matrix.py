@@ -102,8 +102,8 @@ MIB = 1024 * 1024
         f"{ConversionService.MAX_TOTAL_INPUT_BYTES // (1024 ** 3)} GiB combined input bytes",
         f"{MAX_BATCH_FILES} input files in each conversion workspace",
         f"{MAX_SETTINGS_BYTES // MIB} MiB",
-        f"default retention {_DEFAULT_MAX_HISTORY_ENTRIES:,} records",
-        "configurable from 100 to 10,000 records",
+        f"record-count retention defaults to {_DEFAULT_MAX_HISTORY_ENTRIES:,}",
+        "is configurable from 100 to 10,000",
     ],
 )
 def test_scope_matrix_tracks_implementation_resource_limits(fragment: str) -> None:
@@ -112,7 +112,7 @@ def test_scope_matrix_tracks_implementation_resource_limits(fragment: str) -> No
 
 def test_scope_matrix_explicitly_limits_formats_and_marks_pending_acceptance() -> None:
     required_statements = (
-        "**Matrix ID:** IUC-SCOPE-3.0.0 / revision 1.0.1",
+        "**Matrix ID:** IUC-SCOPE-3.0.0 / revision 1.0.2",
         "PDF render output is **PNG, JPEG or WEBP only**",
         "**Detection-only / no converter in 3.0.0:**",
         "Implemented — acceptance pending",
