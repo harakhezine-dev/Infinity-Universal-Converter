@@ -43,7 +43,13 @@ Prefer a managed HSM or remote signing service with protected key custody and
 auditable approval controls. The repository helper accepts a PFX as a fallback
 only; it does not provide HSM-backed key custody.
 
-After approval, configure these GitHub Environment secrets and variables:
+Create a GitHub Environment named production-release and configure
+required reviewers so tagged release builds pause for an authorized human
+approval before accessing signing credentials. The workflow selects this
+environment only for version tags; pull-request validation uses a separate
+validation environment.
+
+Configure these production-release environment secrets and variables:
 
 | Setting | Type | Purpose |
 |---|---|---|
@@ -52,9 +58,16 @@ After approval, configure these GitHub Environment secrets and variables:
 | IUC_SIGNING_CERT_THUMBPRINT | Variable | Expected certificate thumbprint |
 | IUC_TIMESTAMP_SERVER | Variable | Trusted HTTPS RFC3161 timestamp endpoint |
 
-Keep these values out of source control, PR descriptions and logs. Limit the
-environment to authorized release maintainers. Rotate/revoke certificates
-through the issuing CA's documented process if compromise is suspected.
+The independent legal-review, Qt replacement, native-license and native
+dependency evidence variables are repository-level variables consumed by the
+draft-release workflow. Set them only after their respective evidence records
+are approved. Do not expose those approval flags as build secrets or enable
+them by default.
+
+Keep certificate values out of source control, PR descriptions and logs.
+Limit environment access to authorized release maintainers. Rotate or revoke
+certificates through the issuing CA's documented process if compromise is
+suspected.
 
 ## Independent legal approval required
 
