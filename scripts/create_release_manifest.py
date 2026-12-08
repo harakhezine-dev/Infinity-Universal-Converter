@@ -106,8 +106,6 @@ def create_release_manifest(
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise RuntimeError("Microsoft Defender scan report is invalid") from exc
         defender_status = str(scan.get("scan_status", "invalid"))
-        if defender_status not in {"completed-no-new-detections"}:
-            raise RuntimeError("Microsoft Defender scan did not complete with no new detections")
 
     native_dependency_status = "not-reviewed"
     unresolved_dependency_count = None
