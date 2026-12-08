@@ -11,7 +11,7 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QUrl, Qt
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
@@ -189,7 +189,9 @@ def test_history_panel_opens_selected_output_and_containing_folder(
         panel.open_output_button.click()
         panel.open_folder_button.click()
 
-        assert opened_urls == [str(output.absolute()), str(output.parent.absolute())]
+        expected_output = QUrl.fromLocalFile(str(output.absolute())).toLocalFile()
+        expected_folder = QUrl.fromLocalFile(str(output.parent.absolute())).toLocalFile()
+        assert opened_urls == [expected_output, expected_folder]
     finally:
         panel.close()
 
@@ -247,5 +249,36 @@ def test_history_panel_saves_age_retention_setting_and_prunes_terminal_records(
         panel.retention_days_spin.setValue(0)
         panel.save_retention_days_button.click()
         assert settings.job_history_retention_days == 0
+    finally:
+        panel.close()
+
+
+
+def test_history_panel_rejects_output_under_symlinked_parent(
+    qapp, tmp_path
+):
+    from dataclasses import replace
+
+    real_folder = tmp_path / "real-output"
+    real_folder.mkdir()
+    linked_folder = tmp_path / "linked-output"
+    try:
+        linked_folder.symlink_to(real_folder, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Directory symlink creation is unavailable")
+
+    manager = JobManager(InMemoryJobRepository())
+    job = _add_completed_job(manager, tmp_path)
+    output = linked_folder / "result.md"
+    (real_folder / "result.md").write_text("do not open through a linked parent", encoding="utf-8")
+    manager._repository.update(
+        replace(manager.get_job(job.job_id), output_path=output)
+    )
+
+    panel = JobHistoryPanel(AppSettings(language="en"), manager)
+    try:
+        panel.table.setCurrentCell(_row_for_job(panel, job.job_id), 0)
+        assert not panel.open_output_button.isEnabled()
+        assert not panel.open_folder_button.isEnabled()
     finally:
         panel.close()
