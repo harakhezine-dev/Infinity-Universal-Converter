@@ -149,6 +149,7 @@ $record = [ordered]@{
     detected_software = $installedSoftware
     blockers = @($blockers)
     preflight_passed = ($blockers.Count -eq 0)
+    detection_scope = "PATH commands and uninstall registry entries only; portable binaries and unregistered installs require manual inspection."
     acceptance_note = "Preflight only. This record does not prove installation, conversion, GUI, upgrade, repair, uninstall, or overall Gate 6 acceptance."
 }
 
