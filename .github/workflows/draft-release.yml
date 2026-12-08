@@ -57,14 +57,14 @@ jobs:
           RELEASE_TAG: \${{ github.event.workflow_run.head_branch }}
         run: |
           $checks = @(
-            @($env:IUC_LEGAL_REVIEW_APPROVED, $env:IUC_LEGAL_REVIEW_RECORD_URL, "independent legal review"),
-            @($env:IUC_NATIVE_LICENSE_MAPPING_VERIFIED, $env:IUC_NATIVE_LICENSE_MAPPING_RECORD_URL, "native license mapping"),
-            @($env:IUC_QT_RELINK_TEST_APPROVED, $env:IUC_QT_RELINK_TEST_RECORD_URL, "Qt replacement/relinking test"),
-            @($env:IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED, $env:IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL, "native dependency review")
+            [pscustomobject]@{ Approved = $env:IUC_LEGAL_REVIEW_APPROVED; RecordUrl = $env:IUC_LEGAL_REVIEW_RECORD_URL; Label = "independent legal review" },
+            [pscustomobject]@{ Approved = $env:IUC_NATIVE_LICENSE_MAPPING_VERIFIED; RecordUrl = $env:IUC_NATIVE_LICENSE_MAPPING_RECORD_URL; Label = "native license mapping" },
+            [pscustomobject]@{ Approved = $env:IUC_QT_RELINK_TEST_APPROVED; RecordUrl = $env:IUC_QT_RELINK_TEST_RECORD_URL; Label = "Qt replacement/relinking test" },
+            [pscustomobject]@{ Approved = $env:IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED; RecordUrl = $env:IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL; Label = "native dependency review" }
           )
           foreach ($check in $checks) {
-            if ($check[0] -ne "true" -or [string]::IsNullOrWhiteSpace($check[1]) -or $check[1] -notmatch "^https://") {
-              throw "Release blocked: approved evidence and HTTPS record URL missing for $($check[2])."
+            if ($check.Approved -ne "true" -or [string]::IsNullOrWhiteSpace($check.RecordUrl) -or $check.RecordUrl -notmatch "^https://") {
+              throw "Release blocked: approved evidence and HTTPS record URL missing for $($check.Label)."
             }
           }
 
