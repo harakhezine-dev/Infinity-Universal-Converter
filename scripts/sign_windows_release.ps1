@@ -4,6 +4,7 @@ param(
     [ValidateScript({ Test-Path -LiteralPath $_ -PathType Container })]
     [string]$RuntimeDirectory,
     [string]$InstallerPath,
+    [switch]$InstallerOnly,
     [Parameter(Mandatory = $true)]
     [string]$AttestationPath
 )
@@ -56,11 +57,16 @@ try {
     $imported = $true
 
     $signtool = Get-SignTool
-    $targets = @(
-        Get-ChildItem -LiteralPath $root -File -Recurse |
-        Where-Object { $_.Extension.ToLowerInvariant() -in @(".exe", ".dll", ".pyd") }
-    )
-    if ($targets.Count -eq 0) { throw "No native executable or library files were found to sign." }
+    $targets = @()
+    if (-not $InstallerOnly) {
+        $targets = @(
+            Get-ChildItem -LiteralPath $root -File -Recurse |
+            Where-Object { $_.Extension.ToLowerInvariant() -in @(".exe", ".dll", ".pyd") }
+        )
+        if ($targets.Count -eq 0) { throw "No native executable or library files were found to sign." }
+    } elseif ([string]::IsNullOrWhiteSpace($InstallerPath)) {
+        throw "-InstallerOnly requires -InstallerPath."
+    }
     if (-not [string]::IsNullOrWhiteSpace($InstallerPath)) {
         if (-not (Test-Path -LiteralPath $InstallerPath -PathType Leaf)) { throw "Installer file does not exist: $InstallerPath" }
         $targets += Get-Item -LiteralPath $InstallerPath
@@ -84,6 +90,25 @@ try {
             signature_status = $signature.Status.ToString()
         }
     }
+    $existingFiles = @()
+    if (Test-Path -LiteralPath $AttestationPath -PathType Leaf) {
+        try {
+            $existing = Get-Content -LiteralPath $AttestationPath -Raw | ConvertFrom-Json
+        } catch {
+            throw "Existing signing attestation is invalid."
+        }
+        if ($existing.signing_status -ne "signed-and-verified" -or
+            $existing.certificate_thumbprint -ne $cert.Thumbprint) {
+            throw "Existing signing attestation belongs to a different or unverified signing certificate."
+        }
+        $existingFiles = @($existing.files)
+    }
+    foreach ($item in $results) {
+        if (@($existingFiles | Where-Object { $_.path -eq $item.path }).Count -gt 0) {
+            throw "Signing attestation already contains this file: $($item.path)"
+        }
+    }
+    $allFiles = @($existingFiles) + @($results)
     $attestation = [ordered]@{
         schema_version = 1
         product = "Infinity Universal Converter"
@@ -92,8 +117,8 @@ try {
         certificate_thumbprint = $cert.Thumbprint
         certificate_subject = $cert.Subject
         certificate_not_after_utc = $cert.NotAfter.ToUniversalTime().ToString("o")
-        signed_file_count = $results.Count
-        files = $results
+        signed_file_count = $allFiles.Count
+        files = $allFiles
     }
     $attestationDirectory = Split-Path -Parent $AttestationPath
     New-Item -ItemType Directory -Path $attestationDirectory -Force | Out-Null
