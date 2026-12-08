@@ -178,4 +178,3 @@ class InMemoryJobRepository:
         with self._lock:
             self._history_retention_days = retention_days
             self._prune_locked()
-
