@@ -40,9 +40,13 @@ $expectedHash = $ExpectedInstallerSha256.ToLowerInvariant()
 $signature = Get-AuthenticodeSignature -LiteralPath $installer
 $actualSignerThumbprint = ""
 if ($null -ne $signature.SignerCertificate) {
-    $actualSignerThumbprint = ([string]$signature.SignerCertificate.Thumbprint -replace "\s", "").ToUpperInvariant()
+    $actualSignerThumbprint = [string]$signature.SignerCertificate.Thumbprint
+    $actualSignerThumbprint = $actualSignerThumbprint -replace "\s", ""
+    $actualSignerThumbprint = $actualSignerThumbprint.ToUpperInvariant()
 }
-$expectedSignerThumbprint = ($ExpectedSignerThumbprint -replace '\s', '').ToUpperInvariant()
+$expectedSignerThumbprint = [string]$ExpectedSignerThumbprint
+$expectedSignerThumbprint = $expectedSignerThumbprint -replace "\s", ""
+$expectedSignerThumbprint = $expectedSignerThumbprint.ToUpperInvariant()
 
 $uninstallEntries = @(Get-UninstallEntries)
 $commands = @("python", "python3", "py", "soffice", "libreoffice", "tesseract", "gs")
