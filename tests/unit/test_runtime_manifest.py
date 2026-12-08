@@ -12,12 +12,14 @@ from scripts.runtime_manifest import (
 )
 
 
-def _runtime_tree(root):
+def _runtime_tree(root, *, pyinstaller_internal=False):
     (root / "native").mkdir(parents=True)
-    (root / "_licenses").mkdir()
+    license_parent = root / "_internal" if pyinstaller_internal else root
+    license_root = license_parent / "_licenses"
+    license_root.mkdir(parents=True)
     (root / "native" / "IUC.exe").write_bytes(b"exe payload")
     (root / "native" / "Qt6Core.dll").write_bytes(b"native payload")
-    (root / "_licenses" / "NOTICE.txt").write_text("third-party notice", encoding="utf-8")
+    (license_root / "NOTICE.txt").write_text("third-party notice", encoding="utf-8")
     return root
 
 
@@ -38,6 +40,18 @@ def test_runtime_manifest_inventories_native_files_and_licenses(tmp_path, monkey
         "native/Qt6Core.dll",
     }
     assert manifest["license_notice_files"] == ["_licenses/NOTICE.txt"]
+
+
+def test_runtime_manifest_inventories_pyinstaller_v6_internal_licenses(tmp_path):
+    root = _runtime_tree(tmp_path / "IUC", pyinstaller_internal=True)
+
+    manifest_path = create_manifest(root)
+    manifest = verify_manifest(root)
+
+    assert manifest_path.name == MANIFEST_NAME
+    assert manifest["license_notice_files"] == [
+        "_internal/_licenses/NOTICE.txt"
+    ]
 
 
 def test_runtime_manifest_rejects_modified_native_binary(tmp_path):
