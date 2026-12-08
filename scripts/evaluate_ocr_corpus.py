@@ -279,7 +279,6 @@ def evaluate_corpus(
                     "recognized_words": int(metrics["recognized_words"]),
                     "elapsed_seconds": round(elapsed, 3),
                     "output_bytes": converted.bytes_written,
-                    "recognized_text_saved": False,
                 })
             except Exception as exc:
                 failures += 1
@@ -290,14 +289,12 @@ def evaluate_corpus(
                     "psm": case["psm"],
                     "elapsed_seconds": round(time.monotonic() - started, 3),
                     "error_type": type(exc).__name__,
-                    "recognized_text_saved": False,
                 })
 
     passed = len(results) - failures
     report = {
         "schema_version": 1,
         "application": "Infinity Universal Converter",
-        "corpus_name": str(manifest.get("name", "unnamed")),
         "synthetic": manifest["synthetic"],
         "data_classification": (
             "synthetic" if manifest["synthetic"] else manifest["data_classification"]
