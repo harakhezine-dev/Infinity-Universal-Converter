@@ -48,11 +48,11 @@ def _validate_json_value(value: Any, *, depth: int = 0) -> None:
     raise ConversionError("Conversion options contain unsupported process data")
 
 
-def _apply_posix_limits() -> None:
+def _apply_posix_limits(memory_limit_bytes: int) -> None:
     if os.name == "nt":
         return
     import resource
-    resource.setrlimit(resource.RLIMIT_AS, (MAX_WORKER_MEMORY_BYTES, MAX_WORKER_MEMORY_BYTES))
+    resource.setrlimit(resource.RLIMIT_AS, (memory_limit_bytes, memory_limit_bytes))
     resource.setrlimit(resource.RLIMIT_CPU, (MAX_WORKER_CPU_SECONDS, MAX_WORKER_CPU_SECONDS + 1))
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_WORKER_OUTPUT_BYTES, MAX_WORKER_OUTPUT_BYTES))
     resource.setrlimit(resource.RLIMIT_NOFILE, (128, 128))
@@ -62,7 +62,7 @@ def _worker_entry(payload: dict[str, Any], result_queue: Any) -> None:
     try:
         if os.name != "nt":
             os.setsid()
-        _apply_posix_limits()
+        _apply_posix_limits(payload["memory_limit_bytes"])
         from app.engines.base import ConversionRequest
         from app.engines.builtin import create_default_engine_registry
         registry = create_default_engine_registry()
@@ -98,7 +98,7 @@ class _WindowsWorkerJob:
     _LIMIT_PROCESS_MEMORY = 0x00000100
     _LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 
-    def __init__(self, process: Any) -> None:
+    def __init__(self, process: Any, memory_limit_bytes: int) -> None:
         import ctypes
         from ctypes import wintypes
 
@@ -142,7 +142,7 @@ class _WindowsWorkerJob:
                 self._LIMIT_PROCESS_USER_TIME | self._LIMIT_PROCESS_MEMORY | self._LIMIT_KILL_ON_JOB_CLOSE
             )
             limits.BasicLimitInformation.PerProcessUserTimeLimit = MAX_WORKER_CPU_SECONDS * 10_000_000
-            limits.ProcessMemoryLimit = MAX_WORKER_MEMORY_BYTES
+            limits.ProcessMemoryLimit = memory_limit_bytes
             if not self._kernel32.SetInformationJobObject(
                 self._handle, self._JOB_OBJECT_EXTENDED_LIMIT_INFORMATION,
                 ctypes.byref(limits), ctypes.sizeof(limits),
@@ -178,6 +178,8 @@ def _terminate_process_tree(process: Any, windows_job: _WindowsWorkerJob | None)
     try:
         os.killpg(process.pid, signal.SIGTERM)
     except ProcessLookupError:
+        if process.is_alive():
+            process.terminate()
         return
     process.join(TERMINATION_GRACE_SECONDS)
     if process.is_alive():
@@ -211,7 +213,7 @@ def run_engine_isolated(
         "engine_id": engine_id, "input_path": str(request.input_path),
         "output_path": str(request.output_path),
         "additional_input_paths": [str(path) for path in request.additional_input_paths],
-        "options": options,
+        "options": options, "memory_limit_bytes": memory_limit_bytes,
     }
     context = multiprocessing.get_context("spawn")
     result_queue = context.Queue(maxsize=1)
@@ -222,7 +224,7 @@ def run_engine_isolated(
         process.start()
         if os.name == "nt":
             try:
-                windows_job = _WindowsWorkerJob(process)
+                windows_job = _WindowsWorkerJob(process, memory_limit_bytes)
             except BaseException as exc:
                 process.terminate()
                 process.join(TERMINATION_GRACE_SECONDS)

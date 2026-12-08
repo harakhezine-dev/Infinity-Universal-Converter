@@ -45,3 +45,32 @@ def test_native_worker_preserves_existing_output_on_failure(tmp_path):
     with pytest.raises(ConversionError):
         run_engine_isolated("python-text", ConversionRequest(source, output), timeout_seconds=30)
     assert output.read_text(encoding="utf-8") == "do not overwrite"
+
+
+def _wait_in_child(ready):
+    import os
+    import time
+    if os.name != "nt":
+        os.setsid()
+    ready.set()
+    time.sleep(60)
+
+
+def test_worker_termination_kills_the_child_process_tree():
+    import multiprocessing
+    import time
+    from app.workers.native_engine import _terminate_process_tree
+
+    context = multiprocessing.get_context("spawn")
+    ready = context.Event()
+    process = context.Process(target=_wait_in_child, args=(ready,), daemon=False)
+    process.start()
+    try:
+        assert ready.wait(10), "child did not enter its isolated process session"
+        _terminate_process_tree(process, None)
+        process.join(5)
+        assert not process.is_alive()
+    finally:
+        if process.is_alive():
+            process.terminate()
+            process.join(5)

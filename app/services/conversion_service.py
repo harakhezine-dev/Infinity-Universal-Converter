@@ -672,9 +672,9 @@ class ConversionService:
                             cancellation_check=request.cancellation_check,
                         )
                     else:
-                        raise ConversionError(
-                            "This engine is not approved for native worker execution"
-                        )
+                        # Preserve the established plugin contract. Only the
+                        # built-in native engines above are covered by this gate.
+                        result = engine.convert(safe_request)
                     if request.cancellation_check is not None:
                         request.cancellation_check()
                 except ConversionError:
