@@ -5,9 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QThreadPool, Qt
-from PySide6.QtGui import QDragEnterEvent, QDropEvent, QIcon
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QDialog,
     QAbstractItemView,
     QCheckBox,
     QComboBox,
@@ -28,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.identity import APP_DISPLAY_NAME, APP_ICON_PATH, APP_SHORT_NAME
+from app.core.limits import MAX_BATCH_FILES
 from app.core.settings import AppSettings
 from app.engines.builtin import create_default_engine_registry
 from app.jobs import JobManager
@@ -38,6 +40,7 @@ from app.ui.pdf_panel import PdfToolsPanel
 from app.ui.office_panel import OfficeToolsPanel
 from app.ui.ocr_panel import OCRToolsPanel
 from app.ui.history_panel import JobHistoryPanel
+from app.ui.command_palette import CommandPalette, PaletteCommand
 from app.ui.theme import AnimatedProgressBar, AnimatedTabWidget, apply_theme
 
 _TRANSLATIONS = {
@@ -47,6 +50,8 @@ _TRANSLATIONS = {
         "theme_system": "စနစ်အတိုင်း",
         "theme_light": "အလင်းရောင်",
         "theme_dark": "အမှောင်",
+        "reduce_motion": "လှုပ်ရှားမှု လျှော့ရန်",
+        "font_warning": "Pyidaungsu font များကို ဖွင့်မရပါ။ Application installation ကို Repair လုပ်ပါ။",
         "add_files": "ပုံဖိုင်များထည့်ရန်",
         "remove": "ရွေးထားသည်ကို ဖယ်ရှားရန်",
         "clear": "Queue ရှင်းရန်",
@@ -65,6 +70,7 @@ _TRANSLATIONS = {
         "dialog_files": "Image ဖိုင်များရွေးချယ်ရန်",
         "dialog_folder": "Output Folder ရွေးချယ်ရန်",
         "no_files": "ပြောင်းလဲရန် ပုံဖိုင်များ ထည့်သွင်းပါ။",
+        "too_many": "တစ်ကြိမ်လျှင် ပုံဖိုင် ၅၁ ဖိုင်ထက် ပိုမထည့်နိုင်ပါ။",
         "unsupported": "မထောက်ပံ့သော Image ဖိုင်",
         "busy": "ပြောင်းလဲနေပါသည်။ ပြီးဆုံးသည်အထိ စောင့်ပါ သို့မဟုတ် Cancel လုပ်ပါ။",
         "started": "ပြောင်းလဲမှု စတင်နေပါသည်…",
@@ -82,6 +88,8 @@ _TRANSLATIONS = {
         "theme_system": "System",
         "theme_light": "Light",
         "theme_dark": "Dark",
+        "reduce_motion": "Reduce motion",
+        "font_warning": "Pyidaungsu fonts could not be loaded. Repair the application installation.",
         "add_files": "Add images",
         "remove": "Remove selected",
         "clear": "Clear queue",
@@ -100,6 +108,7 @@ _TRANSLATIONS = {
         "dialog_files": "Select image files",
         "dialog_folder": "Select output folder",
         "no_files": "Add image files before starting conversion.",
+        "too_many": "A batch may contain at most 51 images.",
         "unsupported": "Unsupported image file",
         "busy": "A batch is running. Wait for it to finish or cancel it.",
         "started": "Conversion started…",
@@ -190,8 +199,17 @@ class MainWindow(QMainWindow):
         self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(self.settings.theme)))
         self.theme_combo.setMinimumWidth(140)
         self.theme_combo.currentIndexChanged.connect(self._on_theme_changed)
+        self.reduce_motion_checkbox = QCheckBox(self._labels["reduce_motion"])
+        self.reduce_motion_checkbox.setAccessibleName(self._labels["reduce_motion"])
+        self.reduce_motion_checkbox.setToolTip(
+            "Turn off interface transitions and progress animation."
+            if self.settings.language == "en"
+            else "စာမျက်နှာကူးပြောင်းမှုနှင့် Progress animation များကို ပိတ်ထားမည်။"
+        )
+        self.reduce_motion_checkbox.setChecked(self.settings.reduce_motion)
         theme_controls.addWidget(theme_label)
         theme_controls.addWidget(self.theme_combo)
+        theme_controls.addWidget(self.reduce_motion_checkbox)
         header.addLayout(theme_controls)
         layout.addLayout(header)
 
@@ -276,6 +294,7 @@ class MainWindow(QMainWindow):
         self.progress_bar = AnimatedProgressBar()
         self.progress_bar.setRange(0, 100)
         self.progress_bar.setValue(0)
+        self.progress_bar.set_reduced_motion(self.settings.reduce_motion)
         self.progress_bar.setAccessibleName("Batch conversion progress")
         self.progress_label = QLabel(self._labels["ready"])
         self.progress_label.setObjectName("conversionStatus")
@@ -289,6 +308,13 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.progress_label)
 
         self.tab_widget = AnimatedTabWidget()
+        self.tab_widget.set_reduced_motion(self.settings.reduce_motion)
+        self.tab_widget.setDocumentMode(True)
+        self.tab_widget.setAccessibleName("Infinity Universal Converter workspace")
+        self.tab_widget.tabBar().setMovable(False)
+        self.tab_widget.tabBar().setExpanding(False)
+        self.tab_widget.tabBar().setUsesScrollButtons(True)
+        self.tab_widget.tabBar().setElideMode(Qt.TextElideMode.ElideRight)
         self.tab_widget.addTab(
             central,
             "Image Converter" if self.settings.language == "en" else "ပုံဖိုင်ပြောင်းစနစ်",
@@ -330,7 +356,14 @@ class MainWindow(QMainWindow):
         )
         self.tab_widget.currentChanged.connect(self._on_tab_changed)
         self.setCentralWidget(self.tab_widget)
+        self.reduce_motion_checkbox.toggled.connect(self._on_reduce_motion_changed)
+        self._on_reduce_motion_changed(self.settings.reduce_motion)
+        self._workspace_shortcuts: dict[str, QShortcut] = {}
+        self._configure_tab_accessibility()
+        self._install_workspace_shortcuts()
         self.statusBar().showMessage(self._labels["ready"])
+        if application is not None and application.property("iucBundledFontLoadError"):
+            self.statusBar().showMessage(self._labels["font_warning"], 30000)
         self._sync_option_visibility()
         self._update_empty_state()
         self._update_queue_controls()
@@ -342,9 +375,223 @@ class MainWindow(QMainWindow):
         if application is not None:
             apply_theme(application, theme)
 
+    def _on_reduce_motion_changed(self, enabled: bool) -> None:
+        self.settings.reduce_motion = bool(enabled)
+        self.tab_widget.set_reduced_motion(enabled)
+        progress_bars = (
+            self.progress_bar,
+            self.pdf_tools_panel.progress_bar,
+            self.office_tools_panel.progress_bar,
+            self.ocr_tools_panel.progress_bar,
+        )
+        for progress_bar in progress_bars:
+            progress_bar.set_reduced_motion(enabled)
+
     def _on_tab_changed(self, index: int) -> None:
         if self.tab_widget.widget(index) is self.history_panel:
             self.history_panel.refresh()
+
+    def _configure_tab_accessibility(self) -> None:
+        """Describe each workspace page and expose its keyboard navigation key."""
+        descriptions = (
+            ("Image conversion workspace", "Ctrl+1"),
+            ("PDF tools: render, merge, split and optimize", "Ctrl+2"),
+            ("Office structural text extraction", "Ctrl+3"),
+            ("Offline English and Myanmar OCR", "Ctrl+4"),
+            ("Local conversion history and retention", "Ctrl+5"),
+        )
+        for index, (description, shortcut) in enumerate(descriptions):
+            self.tab_widget.setTabToolTip(
+                index,
+                f"{description} · {shortcut} · Ctrl+K for commands",
+            )
+            self.tab_widget.setTabWhatsThis(index, description)
+            self.tab_widget.widget(index).setAccessibleName(description)
+
+    def _register_workspace_shortcut(
+        self,
+        sequence: str,
+        callback,
+        description: str,
+    ) -> None:
+        shortcut = QShortcut(QKeySequence(sequence), self)
+        shortcut.setContext(Qt.ShortcutContext.WindowShortcut)
+        shortcut.setWhatsThis(description)
+        shortcut.activated.connect(callback)
+        self._workspace_shortcuts[sequence] = shortcut
+
+    def _install_workspace_shortcuts(self) -> None:
+        """Install predictable keyboard navigation and common workspace actions."""
+        for index in range(self.tab_widget.count()):
+            self._register_workspace_shortcut(
+                f"Ctrl+{index + 1}",
+                lambda page=index: self.tab_widget.setCurrentIndex(page),
+                f"Switch to workspace page {index + 1}",
+            )
+        self._register_workspace_shortcut(
+            "Ctrl+K",
+            self._open_command_palette,
+            "Open the command palette",
+        )
+        self._register_workspace_shortcut(
+            "Ctrl+O",
+            self._choose_files_for_current_tab,
+            "Add files to the current converter",
+        )
+        self._register_workspace_shortcut(
+            "Ctrl+Return",
+            self._run_current_tab,
+            "Start the current conversion workflow",
+        )
+        self._register_workspace_shortcut(
+            "Ctrl+Enter",
+            self._run_current_tab,
+            "Start the current conversion workflow",
+        )
+        self._register_workspace_shortcut(
+            "Ctrl+Shift+X",
+            self._cancel_current_tab,
+            "Cancel the active conversion workflow",
+        )
+        self._register_workspace_shortcut(
+            "F5",
+            self.history_panel.refresh,
+            "Refresh conversion history",
+        )
+
+    def _choose_files_for_tab(self, index: int) -> None:
+        self.tab_widget.setCurrentIndex(index)
+        handlers = (
+            self._choose_files,
+            self.pdf_tools_panel._choose_files,
+            self.office_tools_panel._choose_files,
+            self.ocr_tools_panel._choose_files,
+        )
+        if 0 <= index < len(handlers):
+            handlers[index]()
+        elif index == 4:
+            self.history_panel.refresh()
+
+    def _choose_files_for_current_tab(self) -> None:
+        self._choose_files_for_tab(self.tab_widget.currentIndex())
+
+    def _run_current_tab(self) -> None:
+        handlers = (
+            self._start_conversion,
+            self.pdf_tools_panel._start,
+            self.office_tools_panel._start,
+            self.ocr_tools_panel._start,
+            self.history_panel.refresh,
+        )
+        index = self.tab_widget.currentIndex()
+        if 0 <= index < len(handlers):
+            handlers[index]()
+
+    def _cancel_current_tab(self) -> None:
+        handlers = (
+            self._cancel_batch,
+            self.pdf_tools_panel.cancel_active_jobs,
+            self.office_tools_panel.cancel_active_jobs,
+            self.ocr_tools_panel.cancel_active_jobs,
+            None,
+        )
+        index = self.tab_widget.currentIndex()
+        if 0 <= index < len(handlers) and handlers[index] is not None:
+            handlers[index]()
+
+    def _build_palette_commands(self) -> tuple[PaletteCommand, ...]:
+        """Build searchable commands for navigation, conversion and preferences."""
+        labels = (
+            ("Image Converter", "ပုံဖိုင်ပြောင်းစနစ်"),
+            ("PDF Tools", "PDF Tools"),
+            ("Office Tools", "Office ဖိုင်များ"),
+            ("OCR Tools", "OCR ဖတ်ရှုခြင်း"),
+            ("History", "မှတ်တမ်း"),
+        )
+        commands: list[PaletteCommand] = []
+        for index, (english, myanmar) in enumerate(labels):
+            commands.append(
+                PaletteCommand(
+                    title=english if self.settings.language == "en" else myanmar,
+                    description="Go to workspace page",
+                    shortcut=f"Ctrl+{index + 1}",
+                    callback=lambda page=index: self.tab_widget.setCurrentIndex(page),
+                    category="Navigate",
+                )
+            )
+
+        file_actions = (
+            ("Add images", "ပုံဖိုင်များထည့်ရန်", 0, "Ctrl+O"),
+            ("Add PDF files", "PDF ဖိုင်များထည့်ရန်", 1, ""),
+            ("Add Office documents", "Office ဖိုင်များထည့်ရန်", 2, ""),
+            ("Add OCR images", "OCR ပုံဖိုင်များထည့်ရန်", 3, ""),
+        )
+        for english, myanmar, index, shortcut in file_actions:
+            commands.append(
+                PaletteCommand(
+                    title=english if self.settings.language == "en" else myanmar,
+                    description="Choose input files for this workflow",
+                    shortcut=shortcut,
+                    callback=lambda page=index: self._choose_files_for_tab(page),
+                    category="Files",
+                )
+            )
+
+        commands.extend(
+            (
+                PaletteCommand(
+                    title="Start current workflow" if self.settings.language == "en" else "လက်ရှိလုပ်ငန်းစဉ် စတင်ရန်",
+                    description="Run the selected converter or refresh History",
+                    shortcut="Ctrl+Enter",
+                    callback=self._run_current_tab,
+                    category="Convert",
+                ),
+                PaletteCommand(
+                    title="Cancel current workflow" if self.settings.language == "en" else "လက်ရှိလုပ်ငန်းစဉ် ပယ်ဖျက်ရန်",
+                    description="Request safe cancellation of the active job",
+                    shortcut="Ctrl+Shift+X",
+                    callback=self._cancel_current_tab,
+                    category="Convert",
+                ),
+            )
+        )
+        for theme, english, myanmar in (
+            ("system", "Follow system theme", "စနစ်အတိုင်း"),
+            ("light", "Use light theme", "အလင်းရောင်"),
+            ("dark", "Use dark theme", "အမှောင်"),
+        ):
+            commands.append(
+                PaletteCommand(
+                    title=english if self.settings.language == "en" else myanmar,
+                    description="Change application appearance",
+                    shortcut="",
+                    callback=lambda value=theme: self.theme_combo.setCurrentIndex(
+                        self.theme_combo.findData(value)
+                    ),
+                    category="Appearance",
+                )
+            )
+        commands.append(
+            PaletteCommand(
+                title="Refresh history" if self.settings.language == "en" else "မှတ်တမ်း ပြန်ဖတ်ရန်",
+                description="Reload locally stored job metadata",
+                shortcut="F5",
+                callback=self.history_panel.refresh,
+                category="History",
+            )
+        )
+        return tuple(commands)
+
+    def _open_command_palette(self) -> None:
+        dialog = CommandPalette(
+            self._build_palette_commands(),
+            self,
+            language=self.settings.language,
+        )
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            command = dialog.selected_command
+            if command is not None:
+                command.callback()
 
     def _add_input_files(self, file_names: list[str] | tuple[str, ...]) -> int:
         existing = {
@@ -478,6 +725,9 @@ class MainWindow(QMainWindow):
         return candidate
 
     def _build_jobs(self) -> tuple[ConversionJob, ...]:
+        if self.file_list.count() > MAX_BATCH_FILES:
+            raise ValueError(self._labels["too_many"])
+
         output_directory = Path(
             self.output_directory_edit.text()
         ).expanduser()

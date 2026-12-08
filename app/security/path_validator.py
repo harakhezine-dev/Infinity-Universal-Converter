@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import stat
 import tempfile
@@ -14,6 +15,16 @@ from app.security.errors import (
     InvalidInputFileError,
     InvalidOutputPathError,
 )
+
+
+from app.security.windows_publication import (
+    open_windows_regular_file,
+    get_windows_file_identity,
+)
+
+_LOGGER = logging.getLogger("infinity_converter")
+
+DEFAULT_MAX_INPUT_BYTES = 500 * 1024 * 1024
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +59,7 @@ class ValidatedOutput:
 class PathValidator:
     """Validate paths without modifying caller files or output destinations."""
 
-    def __init__(self, max_input_bytes: int = 500 * 1024 * 1024) -> None:
+    def __init__(self, max_input_bytes: int = DEFAULT_MAX_INPUT_BYTES) -> None:
         if (
             isinstance(max_input_bytes, bool)
             or not isinstance(max_input_bytes, int)
@@ -68,14 +79,23 @@ class PathValidator:
     @staticmethod
     def _hash_verified_file(path: Path, expected: os.stat_result) -> str:
         """Hash a regular target through a no-follow descriptor and recheck it."""
-        flags = (
-            os.O_RDONLY
-            | getattr(os, "O_BINARY", 0)
-            | getattr(os, "O_NOFOLLOW", 0)
-            | getattr(os, "O_NONBLOCK", 0)
-        )
-        descriptor = os.open(path, flags)
-        with os.fdopen(descriptor, "rb") as stream:
+        if os.name == "nt":
+            # O_NOFOLLOW is not a dependable Windows primitive. Hash through
+            # the same native no-reparse file handle used for input snapshots.
+            stream_context = open_windows_regular_file(path)
+            stream = stream_context
+            close_stream = True
+        else:
+            flags = (
+                os.O_RDONLY
+                | getattr(os, "O_BINARY", 0)
+                | getattr(os, "O_NOFOLLOW", 0)
+                | getattr(os, "O_NONBLOCK", 0)
+            )
+            descriptor = os.open(path, flags)
+            stream = os.fdopen(descriptor, "rb")
+            close_stream = True
+        try:
             before = os.fstat(stream.fileno())
             if (
                 not PathValidator._same_identity(expected, before)
@@ -108,6 +128,10 @@ class PathValidator:
                     "Existing output changed while being fingerprinted"
                 )
             return digest.hexdigest()
+        finally:
+            if close_stream:
+                stream.close()
+
 
     def _open_input(
         self, path: Path | str
@@ -134,19 +158,30 @@ class PathValidator:
                     "and reparse points are not permitted"
                 )
 
-            flags = (
-                os.O_RDONLY
-                | getattr(os, "O_BINARY", 0)
-                | getattr(os, "O_NOFOLLOW", 0)
-                | getattr(os, "O_NONBLOCK", 0)
-            )
-            descriptor = os.open(candidate, flags)
-            stream = os.fdopen(descriptor, "rb")
-            descriptor = None
+            if os.name == "nt":
+                # Windows does not provide a dependable O_NOFOLLOW equivalent.
+                # Use an OPEN_REPARSE_POINT native handle and verify its file ID.
+                stream = open_windows_regular_file(candidate)
+            else:
+                flags = (
+                    os.O_RDONLY
+                    | getattr(os, "O_BINARY", 0)
+                    | getattr(os, "O_NOFOLLOW", 0)
+                    | getattr(os, "O_NONBLOCK", 0)
+                )
+                descriptor = os.open(candidate, flags)
+                stream = os.fdopen(descriptor, "rb")
+                descriptor = None
 
             opened_info = os.fstat(stream.fileno())
-            if not stat.S_ISREG(opened_info.st_mode):
-                raise InvalidInputFileError("Opened input is not a regular file")
+            reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+            if (
+                not stat.S_ISREG(opened_info.st_mode)
+                or getattr(opened_info, "st_file_attributes", 0) & reparse_flag
+            ):
+                raise InvalidInputFileError(
+                    "Opened input is not a regular non-reparse file"
+                )
             if not self._same_identity(candidate_info, opened_info):
                 raise InvalidInputFileError(
                     "Input identity could not be verified or changed during open"
@@ -271,19 +306,47 @@ class PathValidator:
                 size_bytes=copied,
                 source_path=resolved,
             )
-        except (InvalidInputFileError, FileSizeLimitError):
+        except (InvalidInputFileError, FileSizeLimitError) as operation_error:
             if snapshot_path is not None:
                 try:
                     snapshot_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                except OSError as cleanup_error:
+                    message = (
+                        "Could not remove a partial private input snapshot at "
+                        f"'{snapshot_path}': {cleanup_error}. The containing "
+                        "temporary workspace should be cleaned by its owner."
+                    )
+                    operation_error.add_note(message)
+                    _LOGGER.error(
+                        "%s",
+                        message,
+                        exc_info=(
+                            type(cleanup_error),
+                            cleanup_error,
+                            cleanup_error.__traceback__,
+                        ),
+                    )
             raise
         except (OSError, RuntimeError, ValueError) as exc:
             if snapshot_path is not None:
                 try:
                     snapshot_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                except OSError as cleanup_error:
+                    message = (
+                        "Could not remove a partial private input snapshot at "
+                        f"'{snapshot_path}': {cleanup_error}. The containing "
+                        "temporary workspace should be cleaned by its owner."
+                    )
+                    exc.add_note(message)
+                    _LOGGER.error(
+                        "%s",
+                        message,
+                        exc_info=(
+                            type(cleanup_error),
+                            cleanup_error,
+                            cleanup_error.__traceback__,
+                        ),
+                    )
             raise InvalidInputFileError(
                 f"Cannot create a private input snapshot for: {path}"
             ) from exc

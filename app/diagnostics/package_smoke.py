@@ -16,6 +16,93 @@ from pathlib import Path
 from app.diagnostics.ocr_quality import calculate_ocr_metrics
 
 
+def _create_two_page_scan_pdf(image_path: Path, output_path: Path) -> None:
+    """Create a genuine two-page image-only PDF from one deterministic scan."""
+    from PIL import Image
+
+    with Image.open(image_path) as source_image:
+        first_page = source_image.convert("RGB")
+    second_page = first_page.copy()
+    try:
+        first_page.save(
+            output_path,
+            format="PDF",
+            resolution=150,
+            save_all=True,
+            append_images=[second_page],
+        )
+    finally:
+        first_page.close()
+        second_page.close()
+
+
+def _validate_package_smoke_environment() -> dict[str, object]:
+    """Validate harness-proven launch isolation without fighting PyInstaller.
+
+    PyInstaller's Windows bootloader may amend PATH while preparing bundled
+    DLL search paths. The PowerShell harness verifies PATH is empty immediately
+    before process creation and passes an inherited attestation flag. The frozen
+    process records the post-bootloader PATH state separately.
+    """
+    require_isolation = os.environ.get("IUC_EXPECT_EMPTY_PATH") == "1"
+    launch_path_verified = os.environ.get("IUC_EMPTY_PATH_VERIFIED") == "1"
+    path_empty_after_bootloader = os.environ.get("PATH", "") == ""
+    isolation = os.environ.get("IUC_NETWORK_ISOLATION", "not-enforced")
+
+    if require_isolation and not launch_path_verified:
+        raise RuntimeError(
+            "Frozen offline acceptance requires the installer harness to verify "
+            "an empty PATH before launching the executable"
+        )
+    if require_isolation and isolation != "windows-firewall-outbound-block":
+        raise RuntimeError(
+            "Frozen offline acceptance requires verified per-program firewall blocks"
+        )
+    if isolation not in {"not-enforced", "windows-firewall-outbound-block"}:
+        raise RuntimeError("Unknown frozen package network-isolation mode")
+    return {
+        "path_empty_at_launch": launch_path_verified,
+        "path_empty_after_bootloader": path_empty_after_bootloader,
+        "network_isolation": isolation,
+        "network_block_scope": (
+            "IUC.exe and bundled tesseract.exe outbound"
+            if isolation == "windows-firewall-outbound-block"
+            else "not enforced by the package smoke harness"
+        ),
+    }
+
+
+def _assert_font_text_is_rendered(family: str, text: str, label: str) -> None:
+    """Verify that Qt produces visible glyph pixels for a required font face."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QFont, QFontMetricsF, QImage, QPainter
+
+    font = QFont(family)
+    font.setPixelSize(54)
+    metrics = QFontMetricsF(font)
+    if metrics.horizontalAdvance(text) <= 0:
+        raise RuntimeError(f"Bundled {label} font has no measurable glyph advance")
+
+    image = QImage(1200, 180, QImage.Format.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.white)
+    painter = QPainter(image)
+    try:
+        painter.setPen(Qt.GlobalColor.black)
+        painter.setFont(font)
+        painter.drawText(20, 120, text)
+    finally:
+        painter.end()
+
+    visible_pixels = 0
+    for y in range(image.height()):
+        for x in range(image.width()):
+            pixel = image.pixelColor(x, y)
+            if pixel.alpha() and (pixel.red() < 250 or pixel.green() < 250 or pixel.blue() < 250):
+                visible_pixels += 1
+    if visible_pixels < 20:
+        raise RuntimeError(f"Bundled {label} font did not render visible glyph pixels")
+
+
 def run() -> int:
     """Verify Qt, image conversion and PDFium from the packaged executable."""
     from PIL import Image, ImageDraw, ImageFont
@@ -28,13 +115,23 @@ def run() -> int:
     from app.engines.ocr import TesseractRuntime
     from app.services.conversion_service import ConversionService
     from app.ui.application import create_application
+    from app.ui.fonts import load_bundled_fonts
     from app.ui.main_window import MainWindow
 
     application: QApplication | None = None
     window: MainWindow | None = None
 
     try:
+        execution_environment = _validate_package_smoke_environment()
         application = create_application(["IUC", "--smoke-test"])
+        bundled_font_families = load_bundled_fonts(application)
+        if set(bundled_font_families) != {"regular", "bold", "numbers"}:
+            raise RuntimeError("The packaged Pyidaungsu font family is incomplete")
+        if bundled_font_families["numbers"] != "Pyidaungsu Numbers":
+            raise RuntimeError("The bundled Pyidaungsu Numbers font was not loaded")
+        _assert_font_text_is_rendered("Pyidaungsu", "မြန်မာစာ Myanmar", "regular")
+        _assert_font_text_is_rendered("Pyidaungsu", "ရုံးစာ အတည်ပြု", "bold")
+        _assert_font_text_is_rendered("Pyidaungsu Numbers", "၀၁၂၃၄၅၆၇၈၉", "numbers")
         if application.windowIcon().isNull():
             raise RuntimeError("The bundled application icon could not be loaded")
 
@@ -59,6 +156,28 @@ def run() -> int:
             with Image.open(image_output) as converted:
                 if converted.format != "JPEG" or converted.size != (8, 8):
                     raise RuntimeError("Packaged raster output failed verification")
+
+            # Exercise every advertised Pillow input/output codec pair in the
+            # frozen application, including WEBP and TIFF native codecs.
+            codec_formats = {
+                "png": "PNG",
+                "jpg": "JPEG",
+                "webp": "WEBP",
+                "bmp": "BMP",
+                "tiff": "TIFF",
+            }
+            for input_extension, input_pillow_format in codec_formats.items():
+                codec_source = folder / f"codec-source.{input_extension}"
+                with Image.new("RGB", (17, 11), color=(42, 105, 210)) as codec_image:
+                    codec_image.save(codec_source, format=input_pillow_format)
+                for output_extension, output_pillow_format in codec_formats.items():
+                    codec_output = folder / f"codec-{input_extension}-to-{output_extension}.{output_extension}"
+                    service.convert(ConversionRequest(codec_source, codec_output))
+                    with Image.open(codec_output) as codec_result:
+                        if codec_result.format != output_pillow_format or codec_result.size != (17, 11):
+                            raise RuntimeError(
+                                f"Packaged Pillow codec failed: {input_extension} to {output_extension}"
+                            )
 
             pdf_source = folder / "source.pdf"
             pdf_output = folder / "rendered.zip"
@@ -178,6 +297,66 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
             if xlsx_output.read_bytes() != b"Item,Quantity\r\nSugar,42\r\n":
                 raise RuntimeError("Packaged XLSX CSV output failed verification")
 
+            # PPTX structural extraction verifies presentation relationships
+            # and slide-order text loading from the standard-library engine.
+            pptx_source = folder / "office-source.pptx"
+            pptx_output = folder / "office-extracted.txt"
+            with zipfile.ZipFile(pptx_source, "w", compression=zipfile.ZIP_DEFLATED) as package:
+                package.writestr(
+                    "[Content_Types].xml",
+                    """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>
+<Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>
+</Types>""",
+                )
+                package.writestr(
+                    "_rels/.rels",
+                    """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rIdPresentation" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/>
+</Relationships>""",
+                )
+                package.writestr(
+                    "ppt/presentation.xml",
+                    """<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<p:sldIdLst><p:sldId id="256" r:id="rId1"/></p:sldIdLst></p:presentation>""",
+                )
+                package.writestr(
+                    "ppt/_rels/presentation.xml.rels",
+                    """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>
+</Relationships>""",
+                )
+                package.writestr(
+                    "ppt/slides/slide1.xml",
+                    """<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"
+xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+<p:cSld><p:spTree><p:sp><p:txBody><a:bodyPr/><a:lstStyle/>
+<a:p><a:r><a:rPr/><a:t>IUC bundled PPTX extraction smoke test</a:t></a:r></a:p>
+</p:txBody></p:sp></p:spTree></p:cSld></p:sld>""",
+                )
+            service.convert(ConversionRequest(pptx_source, pptx_output))
+            if "IUC bundled PPTX extraction smoke test" not in pptx_output.read_text(encoding="utf-8"):
+                raise RuntimeError("Packaged PPTX extraction output failed verification")
+
+            # Verify Python standard-library text interchange operations.
+            text_source = folder / "plain.txt"
+            text_output = folder / "plain.md"
+            text_source.write_text("Infinity offline text test\nSecond row\n", encoding="utf-8")
+            service.convert(ConversionRequest(text_source, text_output))
+            if "Infinity offline text test" not in text_output.read_text(encoding="utf-8"):
+                raise RuntimeError("Packaged TXT-to-Markdown conversion failed")
+
+            csv_source = folder / "table.csv"
+            csv_output = folder / "table.md"
+            csv_source.write_text("Item,Quantity\nSugar,42\n", encoding="utf-8")
+            service.convert(ConversionRequest(csv_source, csv_output))
+            csv_markdown = csv_output.read_text(encoding="utf-8")
+            if "Sugar" not in csv_markdown or "Quantity" not in csv_markdown:
+                raise RuntimeError("Packaged CSV-to-Markdown conversion failed")
+
                         # OCR runtime smoke test: verify the frozen binary can launch the
             # bundled engine and recognize a high-contrast English sample.
             ocr_source = folder / "ocr-source.png"
@@ -260,11 +439,28 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
             if not manifest_path.is_file():
                 raise RuntimeError("Bundled Pyidaungsu OCR reference corpus is missing")
             reference_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            baseline_psms = {
+                int(case["psm"]) for case in reference_manifest.get("cases", [])
+            }
+            if len(baseline_psms) != 1:
+                raise RuntimeError("OCR reference corpus must define one consistent baseline PSM")
+            baseline_psm = next(iter(baseline_psms))
+            runtime_metadata = TesseractRuntime.resolve().manifest
             ocr_reference_report = {
                 "corpus": reference_manifest.get("corpus"),
+                "execution_environment": execution_environment,
+                "tesseract_version": runtime_metadata.get("version"),
+                "runtime_font_version": "2.5.3",
+                "font_render_checks": {
+                    "regular_myanmar_and_english": True,
+                    "bold_myanmar": True,
+                    "myanmar_numbers": True,
+                },
                 "synthetic": reference_manifest.get("synthetic"),
+                "baseline_psm": baseline_psm,
                 "cases": [],
-                "model_variants": TesseractRuntime.resolve().manifest.get("model_variants"),
+                "model_variants": runtime_metadata.get("model_variants"),
+                "bundled_fonts": bundled_font_families,
             }
 
             def normalize_ocr_comparison(value: str) -> str:
@@ -478,15 +674,14 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
                 "characters": len(myanmar_pdf_text),
             }
 
-            # Render the same Pyidaungsu reference page into an image-only PDF,
-            # then exercise the multi-page PDF OCR engine in the frozen bundle.
+            # Render two copies of the same Pyidaungsu page into a genuine
+            # two-page image-only PDF, then exercise PDF OCR page sequencing
+            # and searchable text extraction in the frozen application.
             scanned_pdf = folder / "myanmar-scan.pdf"
-            with Image.open(reference_root / first_reference["image"]) as reference_image:
-                reference_image.convert("RGB").save(
-                    scanned_pdf,
-                    format="PDF",
-                    resolution=150,
-                )
+            _create_two_page_scan_pdf(
+                reference_root / first_reference["image"],
+                scanned_pdf,
+            )
             searchable_scanned_pdf = folder / "myanmar-pdf-ocr.pdf"
             scanned_result = service.convert(
                 ConversionRequest(
@@ -504,15 +699,29 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
             if not searchable_scanned_pdf.is_file() or scanned_result.bytes_written <= 0:
                 raise RuntimeError("Packaged multi-page PDF OCR produced no output")
             scanned_reader = PdfReader(searchable_scanned_pdf, strict=True)
-            if len(scanned_reader.pages) != 1:
-                raise RuntimeError("Packaged PDF OCR returned an unexpected page count")
-            scanned_text = scanned_reader.pages[0].extract_text() or ""
-            if not any("\u1000" <= character <= "\u109f" for character in scanned_text):
-                raise RuntimeError("Packaged PDF OCR did not expose Myanmar Unicode text")
+            if len(scanned_reader.pages) != 2:
+                raise RuntimeError("Packaged two-page PDF OCR returned an unexpected page count")
+            scanned_page_texts = [
+                page.extract_text() or "" for page in scanned_reader.pages
+            ]
+            page_unicode_flags = [
+                any("\u1000" <= character <= "\u109f" for character in page_text)
+                for page_text in scanned_page_texts
+            ]
+            if not all(page_unicode_flags):
+                raise RuntimeError(
+                    "Packaged two-page PDF OCR did not expose Myanmar Unicode text "
+                    "on every page"
+                )
             ocr_reference_report["multi_page_pdf_ocr"] = {
                 "pages": len(scanned_reader.pages),
-                "myanmar_unicode_detected": True,
-                "characters": len(scanned_text),
+                "source_pages": 2,
+                "output_pages": len(scanned_reader.pages),
+                "pages_with_myanmar_unicode": sum(page_unicode_flags),
+                "page_myanmar_unicode_flags": page_unicode_flags,
+                "page_character_counts": [
+                    len(page_text) for page_text in scanned_page_texts
+                ],
             }
             report_path = Path(
                 os.environ.get(

@@ -1,5 +1,8 @@
 """Security regression tests for conversion publication."""
+import logging
 import os
+import shutil
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -8,6 +11,7 @@ from app.core.errors import ConversionError, OutputExistsError
 from app.engines.base import BaseConversionEngine, ConversionRequest, ConversionResult
 from app.engines.registry import EngineRegistry
 from app.security.errors import InvalidInputFileError, InvalidOutputPathError
+from app.security.path_validator import PathValidator
 from app.services.conversion_service import ConversionService
 
 
@@ -460,3 +464,137 @@ def test_existing_target_same_size_rewrite_is_detected(tmp_path):
 
     assert destination.read_text(encoding="utf-8") == "modified"
     assert_no_staging_dirs(tmp_path)
+
+
+
+def test_staging_cleanup_failure_after_publish_keeps_success_and_logs_recovery_path(
+    tmp_path, monkeypatch, caplog
+):
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "output.md"
+    source.write_text("committed content", encoding="utf-8")
+
+    def fail_cleanup(path):
+        raise PermissionError("simulated locked staging directory")
+
+    monkeypatch.setattr(
+        ConversionService,
+        "_remove_staging_directory",
+        staticmethod(fail_cleanup),
+    )
+
+    with caplog.at_level(logging.ERROR, logger="infinity_converter"):
+        result = build_service().convert(ConversionRequest(source, destination))
+
+    assert destination.read_text(encoding="utf-8") == "committed content"
+    assert result.output_path == destination.resolve()
+    assert "Output staging directory cleanup failed" in caplog.text
+    assert "remove the path manually" in caplog.text.lower()
+    leftovers = list(tmp_path.glob(".infinity-converter-*"))
+    assert len(leftovers) == 1
+    monkeypatch.undo()
+    shutil.rmtree(leftovers[0])
+
+
+def test_staging_cleanup_failure_does_not_mask_conversion_error(tmp_path, monkeypatch, caplog):
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "output.md"
+    source.write_text("source", encoding="utf-8")
+
+    def fail_cleanup(path):
+        raise PermissionError("simulated locked staging directory")
+
+    monkeypatch.setattr(
+        ConversionService,
+        "_remove_staging_directory",
+        staticmethod(fail_cleanup),
+    )
+
+    with caplog.at_level(logging.ERROR, logger="infinity_converter"):
+        with pytest.raises(ConversionError, match="Conversion failed using engine") as caught:
+            build_service(FailingEngine()).convert(ConversionRequest(source, destination))
+
+    assert "simulated engine failure" in str(caught.value.__cause__)
+    assert any("Output staging directory cleanup failed" in note for note in caught.value.__notes__)
+    assert "Output staging directory cleanup failed" in caplog.text
+    leftovers = list(tmp_path.glob(".infinity-converter-*"))
+    assert len(leftovers) == 1
+    monkeypatch.undo()
+    shutil.rmtree(leftovers[0])
+
+
+def test_input_workspace_cleanup_failure_is_logged_without_false_job_failure(
+    tmp_path, monkeypatch, caplog
+):
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "output.md"
+    source.write_text("workspace data", encoding="utf-8")
+    workspace = tmp_path / "infinity-converter-input-retained"
+
+    class LockedTemporaryDirectory:
+        def __init__(self, *, prefix):
+            self.name = str(workspace)
+            workspace.mkdir()
+
+        def cleanup(self):
+            raise PermissionError("simulated locked input workspace")
+
+    monkeypatch.setattr(tempfile, "TemporaryDirectory", LockedTemporaryDirectory)
+
+    with caplog.at_level(logging.ERROR, logger="infinity_converter"):
+        result = build_service().convert(ConversionRequest(source, destination))
+
+    assert destination.read_text(encoding="utf-8") == "workspace data"
+    assert result.bytes_written == len("workspace data")
+    assert "Input snapshot workspace cleanup failed" in caplog.text
+    snapshots = list(workspace.glob("input-*.txt"))
+    assert len(snapshots) == 1
+    assert snapshots[0].read_text(encoding="utf-8") == "workspace data"
+    shutil.rmtree(workspace)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows sharing-mode regression")
+def test_windows_locked_input_fails_closed(tmp_path):
+    from app.security import windows_publication
+
+    source = tmp_path / "locked.txt"
+    source.write_text("locked input", encoding="utf-8")
+    kernel32 = windows_publication._load_kernel32()
+    handle = windows_publication._open_handle(
+        kernel32,
+        source,
+        access=windows_publication._GENERIC_READ,
+        flags=0,
+        share=0,
+    )
+    try:
+        with pytest.raises(InvalidInputFileError):
+            PathValidator().validate_input(source)
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows directory sharing-mode regression")
+def test_windows_locked_output_directory_fails_closed(tmp_path):
+    from app.security import windows_publication
+
+    source = tmp_path / "source.txt"
+    output_directory = tmp_path / "locked-output"
+    output_directory.mkdir()
+    source.write_text("source", encoding="utf-8")
+    kernel32 = windows_publication._load_kernel32()
+    handle = windows_publication._open_handle(
+        kernel32,
+        output_directory,
+        access=windows_publication._GENERIC_READ,
+        flags=windows_publication._FILE_FLAG_BACKUP_SEMANTICS,
+        share=0,
+    )
+    try:
+        with pytest.raises(InvalidOutputPathError):
+            build_service().convert(
+                ConversionRequest(source, output_directory / "output.md")
+            )
+        assert not (output_directory / "output.md").exists()
+    finally:
+        kernel32.CloseHandle(handle)

@@ -1,8 +1,9 @@
 # Pyidaungsu OCR reference fonts
 
-These unmodified font files are included only as OCR test-corpus fixtures.
-They are not installed on the user's system and are not yet part of the
-application's runtime bundle.
+These unmodified font files are used as OCR test-corpus fixtures and are
+also copied into the Windows application bundle for in-process Qt rendering.
+They are not installed into the user's system font directory or registry.
+The installer retains the complete OFL 1.1 text and attribution notices.
 
 | File | Font metadata copyright | Upstream Git blob |
 |---|---|---|

@@ -70,15 +70,25 @@ The runtime license inventory must still be reviewed for each release.
 Presence of a license file or SPDX identifier is not, by itself, legal
 clearance.
 
-## Pyidaungsu test-corpus fonts (not runtime fonts)
+## Bundled Pyidaungsu runtime fonts
 
-The OCR regression corpus uses unmodified Pyidaungsu 2.5.3 Regular, Bold and
-Numbers TTFs only to generate synthetic test images. The fonts are not copied
-into the installed application's runtime. The official Myanmar Unicode
+The Windows application bundles the unmodified Pyidaungsu 2.5.3 Regular,
+Bold and Numbers TTFs as runtime assets. The packaging step verifies each
+upstream Git blob ID and SHA-256 before copying the files to the frozen
+application's `fonts/` directory. A versioned runtime-font manifest records
+the family, style, size and digest of every face.
+
+The Qt application registers these files in-process with
+`QFontDatabase.addApplicationFont`. It does not install fonts to the Windows
+Fonts directory, write to the system font registry or modify machine-wide
+font settings. The original TTFs are also retained under
+`tests/assets/ocr/fonts/` as source fixtures for deterministic synthetic
+OCR corpus generation.
+
+The full OFL-1.1 text and font-specific attribution notices are included in
+the packaged `_licenses/Pyidaungsu/` directory. The official Myanmar Unicode
 Migration and Myanmar Computer Federation pages list these font variants and
 state that Pyidaungsu is licensed under the SIL Open Font License (OFL).
-The full OFL-1.1 text and a font-specific attribution notice are included
-beside the test-only TTF files under `tests/assets/ocr/fonts/`.
 
 Official references:
 
@@ -86,5 +96,7 @@ Official references:
 - https://mcf.org.mm/pyidaungsu-font
 
 The font object identifiers are pinned in
-`scripts/prepare_ocr_reference_corpus.py`; the corpus preparation step
-verifies them before rendering the reference images.
+`scripts/prepare_windows_package.py` and
+`scripts/prepare_ocr_reference_corpus.py`. These records document the
+selected font license and included notices; they are not a substitute for
+release-specific legal review.

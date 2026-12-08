@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import shutil
 import stat
+import sys
 import tempfile
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from typing import Iterator
 
 from app.core.errors import ConversionError, OutputExistsError
 from app.engines.base import ConversionRequest, ConversionResult
@@ -18,6 +22,47 @@ from app.security.windows_publication import (
     get_windows_file_identity,
     publish_no_replace,
 )
+
+_LOGGER = logging.getLogger("infinity_converter")
+
+
+def _cleanup_warning(kind: str, path: Path, error: OSError) -> str:
+    return (
+        f"{kind} cleanup failed at '{path}': {error}. "
+        "The temporary data may remain; inspect the application log and "
+        "remove the path manually after confirming the conversion is no longer running."
+    )
+
+
+@contextmanager
+def _temporary_input_workspace(prefix: str) -> Iterator[Path]:
+    """Create a unique input snapshot workspace and never mask conversion errors."""
+    temporary = tempfile.TemporaryDirectory(prefix=prefix)
+    path = Path(temporary.name)
+    try:
+        yield path
+    except BaseException as operation_error:
+        try:
+            temporary.cleanup()
+        except OSError as cleanup_error:
+            message = _cleanup_warning("Input snapshot workspace", path, cleanup_error)
+            operation_error.add_note(message)
+            _LOGGER.error(
+                "%s",
+                message,
+                exc_info=(type(cleanup_error), cleanup_error, cleanup_error.__traceback__),
+            )
+        raise
+    else:
+        try:
+            temporary.cleanup()
+        except OSError as cleanup_error:
+            message = _cleanup_warning("Input snapshot workspace", path, cleanup_error)
+            _LOGGER.error(
+                "%s",
+                message,
+                exc_info=(type(cleanup_error), cleanup_error, cleanup_error.__traceback__),
+            )
 
 
 class _StagingRecoveryRequired(ConversionError):
@@ -55,6 +100,11 @@ class ConversionService:
             expected_device,
             expected_inode,
         ) == (actual.st_dev, actual.st_ino)
+
+    @staticmethod
+    def _remove_staging_directory(path: Path) -> None:
+        """Remove one application-created staging directory."""
+        shutil.rmtree(path)
 
     @staticmethod
     def _create_staging_directory(parent: Path) -> Path:
@@ -533,7 +583,7 @@ class ConversionService:
         )
 
         source_paths = (request.input_path, *request.additional_input_paths)
-        with tempfile.TemporaryDirectory(
+        with _temporary_input_workspace(
             prefix="infinity-converter-input-"
         ) as raw_workspace:
             validated_inputs = []
@@ -672,6 +722,12 @@ class ConversionService:
                 try:
                     if request.cancellation_check is not None:
                         request.cancellation_check()
+                    # Atomically make cancellation non-effective before the
+                    # irreversible no-replace publication step. This closes
+                    # the race where a late cancel marks a committed output
+                    # as CANCELLED before the worker records completion.
+                    if request.commit_start is not None:
+                        request.commit_start()
                     self._publish_output(
                         staged_output,
                         staging_directory,
@@ -708,12 +764,27 @@ class ConversionService:
                 )
             finally:
                 if not preserve_staging:
+                    # Capture the operation exception before entering the
+                    # cleanup handler so a cleanup failure cannot mask it.
+                    operation_error = sys.exception()
                     try:
-                        shutil.rmtree(staging_directory)
+                        self._remove_staging_directory(staging_directory)
                     except FileNotFoundError:
                         pass
-                    except OSError as exc:
-                        raise ConversionError(
-                            "Could not clean temporary output directory: "
-                            f"{staging_directory}"
-                        ) from exc
+                    except OSError as cleanup_error:
+                        message = _cleanup_warning(
+                            "Output staging directory",
+                            staging_directory,
+                            cleanup_error,
+                        )
+                        if operation_error is not None:
+                            operation_error.add_note(message)
+                        _LOGGER.error(
+                            "%s",
+                            message,
+                            exc_info=(
+                                type(cleanup_error),
+                                cleanup_error,
+                                cleanup_error.__traceback__,
+                            ),
+                        )

@@ -106,6 +106,40 @@ def test_cancellation_requested_during_engine_prevents_publication(tmp_path):
     assert not list(tmp_path.glob(".infinity-converter-*"))
 
 
+def test_conversion_service_enters_commit_barrier_before_publication(tmp_path):
+    from app.jobs import CancellationToken
+
+    source = tmp_path / "source.txt"
+    destination = tmp_path / "committed.md"
+    source.write_text("commit barrier", encoding="utf-8")
+    token = CancellationToken()
+    registry = EngineRegistry()
+    registry.register(CopyTextEngine())
+
+    result = ConversionService(registry).convert(
+        ConversionRequest(
+            source,
+            destination,
+            cancellation_check=token.raise_if_cancelled,
+            commit_start=token.begin_commit,
+        )
+    )
+
+    assert token.is_committing
+    assert not token.is_cancelled
+    assert destination.read_text(encoding="utf-8") == "commit barrier"
+    assert result.output_path == destination
+
+
+def test_conversion_request_rejects_non_callable_commit_start(tmp_path):
+    with pytest.raises(ValueError, match="commit_start"):
+        ConversionRequest(
+            tmp_path / "source.txt",
+            tmp_path / "output.md",
+            commit_start="not-callable",
+        )
+
+
 def test_conversion_request_rejects_non_callable_cancellation_check(tmp_path):
     with pytest.raises(ValueError, match="cancellation_check"):
         ConversionRequest(

@@ -1,7 +1,8 @@
-"""Render a deterministic OCR reference set with the official Pyidaungsu fonts.
+"""Render deterministic OCR references using pinned official Pyidaungsu fonts.
 
-The font files are test fixtures only. Generated PNGs and ground truth are
-placed in the Windows build directory and included in packaging smoke tests.
+The unmodified source TTF files generate the synthetic test corpus and are also
+copied by the Windows packager into the application runtime with OFL notices.
+Generated PNGs and ground truth are included only as packaging diagnostics.
 """
 from __future__ import annotations
 

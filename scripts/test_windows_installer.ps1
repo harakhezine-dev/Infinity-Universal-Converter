@@ -20,6 +20,11 @@ $dataDir = Join-Path $env:LOCALAPPDATA "InfinityUniversalConverter"
 $marker = Join-Path $dataDir "installer-smoke-$token.keep"
 $createdDataDir = -not (Test-Path -LiteralPath $dataDir -PathType Container)
 $shortcuts = $null
+$offlineFirewallRules = @()
+$originalPath = [Environment]::GetEnvironmentVariable('PATH', 'Process')
+$originalEmptyPathFlag = [Environment]::GetEnvironmentVariable('IUC_EXPECT_EMPTY_PATH', 'Process')
+$originalEmptyPathVerifiedFlag = [Environment]::GetEnvironmentVariable('IUC_EMPTY_PATH_VERIFIED', 'Process')
+$originalNetworkIsolation = [Environment]::GetEnvironmentVariable('IUC_NETWORK_ISOLATION', 'Process')
 
 function Assert-EqualPath([string]$Actual, [string]$Expected, [string]$Label) {
     $actualFull = [IO.Path]::GetFullPath($Actual).TrimEnd('\')
@@ -63,20 +68,62 @@ try {
         Assert-EqualPath $shortcut.TargetPath $exe "Shortcut '$link'"
     }
 
+    # Validate every installed application file against the build-time SHA-256
+    # manifest. This runs on the build runner; the installed app needs no Python.
+    $manifestScript = Join-Path (Split-Path -Parent $PSScriptRoot) "scripts/runtime_manifest.py"
+    python $manifestScript --verify --root $installDir
+    if ($LASTEXITCODE -ne 0) { throw "Installed runtime file integrity verification failed." }
+
+    $tesseractFiles = @(Get-ChildItem -LiteralPath $installDir -Filter "tesseract.exe" -File -Recurse)
+    if ($tesseractFiles.Count -ne 1) {
+        throw "Expected exactly one bundled Tesseract executable; found $($tesseractFiles.Count)."
+    }
+
+    # Require active Windows Firewall profiles and create process-scoped outbound
+    # BLOCK rules for the application and its only external converter process.
+    $firewallProfiles = @(Get-NetFirewallProfile -Profile Domain,Private,Public)
+    if ($firewallProfiles.Count -ne 3 -or @($firewallProfiles | Where-Object { -not $_.Enabled }).Count -gt 0) {
+        throw "Windows Firewall must be enabled for all profiles to validate offline execution."
+    }
+    $programsToBlock = @($exe, $tesseractFiles[0].FullName)
+    for ($index = 0; $index -lt $programsToBlock.Count; $index++) {
+        $program = [IO.Path]::GetFullPath($programsToBlock[$index])
+        $ruleName = "IUCOfflineSmoke-$token-$index"
+        New-NetFirewallRule -Name $ruleName -DisplayName $ruleName -Direction Outbound -Program $program -Action Block -Profile Any -Enabled True -Protocol Any | Out-Null
+        $offlineFirewallRules += $ruleName
+        $rule = Get-NetFirewallRule -Name $ruleName -ErrorAction Stop
+        $applicationFilter = Get-NetFirewallApplicationFilter -AssociatedNetFirewallRule $rule
+        if ($rule.Enabled -ne "True" -or $rule.Direction -ne "Outbound" -or $rule.Action -ne "Block") {
+            throw "Offline firewall rule is not active: $ruleName"
+        }
+        if ([IO.Path]::GetFullPath($applicationFilter.Program) -ne $program) {
+            throw "Offline firewall rule does not target the expected executable: $program"
+        }
+    }
+
     $env:QT_QPA_PLATFORM = "offscreen"
     $diagnostics = Join-Path $env:TEMP "IUC-package-smoke-error.log"
     Remove-Item -LiteralPath $diagnostics -Force -ErrorAction SilentlyContinue
     $ocrReport = Join-Path $runnerTemp "IUC-OCR-reference-report.json"
     Remove-Item -LiteralPath $ocrReport -Force -ErrorAction SilentlyContinue
     $env:IUC_OCR_REPORT = $ocrReport
-    Write-Host "Running frozen application Qt/image/PDFium/OCR smoke test..."
+    $env:IUC_EXPECT_EMPTY_PATH = "1"
+    $env:IUC_EMPTY_PATH_VERIFIED = "1"
+    $env:IUC_NETWORK_ISOLATION = "windows-firewall-outbound-block"
+    $env:PATH = ""
+    if ($env:PATH -ne "") { throw "The frozen application PATH was not emptied." }
+    Write-Host "Running frozen application with empty PATH and verified outbound firewall blocks..."
     $smokeProcess = Start-Process -FilePath $exe -ArgumentList @("--smoke-test") -Wait -PassThru
     if ($smokeProcess.ExitCode -ne 0) {
         if (Test-Path -LiteralPath $diagnostics -PathType Leaf) {
             Get-Content -LiteralPath $diagnostics | Write-Host
         }
-        throw "Frozen application smoke test failed with exit code $($smokeProcess.ExitCode)."
+        throw "Frozen application isolated smoke test failed with exit code $($smokeProcess.ExitCode)."
     }
+    [Environment]::SetEnvironmentVariable("PATH", $originalPath, "Process")
+    [Environment]::SetEnvironmentVariable("IUC_EXPECT_EMPTY_PATH", $originalEmptyPathFlag, "Process")
+    [Environment]::SetEnvironmentVariable("IUC_EMPTY_PATH_VERIFIED", $originalEmptyPathVerifiedFlag, "Process")
+    [Environment]::SetEnvironmentVariable("IUC_NETWORK_ISOLATION", $originalNetworkIsolation, "Process")
 
     Write-Host "Uninstalling IUC silently..."
     $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList @("/S") -Wait -PassThru
@@ -99,6 +146,13 @@ try {
     Write-Host "Installer smoke test passed: install, shortcuts, packaged runtime, uninstall, and user-data preservation."
 }
 finally {
+    foreach ($ruleName in $offlineFirewallRules) {
+        Remove-NetFirewallRule -Name $ruleName -ErrorAction SilentlyContinue
+    }
+    [Environment]::SetEnvironmentVariable("PATH", $originalPath, "Process")
+    [Environment]::SetEnvironmentVariable("IUC_EXPECT_EMPTY_PATH", $originalEmptyPathFlag, "Process")
+    [Environment]::SetEnvironmentVariable("IUC_EMPTY_PATH_VERIFIED", $originalEmptyPathVerifiedFlag, "Process")
+    [Environment]::SetEnvironmentVariable("IUC_NETWORK_ISOLATION", $originalNetworkIsolation, "Process")
     if (Test-Path -LiteralPath $marker) {
         Remove-Item -LiteralPath $marker -Force
     }

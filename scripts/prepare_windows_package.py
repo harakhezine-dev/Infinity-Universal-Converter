@@ -7,6 +7,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import sys
 import tomllib
 from importlib import metadata
@@ -33,6 +34,35 @@ QT_LICENSE_FILES = {
     "GPL-2.0-only.txt": "0ddb74d2254c2beeed143b0e6868a24af6723f96040a8ccc4d844452daf4f00f",
     "GPL-3.0-only.txt": "4c03aab353e6590c1cbedcce083466b80934dd40156d3e04be0bc3bef8bd70a2",
 }
+
+# Git blob SHA-1s and SHA-256 digests for the unmodified Pyidaungsu 2.5.3
+# fonts. The source copies are also used to render synthetic OCR fixtures.
+PYIDAUNGSU_FONTS = {
+    "Pyidaungsu-2.5.3_Regular.ttf": {
+        "git_blob_sha1": "fbea7504343083ae069bbb42f2b0e8b6d944534f",
+        "sha256": "df7106c15da76f6a24c10821b43da51f54961f6bc6791fb1fcf21c6c60bb2e10",
+        "family": "Pyidaungsu",
+        "style": "Regular",
+    },
+    "Pyidaungsu-2.5.3_Bold.ttf": {
+        "git_blob_sha1": "87f2f157fcd5744727d2fc1855bdf0d8afc0799e",
+        "sha256": "6fd7f1d3f70c5cb9f663d46d7a940e18c2e9247acbed70ac8612239621586d8b",
+        "family": "Pyidaungsu",
+        "style": "Bold",
+    },
+    "Pyidaungsu-2.5.3_Numbers.ttf": {
+        "git_blob_sha1": "0057b0b0e23d7f2de69245aa67f312750bfa5731",
+        "sha256": "164c856f4a0637d51344b900d973de634a7e2e730734b131d2a9757a9ab6aeac",
+        "family": "Pyidaungsu Numbers",
+        "style": "Regular",
+    },
+}
+PYIDAUNGSU_NOTICE_FILES = (
+    ("tests/assets/ocr/fonts/NOTICE.md", "NOTICE.md"),
+    ("tests/assets/ocr/fonts/OFL-1.1.txt", "OFL-1.1.txt"),
+    ("tests/assets/ocr/FONT-NOTICES.md", "FONT-NOTICES.md"),
+    ("tests/assets/ocr/OFL.txt", "OFL.txt"),
+)
 
 
 def project_version() -> str:
@@ -344,11 +374,136 @@ def collect_runtime_licenses() -> dict[str, object]:
     return summary
 
 
+def _git_blob_sha1(payload: bytes) -> str:
+    """Return a Git SHA-1 blob ID for the pinned upstream font object."""
+    header = f"blob {len(payload)}\0".encode("ascii")
+    return hashlib.sha1(header + payload).hexdigest()
+
+
+def prepare_runtime_fonts() -> dict[str, object]:
+    """Prepare verified Pyidaungsu font faces and OFL notices for the app bundle."""
+    source_root = ROOT / "tests" / "assets" / "ocr" / "fonts"
+    runtime_root = BUILD_DIR / "runtime-fonts"
+    license_root = LICENSE_DIR / "Pyidaungsu"
+
+    if runtime_root.is_symlink():
+        raise RuntimeError("The runtime font directory must not be a symlink")
+    if runtime_root.exists():
+        if not runtime_root.is_dir():
+            raise RuntimeError("The runtime font destination is not a directory")
+        shutil.rmtree(runtime_root)
+    runtime_root.mkdir(parents=True, exist_ok=True)
+
+    if license_root.is_symlink():
+        raise RuntimeError("The Pyidaungsu license destination must not be a symlink")
+    license_root.mkdir(parents=True, exist_ok=True)
+
+    records: list[dict[str, object]] = []
+    for filename, expected in PYIDAUNGSU_FONTS.items():
+        source = source_root / filename
+        try:
+            info = source.lstat()
+        except OSError as exc:
+            raise RuntimeError(f"Required Pyidaungsu font is missing: {filename}") from exc
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+            or not 0 < info.st_size <= 5 * 1024 * 1024
+        ):
+            raise RuntimeError(f"Unsafe or oversized Pyidaungsu font: {filename}")
+
+        payload = source.read_bytes()
+        actual_blob = _git_blob_sha1(payload)
+        actual_sha256 = hashlib.sha256(payload).hexdigest()
+        if actual_blob != expected["git_blob_sha1"]:
+            raise RuntimeError(f"Pyidaungsu upstream object mismatch: {filename}")
+        if actual_sha256 != expected["sha256"]:
+            raise RuntimeError(f"Pyidaungsu SHA-256 mismatch: {filename}")
+
+        destination = runtime_root / filename
+        destination.write_bytes(payload)
+        records.append(
+            {
+                "file": filename,
+                "family": expected["family"],
+                "style": expected["style"],
+                "size_bytes": len(payload),
+                "git_blob_sha1": actual_blob,
+                "sha256": actual_sha256,
+            }
+        )
+
+    copied_notices: list[str] = []
+    for relative_source, filename in PYIDAUNGSU_NOTICE_FILES:
+        source = ROOT / relative_source
+        try:
+            info = source.lstat()
+        except OSError as exc:
+            raise RuntimeError(f"Required Pyidaungsu notice is missing: {relative_source}") from exc
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+        ):
+            raise RuntimeError(f"Unsafe Pyidaungsu license notice: {relative_source}")
+        payload = source.read_bytes()
+        if not payload or b"\x00" in payload:
+            raise RuntimeError(f"Invalid Pyidaungsu license notice: {relative_source}")
+        (license_root / filename).write_bytes(payload)
+        copied_notices.append(f"Pyidaungsu/{filename}")
+
+    manifest = {
+        "runtime": "pyidaungsu-fonts",
+        "version": "2.5.3",
+        "architecture": "all",
+        "license": "OFL-1.1",
+        "system_installation": False,
+        "fonts": records,
+    }
+    manifest_path = runtime_root / "runtime-font-manifest.json"
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    notice_path = LICENSE_DIR / "THIRD_PARTY_NOTICES.md"
+    with notice_path.open("a", encoding="utf-8", newline="\n") as stream:
+        stream.write(
+            "\n## Additional bundled font assets\n\n"
+            "Pyidaungsu 2.5.3 Regular, Bold and Numbers are bundled unchanged "
+            "for in-process Qt rendering under the SIL Open Font License 1.1. "
+            "They are not installed into the Windows system font directory. "
+            "Full OFL and attribution notices are included under "
+            "_licenses/Pyidaungsu.\n"
+        )
+
+    audit_path = LICENSE_DIR / "license-audit.json"
+    audit = json.loads(audit_path.read_text(encoding="utf-8"))
+    audit["additional_runtime_assets"] = [
+        {
+            "name": "Pyidaungsu",
+            "version": "2.5.3",
+            "license": "OFL-1.1",
+            "files": copied_notices,
+            "fonts": records,
+        }
+    ]
+    audit["redistribution_cleared"] = False
+    audit["license_review_required"] = True
+    audit_path.write_text(
+        json.dumps(audit, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return manifest
+
+
 def main() -> int:
     version = project_version()
     icon = create_icon()
     version_file = create_version_resource(version)
     licenses = collect_runtime_licenses()
+    runtime_fonts = prepare_runtime_fonts()
 
     build_manifest = {
         "product": "Infinity Universal Converter",
@@ -363,6 +518,7 @@ def main() -> int:
         "qt_license_text_files": licenses["qt_license_text_files"],
         "qt_license_mode": licenses["qt_license_mode"],
         "redistribution_cleared": licenses["redistribution_cleared"],
+        "runtime_fonts": runtime_fonts,
     }
     (BUILD_DIR / "build-info.json").write_text(
         json.dumps(build_manifest, indent=2) + "\n",
@@ -377,6 +533,7 @@ def main() -> int:
         "Runtime license files collected; PDFium wheel notices: "
         f"{licenses['pdfium_binary_license_files']}"
     )
+    print(f"Bundled Pyidaungsu font faces: {len(runtime_fonts['fonts'])}")
     return 0
 
 

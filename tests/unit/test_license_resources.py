@@ -8,6 +8,7 @@ from scripts.prepare_windows_package import (
     QT_LICENSE_SOURCE_COMMIT,
     ROOT,
     _git_blob_sha256,
+    prepare_runtime_fonts,
 )
 
 
@@ -30,4 +31,42 @@ def test_pyidaungsu_test_fonts_include_the_ofl_and_attribution_notice():
     notice = (font_dir / "NOTICE.md").read_text(encoding="utf-8")
     assert "SIL OPEN FONT LICENSE" in license_text
     assert "Pyidaungsu 2.5.3 Numbers" in notice
-    assert "not copied into the installed application's runtime" in notice
+    assert "bundled unchanged in the Windows application runtime" in notice
+    assert "does not add" in notice
+    assert "Windows system font directory or registry" in notice
+
+
+def test_windows_packager_copies_all_pinned_fonts_and_ofl_notices(tmp_path, monkeypatch):
+    import json
+
+    import scripts.prepare_windows_package as packager
+
+    build_dir = tmp_path / "build" / "windows"
+    license_dir = build_dir / "third_party_licenses"
+    license_dir.mkdir(parents=True)
+    (license_dir / "THIRD_PARTY_NOTICES.md").write_text(
+        "# Third-party runtime notices\n", encoding="utf-8"
+    )
+    (license_dir / "license-audit.json").write_text(
+        json.dumps({"redistribution_cleared": False}), encoding="utf-8"
+    )
+    monkeypatch.setattr(packager, "BUILD_DIR", build_dir)
+    monkeypatch.setattr(packager, "LICENSE_DIR", license_dir)
+
+    manifest = prepare_runtime_fonts()
+
+    runtime_dir = build_dir / "runtime-fonts"
+    assert manifest["runtime"] == "pyidaungsu-fonts"
+    assert len(manifest["fonts"]) == 3
+    assert {entry["file"] for entry in manifest["fonts"]} == set(packager.PYIDAUNGSU_FONTS)
+    for filename in packager.PYIDAUNGSU_FONTS:
+        assert (runtime_dir / filename).read_bytes() == (
+            ROOT / "tests" / "assets" / "ocr" / "fonts" / filename
+        ).read_bytes()
+    assert (runtime_dir / "runtime-font-manifest.json").is_file()
+    assert (license_dir / "Pyidaungsu" / "OFL-1.1.txt").is_file()
+    assert (license_dir / "Pyidaungsu" / "FONT-NOTICES.md").is_file()
+    audit = json.loads((license_dir / "license-audit.json").read_text(encoding="utf-8"))
+    assert audit["redistribution_cleared"] is False
+    assert audit["additional_runtime_assets"][0]["license"] == "OFL-1.1"
+    assert "Pyidaungsu 2.5.3" in (license_dir / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")

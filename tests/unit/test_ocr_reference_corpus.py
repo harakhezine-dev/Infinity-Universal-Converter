@@ -13,6 +13,7 @@ pytest.importorskip("PIL")
 from PIL import Image
 
 from scripts.prepare_ocr_reference_corpus import (
+    DEFAULT_CORPUS,
     DEFAULT_FONT_DIR,
     FONT_GIT_BLOBS,
     generate_corpus,
@@ -53,3 +54,9 @@ def test_generates_synthetic_myanmar_office_reference_images(tmp_path):
         "wagon-application",
         "goods-statistics",
     ]
+
+
+def test_reference_corpus_uses_the_current_provisional_psm_11_baseline():
+    corpus = json.loads(DEFAULT_CORPUS.read_text(encoding="utf-8"))
+    assert len(corpus["cases"]) == 5
+    assert {case["psm"] for case in corpus["cases"]} == {11}

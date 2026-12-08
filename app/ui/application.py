@@ -20,6 +20,7 @@ from app.core.identity import (
     APP_ICON_PATH,
 )
 from app.ui.main_window import MainWindow
+from app.ui.fonts import load_bundled_fonts
 
 
 def create_application(argv: Sequence[str] | None = None) -> QApplication:
@@ -32,6 +33,17 @@ def create_application(argv: Sequence[str] | None = None) -> QApplication:
     application.setOrganizationName(APP_ORGANIZATION_NAME)
     if APP_ICON_PATH.is_file():
         application.setWindowIcon(QIcon(str(APP_ICON_PATH)))
+    try:
+        load_bundled_fonts(application)
+    except Exception:
+        application.setProperty(
+            "iucBundledFontLoadError",
+            "The packaged Pyidaungsu font set could not be loaded.",
+        )
+        logging.getLogger("infinity_converter").exception(
+            "The bundled Pyidaungsu font family could not be loaded; "
+            "Myanmar glyph rendering may be incomplete"
+        )
     return application
 
 
@@ -66,6 +78,12 @@ def run(argv: Sequence[str] | None = None) -> int:
     window = MainWindow(settings, job_manager=job_manager)
     if history_warning:
         window.statusBar().showMessage(history_warning, 15000)
+    font_warning = application.property("iucBundledFontLoadError")
+    if font_warning:
+        window.statusBar().showMessage(
+            f"{font_warning} Repair or reinstall IUC to restore its bundled Myanmar fonts.",
+            20000,
+        )
 
     def save_settings() -> None:
         try:

@@ -8,7 +8,7 @@
     {
       "id": "myanmar-office-letter",
       "language": "mya",
-      "psm": 6,
+      "psm": 11,
       "blocks": [
         {
           "style": "bold",
@@ -39,7 +39,7 @@
     {
       "id": "myanmar-numbers",
       "language": "mya",
-      "psm": 6,
+      "psm": 11,
       "blocks": [
         {
           "style": "bold",
@@ -118,7 +118,7 @@
     {
       "id": "mixed-myanmar-english",
       "language": "eng+mya",
-      "psm": 6,
+      "psm": 11,
       "blocks": [
         {
           "style": "bold",
@@ -149,7 +149,7 @@
     {
       "id": "wagon-application",
       "language": "mya",
-      "psm": 6,
+      "psm": 11,
       "blocks": [
         {
           "style": "bold",
@@ -212,7 +212,7 @@
     {
       "id": "goods-statistics",
       "language": "mya",
-      "psm": 6,
+      "psm": 11,
       "blocks": [
         {
           "style": "bold",

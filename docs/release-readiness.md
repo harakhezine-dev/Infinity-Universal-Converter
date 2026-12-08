@@ -13,18 +13,37 @@ supported merely because its format appears in a picker or documentation.
 Every supported workflow must have engine-level tests, real-file integration
 tests, packaged-application tests, and Windows client acceptance evidence.
 
-## Gate 0 — scope and release contract
+## Gate 0 — scope, feature matrix and resource contract
 
-- [ ] Publish an explicit input/output/operation matrix for every supported format.
-- [ ] Define minimum Windows 10 edition/build constraints and Windows 11 x64 support.
-- [ ] Define maximum file size, page count, image dimensions, archive expansion,
-      batch size, memory use and temporary-disk use for each engine.
-- [ ] Define cancellation, failure recovery, output naming, overwrite and history rules.
-- [ ] Separate implemented, experimental, unsupported and planned operations in UI
-      and documentation.
-- [ ] Confirm that all conversion processing is local and offline by default.
+- [x] Version the 3.0.0 feature contract in
+      [support-matrix.md](support-matrix.md), including supported input/output
+      pairs, exact operations, detection-only formats and explicit exclusions.
+- [x] Separate implemented workflows from implemented-but-not-accepted OCR
+      workflows and features excluded from 3.0.0. Do not equate code presence
+      with production/release support.
+- [x] Record engine-level input, page, pixel, row, column, archive, output and
+      timeout ceilings, plus the 1 GiB per-job combined-input limit.
+- [x] Set one shared UI batch ceiling of 51 files across Image, PDF, Office and
+      OCR workspaces; enforce it in the Image workspace as well as the other
+      workspaces and cover the boundary with a GUI regression test.
+- [x] Document local/offline operation, one-slot conversion execution,
+      cancellation checkpoints, failure behavior, staged output publication,
+      collision-safe names and Windows no-overwrite behavior.
+- [x] Document crash recovery and History scope, retention bounds, sensitive
+      metadata fields and features intentionally excluded from 3.0.0.
+- [x] Maintain a deterministic, versioned OCR regression fixture at
+      tests/assets/ocr/corpus.json with pinned Pyidaungsu Regular, Bold and
+      Numbers assets; explicitly state that the synthetic fixture is not
+      real-document accuracy acceptance.
+- [x] Add tests/unit/test_support_matrix.py to compare the published
+      resource ceilings with implementation constants and guard explicit
+      format exclusions and pending-acceptance wording against documentation drift.
 
-**Acceptance:** a versioned feature matrix and a reproducible test corpus exist.
+**Acceptance:** the versioned matrix agrees with the engine/UI implementation;
+batch, format and resource boundaries have regression coverage; no unsupported
+format/operation is advertised. Production acceptance of representative OCR,
+Windows clients, security, redistribution and signing remains assigned to the
+later gates rather than being implied by Gate 0.
 
 ## Gate 1 — filesystem and document security
 
@@ -45,15 +64,31 @@ tests, packaged-application tests, and Windows client acceptance evidence.
 - [x] Windows CI regression tests pass for pinned-directory publication,
       existing-destination preservation, parent-directory replacement and
       parent-identity mismatch on the hosted Windows runner.
-- [ ] Extend Windows race coverage to staged-file substitution, reparse points,
-      access-denied/locked paths, cleanup failures and additional supported
-      Windows client builds.
-- [ ] Add limits and adversarial tests for ZIP/XML package bombs, malformed
-      Office documents, oversized PDFs, image decompression bombs and OCR inputs.
-- [ ] Verify temporary files are private, uniquely named, cleaned after success,
-      and recoverable/diagnosed after failed cleanup.
-- [ ] Run a focused Windows security review of path handling, native API use,
-      DLL loading, process spawning and plugin loading.
+- [x] Windows CI regression coverage passes for staged-file substitution,
+      staged-file reparse-point rejection and destination-parent reparse-point
+      rejection on the hosted Windows runner.
+- [x] Extend hosted Windows CI coverage to access-denied/locked input
+      files and locked output directories; verify reparse-point substitution
+      during input open is rejected by a native no-reparse handle.
+- [x] Use native no-reparse Windows handles for input opens and existing-output
+      fingerprint reads; POSIX continues to use no-follow descriptor opens.
+- [x] Add explicit ZIP entry-count, member-size, total-expanded-size, XML-part,
+      output-size, malformed-ZIP and malformed-XML tests for Office containers.
+- [x] Add PDF page-count and pre-parser input-byte limit tests; add Pillow
+      decompression-bomb tests for Image and OCR plus an OCR input-byte limit test.
+- [x] Verify snapshot files are uniquely named and private on POSIX, and test
+      partial-snapshot cleanup diagnostics. Output/input workspace cleanup
+      failures are logged with their exact path and do not mask the original
+      conversion failure or misreport an already-published output as failed.
+- [x] Perform a focused source review of path handling, native Windows APIs,
+      process spawning and plugin lifecycle. OCR is the only built-in process
+      launcher; it uses the absolute bundled executable, shell=False, a
+      restricted environment, timeout and cooperative termination. Plugins
+      are explicitly registered trusted objects; no automatic plugin discovery
+      or arbitrary module loader is enabled.
+- [ ] Validate the native Windows paths/publication code on additional
+      supported Windows 10/11 client devices and filesystem providers. Hosted
+      Windows CI is not a substitute for that client matrix.
 
 **Acceptance:** every security-sensitive publication test passes on Windows and
 POSIX; failures leave source files and unrelated user data unchanged.
@@ -77,7 +112,7 @@ conversion and selected PDF operations.
 | DOCX | Built-in bounded OOXML structural text extraction | Python standard library only; no extra Office engine payload |
 | XLSX | Built-in bounded worksheet/shared-string extraction to CSV/TSV/Markdown/ZIP | Python standard library only; no extra Office engine payload |
 | PPTX | Built-in presentation-order slide text extraction | Python standard library only; no extra Office engine payload |
-| Office fidelity / Office-to-PDF | Isolated LibreOffice headless engine | Pinned Windows distribution, all runtime DLLs, fonts and notices |
+| Office fidelity / Office-to-PDF | Excluded from 3.0.0; deferred to Gate 3 | No LibreOffice payload is required or advertised in this release scope |
 | TXT / CSV / Markdown | Built-in Python codecs and parsers | No external converter process |
 | OCR English | Tesseract LSTM | Tesseract, Leptonica/native DLLs, eng model |
 | OCR Myanmar | Tesseract LSTM | Tesseract, Leptonica/native DLLs, mya model and Myanmar font coverage |
@@ -88,38 +123,64 @@ eng.traineddata; the model and engine versions must be pinned together and
 validated against a Myanmar/English golden corpus. Model availability does
 not prove satisfactory recognition quality.
 
-LibreOffice is a candidate for layout-preserving Office conversion, not yet an
-approved dependency. Its Windows distribution size, startup latency, profile
-isolation, macro/link security, licensing obligations and unattended process
-lifecycle must be tested before selection. The Python OOXML libraries provide
-structural read/write operations, not a replacement for Microsoft Office's
-layout/rendering engine.
+Layout-preserving Office conversion and Office-to-PDF are explicitly excluded
+from 3.0.0. The bounded OOXML engine extracts document/slide text and worksheet
+data; it does not reproduce Office layout or render pages. LibreOffice is not
+a current runtime dependency. Any future rendering-engine selection, including
+LibreOffice, belongs to the separately scoped Gate 3 work and must not be
+silently implied by the current support matrix.
 
 ### Packaging requirements
 
-- [ ] Pin every engine and native component to an exact version and source.
-- [ ] Build/download engine payloads only in CI; verify upstream SHA-256 before
-      packaging; do not fetch payloads on the user's first run.
-- [ ] Place engines under an application-owned runtime directory. Resolve
-      executables and DLLs by absolute app-relative paths, never by ambient PATH.
-- [ ] Use least-privilege subprocess options, timeouts, sanitized environment,
-      private profiles/temp folders, process-tree cancellation and bounded logs.
-- [ ] Disable macros, external links, remote templates, external entities and
-      network access in document-processing subprocesses.
-- [ ] Bundle eng and mya models, required Myanmar/Unicode fonts and all
-      configuration data; display model/font versions in diagnostics.
-- [ ] Do not silently fall back to a system-installed engine. If a required
-      bundled payload is missing or corrupt, fail with a repairable diagnostic.
-- [ ] Include native dependency inventory, SHA-256 manifest and notices for
-      every bundled engine.
-- [ ] Add frozen-application tests proving each engine works with an empty PATH,
-      no Python/Office/Tesseract installed, and network disconnected.
+- [x] Pin the current runtime engine packages by exact versions in
+      `pyproject.toml`, pin the PyInstaller build version in the Windows
+      workflow, and pin Tesseract, vcpkg, traineddata source commits and
+      Pyidaungsu font Git blob IDs.
+- [x] Fetch native/model/font payloads during CI packaging only; verify the
+      pinned upstream source/blob identifiers before bundling and never fetch
+      runtime payloads on first launch. PyPI wheels are version-pinned; a
+      package-lock file with upstream wheel SHA-256 hashes remains a supply-chain
+      hardening item for Gate 5.
+- [x] Embed runtime dependencies in the frozen application and place OCR
+      executables/models/configuration under the app-owned `_MEIPASS/ocr_runtime`
+      directory. Tesseract is resolved by absolute app-relative path; the
+      application does not search ambient PATH or download a replacement.
+- [x] Use `shell=False`, an allowlisted child environment, private temporary
+      workspace, bounded timeout/output and process-tree cancellation. Windows
+      uses a kill-on-job-close Job Object; POSIX uses a dedicated process group.
+- [x] The supported Office engine is an in-process, standard-library OOXML
+      extractor; it does not launch Office/LibreOffice or fetch remote content.
+      It rejects macros, ActiveX/OLE embeddings, external relationships, unsafe
+      XML declarations and unsafe ZIP entries. Layout-preserving rendering is
+      out of 3.0.0 scope.
+- [x] Bundle the pinned `eng`, `mya` and `osd` data, PDF/TXT configs and
+      Pyidaungsu 2.5.3 Regular/Bold/Numbers runtime fonts. The package OCR report
+      records the Tesseract/model variants and font version/faces.
+- [x] Load all three Pyidaungsu faces inside the Qt process with integrity
+      checks and no Windows system-font installation; the frozen smoke test
+      renders Myanmar Regular/Bold text, mixed English/Myanmar text and Myanmar
+      numerals.
+- [x] Missing/corrupt font data is logged and a visible MainWindow status
+      diagnostic instructs the user to repair/reinstall IUC. A missing/corrupt
+      Tesseract runtime fails closed with an actionable conversion error.
+- [x] Inventory every frozen runtime file, native `.dll/.exe/.pyd` binary and
+      packaged license notice in `iuc-runtime-manifest.json`; verify the exact
+      installed file set and SHA-256 digests after installation.
+- [x] Run frozen-package conversion smoke tests with empty PATH and verified
+      Windows Firewall outbound BLOCK rules applied to both `IUC.exe` and its
+      bundled `tesseract.exe`. Coverage includes the five raster codecs,
+      PDFium/pypdf operations, DOCX/XLSX/PPTX extraction, TXT/CSV/Markdown,
+      English/Myanmar OCR and two-page searchable-PDF OCR. The Windows runner
+      itself has Python installed for building and verification, so this does
+      not replace Gate 6 testing on a clean machine where Python/Office/
+      Tesseract/Ghostscript are absent.
 
-**Acceptance:** install on a clean machine and run all advertised operations
-without separately installing Python, Qt, Office, LibreOffice, Tesseract,
-Ghostscript, language models, fonts or other engine prerequisites. If the
-chosen architecture still requires any of these separately, the gate remains
-open.
+**Acceptance:** hosted Windows packaging must produce a self-contained runtime,
+verify its exact file set/digests, and execute every current engine family with
+empty PATH and the app/Tesseract network egress blocked. Clean-machine Windows
+10/11 confirmation that no Python, Qt, Office, LibreOffice, Tesseract,
+Ghostscript, models or fonts are separately required remains Gate 6 evidence.
+
 
 ## Gate 3 — complete conversion workflows and persistence
 
@@ -141,10 +202,10 @@ open.
       lossless structural optimization and encrypted PDF input with explicit
       resource limits. PDF rewrite limitations are documented.
 - [x] Build the pinned Tesseract 5.5.5 x64 runtime using static Leptonica and
-      the static MSVC CRT on the hosted Windows runner; verify both eng/mya
-      traineddata hashes, the PDF/TXT config files, native import requirements,
-      the runtime manifest, notices and frozen OCR smoke-test startup. Repeat
-      this check for each release candidate.
+      the static MSVC CRT on the hosted Windows runner; verify eng/mya/osd
+      traineddata hashes, PDF/TXT configs, native imports, OCR runtime manifest,
+      notices and frozen OCR tests. The frozen package run also verifies the
+      app-wide runtime file SHA-256 manifest and exact post-install file set.
 - [x] Run the Pyidaungsu synthetic regression benchmark across PSM 3/4/6/11
       with CER/WER/runtime evidence; PSM 11 is the provisional starting
       selection for this fixed corpus.
@@ -152,9 +213,12 @@ open.
       representative railway/business scans. Record CER/WER, image-quality
       conditions, font coverage and known failure modes. Synthetic tests do not
       establish production recognition accuracy.
-- [ ] Implement OCR of existing multi-page PDF files with bounded page/DPI/
-      pixel processing, per-page image rendering and verified PDF page merging.
-      Preserve the original source and validate text-layer alignment/integrity.
+- [x] Implement bounded OCR of existing multi-page PDF files with page/DPI/
+      pixel limits, per-page rendering, searchable-PDF page merging and source
+      preservation. Unit tests exercise a two-page input and verify page count.
+- [ ] Verify frozen Windows multi-page PDF OCR using a real two-or-more-page
+      scanned PDF, including output page count/order, each page's Myanmar/English
+      text layer and alignment/integrity on representative documents.
 - [x] Add persistent job metadata history using a versioned local SQLite schema.
       Conversion options and passwords are intentionally excluded; interrupted
       running jobs are marked failed on next startup.

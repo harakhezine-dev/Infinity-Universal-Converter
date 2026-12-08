@@ -184,19 +184,24 @@ class JobManager:
             )
 
     def cancel_job(self, job_id: str) -> ConversionJob:
-        """Request cancellation and mark a pending or running job cancelled.
+        """Request cancellation unless the worker has begun output publication.
 
-        A future worker must observe the associated cancellation token
-        and stop its operation cooperatively.
+        The cancellation token's commit barrier is checked while holding the
+        manager lock. If publication has already become irreversible, return
+        the current running job unchanged so the worker can record its real
+        terminal result instead of reporting a cancelled job with an output.
         """
         with self._lock:
             job = self._repository.get(job_id)
+            if job.status not in {JobStatus.PENDING, JobStatus.RUNNING}:
+                JobStateMachine.validate_transition(job.status, JobStatus.CANCELLED)
 
-            updated = self._transition(
+            token = self._get_or_create_token_locked(job_id)
+            if not token.request_cancel():
+                return job
+
+            return self._transition(
                 job,
                 JobStatus.CANCELLED,
                 finished_at=_utc_now(),
             )
-
-            self._get_or_create_token_locked(job_id).request_cancel()
-            return updated

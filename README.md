@@ -9,7 +9,10 @@ The per-user data directory remains `InfinityUniversalConverter` to keep user
 settings stable across upgrades.
 
 Offline-first universal file conversion application targeting Windows 10
-(version 1809 or later) and Windows 11 x64. Qt 6.12 is the last Qt release line
+(version 1809 or later) and Windows 11 x64. The exact supported input/output
+pairs, operations, exclusions and resource ceilings are maintained in the
+[versioned 3.0.0 support matrix](docs/support-matrix.md).
+Qt 6.12 is the last Qt release line
 that supports Windows 10. This is technical application compatibility, not a
 claim that Windows 10 itself remains in standard Microsoft support. Windows 10
 standard support ended on 2025-10-14. Microsoft's Consumer ESU period ended
@@ -91,7 +94,11 @@ An automated Windows x64 packaging pipeline is now implemented in
 `.github/workflows/windows-package.yml`. A successful Windows Server 2025
 GitHub Actions run has built the PyInstaller application, compiled the NSIS
 per-user installer, installed and uninstalled the application, launched the
-frozen executable, and verified PNG-to-JPEG and PDF-to-image ZIP conversion.
+frozen executable, and exercised image conversion, PDF rendering, DOCX/XLSX
+extraction, English OCR, searchable-PDF OCR and two-page Myanmar PDF OCR. The
+same run measured the five synthetic Pyidaungsu reference cases and checked
+all three bundled fonts; these are runtime smoke/regression checks, not
+representative real-document accuracy acceptance.
 The test also confirmed that uninstall preserves the per-user application
 data directory. The pipeline creates installer, portable ZIP, source ZIP and
 SHA-256 checksums as an internal Actions artifact; it does not publish a
@@ -110,7 +117,7 @@ The following release work remains incomplete:
   including DOCX/XLSX/PPTX visual fidelity, charts, images, animations,
   embedded objects and Office round-trip writing. Current Office support is
   limited to structural text extraction into the output formats listed above.
-- OCR of existing multi-page PDF files and human-reviewed Myanmar OCR accuracy validation on representative railway/business scans remain incomplete. Current image OCR uses the bundled pinned Tesseract runtime and a synthetic Pyidaungsu reference corpus; CI checks the engine and reports observed similarity but does not establish production accuracy.
+- Multi-page PDF-to-searchable-PDF OCR is implemented and exercised by the Windows package smoke test. Human-reviewed Myanmar OCR accuracy and searchable text-layer alignment on representative, consented railway/business scans remain incomplete. Current OCR uses the bundled pinned Tesseract runtime and a synthetic Pyidaungsu reference corpus; CI measures observed similarity but does not establish production accuracy.
 - The built-in text engine currently supports only the five operations listed
   above; it does not claim arbitrary TXT/CSV/Markdown round-trip conversion.
 - Age-based history retention, history filtering and broader history recovery/

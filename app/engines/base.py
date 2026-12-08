@@ -25,6 +25,7 @@ class ConversionRequest:
     options: Mapping[str, Any] = field(default_factory=dict)
     cancellation_check: Callable[[], None] | None = None
     additional_input_paths: tuple[Path, ...] = ()
+    commit_start: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
         input_path = Path(self.input_path)
@@ -37,6 +38,8 @@ class ConversionRequest:
             raise ValueError("options must be a mapping")
         if self.cancellation_check is not None and not callable(self.cancellation_check):
             raise ValueError("cancellation_check must be callable or None")
+        if self.commit_start is not None and not callable(self.commit_start):
+            raise ValueError("commit_start must be callable or None")
         if isinstance(self.additional_input_paths, (str, bytes)):
             raise ValueError("additional_input_paths must be a sequence of paths")
         try:

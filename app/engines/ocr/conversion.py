@@ -1,15 +1,17 @@
 """Offline image OCR using the application-bundled Tesseract runtime."""
 from __future__ import annotations
 
+import logging
 import os
 import stat
 import subprocess
 import tempfile
 import time
 import warnings
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from app.core.errors import ConversionError, OutputExistsError
 from app.engines.base import (
@@ -18,7 +20,54 @@ from app.engines.base import (
     ConversionResult,
 )
 from app.engines.ocr.runtime import TesseractRuntime
+from app.engines.ocr.process_control import (
+    attach_process_guard,
+    process_creation_options,
+)
 from app.jobs.errors import JobCancelledError
+
+_LOGGER = logging.getLogger("infinity_converter")
+
+
+@contextmanager
+def _temporary_ocr_workspace() -> Iterator[Path]:
+    """Use a private OCR workspace and diagnose cleanup failures."""
+    temporary = tempfile.TemporaryDirectory(prefix="iuc-ocr-")
+    workspace = Path(temporary.name)
+    try:
+        yield workspace
+    except BaseException as operation_error:
+        try:
+            temporary.cleanup()
+        except OSError as cleanup_error:
+            message = (
+                "OCR temporary workspace cleanup failed at "
+                f"'{workspace}': {cleanup_error}. Temporary OCR data may remain; "
+                "inspect the application log and remove it after confirming OCR is no longer running."
+            )
+            operation_error.add_note(message)
+            _LOGGER.error(
+                "%s",
+                message,
+                exc_info=(type(cleanup_error), cleanup_error, cleanup_error.__traceback__),
+            )
+        raise
+    else:
+        try:
+            temporary.cleanup()
+        except OSError as cleanup_error:
+            _LOGGER.error(
+                "OCR temporary workspace cleanup failed at '%s': %s. "
+                "Temporary OCR data may remain; inspect the application log.",
+                workspace,
+                cleanup_error,
+                exc_info=(
+                    type(cleanup_error),
+                    cleanup_error,
+                    cleanup_error.__traceback__,
+                ),
+            )
+
 
 SUPPORTED_OCR_INPUT_FORMATS = frozenset(
     {"bmp", "jpg", "jpeg", "png", "tif", "tiff", "webp"}
@@ -122,6 +171,11 @@ class OCRConversionEngine(BaseConversionEngine):
             raise ConversionError("The bundled OCR executable is missing")
         if not runtime.tessdata.is_dir():
             raise ConversionError("The bundled OCR language data is missing")
+        _LOGGER.info(
+            "Using bundled Tesseract %s; traineddata variants: %s",
+            runtime.manifest.get("version", "unknown"),
+            runtime.manifest.get("model_variants", {}),
+        )
         return runtime
 
     def _copy_private_input(
@@ -141,9 +195,11 @@ class OCRConversionEngine(BaseConversionEngine):
             or getattr(before, "st_file_attributes", 0) & reparse_flag
         ):
             raise ConversionError("OCR input must be a regular, non-link image file")
-        if before.st_size <= 0 or before.st_size > self.max_input_bytes:
+        if before.st_size <= 0:
+            raise ConversionError("OCR input must not be empty")
+        if before.st_size > self.max_input_bytes:
             raise ConversionError(
-                f"OCR input must be between 1 byte and {self.max_input_bytes // (1024 * 1024)} MiB"
+                f"OCR input exceeds the configured size limit of {self.max_input_bytes} bytes"
             )
 
         source_flags = (
@@ -273,7 +329,7 @@ class OCRConversionEngine(BaseConversionEngine):
         except ConversionError:
             raise
         except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
-            raise ConversionError("OCR image dimensions exceed the safe limit") from exc
+            raise ConversionError("OCR image dimensions exceed the safe decoding limit") from exc
         except (UnidentifiedImageError, OSError, ValueError, SyntaxError, EOFError) as exc:
             raise ConversionError("OCR input is not a valid supported image") from exc
 
@@ -404,7 +460,6 @@ class OCRConversionEngine(BaseConversionEngine):
         # only for searchable PDF output; "txt" is not a valid config file.
         if output_format == "pdf":
             args.append("pdf")
-        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
             process = self._popen(
                 args,
@@ -415,10 +470,20 @@ class OCRConversionEngine(BaseConversionEngine):
                 stderr=subprocess.DEVNULL,
                 shell=False,
                 close_fds=True,
-                creationflags=creation_flags,
+                **process_creation_options(),
             )
         except OSError as exc:
             raise ConversionError("Could not start the bundled OCR process") from exc
+
+        try:
+            process_guard = attach_process_guard(process)
+        except OSError as exc:
+            # Fail closed: do not run OCR when the Windows process tree cannot
+            # be assigned to its kill-on-close job object.
+            self._stop_process(process)
+            raise ConversionError(
+                "Could not establish safe OCR process-tree containment"
+            ) from exc
 
         started = time.monotonic()
         try:
@@ -427,7 +492,7 @@ class OCRConversionEngine(BaseConversionEngine):
                     try:
                         cancellation_check()
                     except BaseException:
-                        self._stop_process(process)
+                        self._stop_process(process, process_guard)
                         raise
                 return_code = process.poll()
                 if return_code is not None:
@@ -437,19 +502,39 @@ class OCRConversionEngine(BaseConversionEngine):
                         )
                     return
                 if time.monotonic() - started > timeout_seconds:
-                    self._stop_process(process)
+                    self._stop_process(process, process_guard)
                     raise ConversionError(
                         f"OCR exceeded its {timeout_seconds}-second time limit"
                     )
                 time.sleep(0.1)
         finally:
             if process.poll() is None:
-                self._stop_process(process)
+                self._stop_process(process, process_guard)
+            if process_guard is not None:
+                try:
+                    process_guard.close()
+                except OSError:
+                    _LOGGER.exception("Could not close the OCR process-tree guard")
 
     @staticmethod
-    def _stop_process(process: Any) -> None:
+    def _stop_process(process: Any, process_guard: Any | None = None) -> None:
         if process.poll() is not None:
             return
+
+        if process_guard is not None:
+            try:
+                process_guard.terminate()
+                process.wait(timeout=2)
+                return
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    process_guard.kill()
+                    process.wait(timeout=2)
+                    return
+                except (OSError, subprocess.TimeoutExpired):
+                    _LOGGER.error("Could not terminate the complete OCR process tree")
+
+        # Test doubles and unsupported hosts retain a direct-child fallback.
         try:
             process.terminate()
         except OSError:
@@ -499,8 +584,7 @@ class OCRConversionEngine(BaseConversionEngine):
             raise OutputExistsError("OCR output file already exists")
 
         try:
-            with tempfile.TemporaryDirectory(prefix="iuc-ocr-") as temporary:
-                workspace = Path(temporary)
+            with _temporary_ocr_workspace() as workspace:
                 private_input = workspace / ("source" + request.input_path.suffix.lower())
                 self._copy_private_input(
                     request.input_path,

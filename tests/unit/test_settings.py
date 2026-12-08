@@ -10,11 +10,12 @@ def test_default_settings_are_myanmar_first():
     settings = AppSettings()
     assert settings.language == "my"
     assert settings.theme == "system"
+    assert settings.reduce_motion is False
 
 
 def test_settings_round_trip_preserves_myanmar(tmp_path):
     store = SettingsStore(tmp_path / "settings.json")
-    expected = AppSettings(language="my", theme="dark", recent_files_limit=5)
+    expected = AppSettings(language="my", theme="dark", reduce_motion=True, recent_files_limit=5)
 
     store.save(expected)
 
@@ -102,3 +103,9 @@ def test_job_history_limit_round_trip(tmp_path):
 def test_invalid_job_history_limit_is_rejected(value):
     with pytest.raises(SettingsError, match="job_history_limit"):
         AppSettings.from_dict({"job_history_limit": value})
+
+
+@pytest.mark.parametrize("value", [0, 1, "true", None])
+def test_invalid_reduce_motion_setting_is_rejected(value):
+    with pytest.raises(SettingsError, match="reduce_motion"):
+        AppSettings.from_dict({"reduce_motion": value})

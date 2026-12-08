@@ -3,9 +3,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
+import subprocess
+import shutil
 import stat
 from pathlib import Path
+import struct
+import zlib
 
 import pytest
 
@@ -18,6 +23,7 @@ from app.core.errors import ConversionError, OutputExistsError, UnsupportedConve
 from app.engines.base import ConversionRequest
 from app.engines.builtin import create_default_engine_registry
 from app.engines.ocr import OCRConversionEngine, TesseractRuntime
+from app.engines.ocr import conversion as ocr_conversion
 from app.jobs.errors import JobCancelledError
 
 
@@ -503,3 +509,104 @@ def test_ocr_option_default_uses_benchmark_guided_psm_11():
     assert languages == "eng+mya"
     assert psm == 11
     assert timeout == 180
+
+
+
+def _write_ocr_png_header_only(path: Path, width: int, height: int) -> None:
+    """Write only a PNG IHDR so Pillow can reject dimensions before decode."""
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    chunk = b"IHDR" + header
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        content = kind + payload
+        return (
+            struct.pack(">I", len(payload))
+            + content
+            + struct.pack(">I", zlib.crc32(content) & 0xFFFFFFFF)
+        )
+
+    path.write_bytes(
+        bytes((0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(b""))
+        + chunk(b"IEND", b"")
+    )
+
+
+def test_ocr_rejects_pillow_decompression_bomb_before_starting_tesseract(tmp_path):
+    source = tmp_path / "decompression-bomb.png"
+    _write_ocr_png_header_only(source, width=10_000, height=10_000)
+    runtime = _runtime(tmp_path)
+    calls = {"count": 0}
+
+    def fake_popen(*args, **kwargs):
+        calls["count"] += 1
+        return _CompletedProcess(args[0], kwargs)
+
+    engine = OCRConversionEngine(runtime, popen_factory=fake_popen)
+    with pytest.raises(ConversionError, match="safe decoding limit"):
+        engine.convert(_request(source, tmp_path / "out.txt"))
+
+    assert calls["count"] == 0
+    assert not (tmp_path / "out.txt").exists()
+
+
+def test_ocr_rejects_input_above_configured_byte_limit_before_process_start(tmp_path):
+    source = _png(tmp_path / "oversized.png")
+    runtime = _runtime(tmp_path)
+    calls = {"count": 0}
+
+    def fake_popen(*args, **kwargs):
+        calls["count"] += 1
+        return _CompletedProcess(args[0], kwargs)
+
+    engine = OCRConversionEngine(
+        runtime,
+        max_input_bytes=8,
+        popen_factory=fake_popen,
+    )
+    with pytest.raises(ConversionError, match="configured size limit"):
+        engine.convert(_request(source, tmp_path / "out.txt"))
+
+    assert calls["count"] == 0
+    assert not (tmp_path / "out.txt").exists()
+
+
+
+def test_ocr_workspace_cleanup_failure_is_logged_without_false_failure(
+    tmp_path, monkeypatch, caplog
+):
+    source = _png(tmp_path / "source.png")
+    output = tmp_path / "recognized.txt"
+    workspace = tmp_path / "iuc-ocr-retained"
+
+    class LockedTemporaryDirectory:
+        def __init__(self, *, prefix):
+            self.name = str(workspace)
+            workspace.mkdir()
+
+        def cleanup(self):
+            raise PermissionError("simulated locked OCR workspace")
+
+    monkeypatch.setattr(
+        ocr_conversion.tempfile,
+        "TemporaryDirectory",
+        LockedTemporaryDirectory,
+    )
+    engine = OCRConversionEngine(
+        _runtime(tmp_path),
+        popen_factory=lambda args, kwargs=None, **extra: _CompletedProcess(
+            args,
+            kwargs or extra,
+            text="OCR cleanup diagnostic",
+        ),
+    )
+
+    with caplog.at_level(logging.ERROR, logger="infinity_converter"):
+        result = engine.convert(_request(source, output))
+
+    assert output.read_text(encoding="utf-8") == "OCR cleanup diagnostic"
+    assert result.bytes_written == output.stat().st_size
+    assert "OCR temporary workspace cleanup failed" in caplog.text
+    assert "iuc-ocr-retained" in caplog.text
+    assert (workspace / "source.png").is_file()
+    shutil.rmtree(workspace)
