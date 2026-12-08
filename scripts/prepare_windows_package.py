@@ -203,7 +203,7 @@ def _cryptography_openssl_version() -> str:
     from cryptography.hazmat.backends.openssl.backend import backend as cryptography_backend
 
     version_text = cryptography_backend.openssl_version_text()
-    match = re.match(r"^OpenSSL\\s+(\\d+\\.\\d+\\.\\d+)\\b", version_text)
+    match = re.match(r"^OpenSSL\s+(\d+\.\d+\.\d+)\b", version_text)
     if match is None:
         raise RuntimeError(
             f"Could not identify cryptography OpenSSL backend version: {version_text!r}"
