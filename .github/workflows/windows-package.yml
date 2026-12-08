@@ -78,17 +78,12 @@ jobs:
       - name: Validate PowerShell deployment and security scripts
         shell: pwsh
         run: |
-          $scripts = @(
-            "scripts/sign_windows_release.ps1",
-            "scripts/scan_windows_package.ps1",
-            "scripts/inspect_native_dependencies.ps1",
-            "scripts/test_qt_replacement_smoke.ps1",
-            "scripts/test_windows_installer.ps1"
-          )
+          $scripts = @(Get-ChildItem -LiteralPath "scripts" -Filter "*.ps1" -File -Recurse | ForEach-Object { $_.FullName })
+          if ($scripts.Count -eq 0) { throw "No PowerShell deployment scripts were discovered." }
           foreach ($scriptPath in $scripts) {
             $tokens = $null
             $errors = $null
-            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $scriptPath).Path, [ref]$tokens, [ref]$errors) | Out-Null
+            [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors) | Out-Null
             if ($errors.Count -gt 0) {
               $errors | ForEach-Object { Write-Error "$scriptPath : $($_.Message) at line $($_.Extent.StartLineNumber)" }
               throw "PowerShell syntax validation failed: $scriptPath"
