@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feature/windows-packaging]
   pull_request:
-    branches: [main, feature/architecture-extension, feature/windows-packaging, feature/ui-workspace-experience]
+    branches: [main, feature/architecture-extension, feature/windows-packaging, feature/ui-workspace-experience, feature/gate-3-conversion-workflows]
   workflow_dispatch:
 
 permissions:
@@ -91,6 +91,18 @@ jobs:
           if (-not (Test-Path "build/windows/IUC.ico")) { throw "Windows ICO was not generated." }
           if (-not (Test-Path "build/windows/version_info.txt")) { throw "Version resource was not generated." }
           if (-not (Test-Path "build/windows/third_party_licenses/license-audit.json")) { throw "Runtime license audit was not generated." }
+          python scripts/prepare_licensing_package.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Qt LGPLv3 corresponding-source bundle
+        shell: pwsh
+        run: |
+          python scripts/prepare_qt_lgpl_source_bundle.py --output-dir build/windows/qt-lgplv3-sources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sourceBundle = "build/windows/qt-lgplv3-sources/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip"
+          if (-not (Test-Path $sourceBundle -PathType Leaf)) { throw "Qt LGPLv3 source bundle is missing." }
+          $sourceHash = (Get-FileHash -LiteralPath $sourceBundle -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sourceHash  IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip" | Set-Content -LiteralPath "build/windows/qt-lgplv3-sources/SHA256SUMS.txt" -Encoding ascii
 
       - name: Export build-environment dependency snapshot
         shell: pwsh
@@ -149,7 +161,8 @@ jobs:
           $dist = (Resolve-Path "dist/IUC").Path
           $output = (Resolve-Path "dist").Path
           $icon = (Resolve-Path "build/windows/IUC.ico").Path
-          & makensis "/DAPP_VERSION=$version" "/DDIST_DIR=$dist" "/DOUTPUT_DIR=$output" "/DICON_FILE=$icon" "packaging/windows/IUC.nsi"
+          $license = (Resolve-Path "build/windows/third_party_licenses/Application/INSTALL-LICENSE.txt").Path
+          & makensis "/DAPP_VERSION=$version" "/DDIST_DIR=$dist" "/DOUTPUT_DIR=$output" "/DICON_FILE=$icon" "/DLICENSE_FILE=$license" "packaging/windows/IUC.nsi"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/IUC-Setup-$version.exe")) { throw "NSIS installer was not generated." }
 
@@ -200,6 +213,8 @@ jobs:
             build/windows/runtime-dependency-requirements.txt
             build/IUC/warn-IUC.txt
             build/windows/third_party_licenses/
+            build/windows/qt-lgplv3-sources/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip
+            build/windows/qt-lgplv3-sources/SHA256SUMS.txt
             build/windows/ocr-reference/
             ${{ runner.temp }}/IUC-OCR-reference-report.json
           if-no-files-found: error
