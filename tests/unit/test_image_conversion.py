@@ -296,11 +296,19 @@ def _write_png_header_only(path: Path, width: int, height: int) -> None:
     """Write a PNG IHDR sufficient for Pillow to detect decompression bombs."""
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     chunk = b"IHDR" + header
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        content = kind + payload
+        return (
+            struct.pack(">I", len(payload))
+            + content
+            + struct.pack(">I", zlib.crc32(content) & 0xFFFFFFFF)
+        )
+
     path.write_bytes(
         bytes((0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
-        + struct.pack(">I", len(header))
-        + chunk
-        + struct.pack(">I", zlib.crc32(chunk) & 0xFFFFFFFF)
+        + chunk(b"IHDR", header)
+        + chunk(b"IDAT", zlib.compress(b""))
+        + chunk(b"IEND", b"")
     )
 
 
