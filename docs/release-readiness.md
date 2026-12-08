@@ -421,6 +421,8 @@ updated source and must not be reused as the release candidate.
 
 ## Gate 6 — clean-machine and offline acceptance
 
+**Preparation:** [Gate 6 clean-machine acceptance runbook](gate-6-clean-machine-acceptance.md) and [preflight evidence helper](../scripts/prepare_gate6_evidence.ps1) are prepared on this stacked branch. This is preparation only; no physical Windows 10/11 client acceptance has been claimed. Entry criteria require Gate 4 independent legal/relinking approval and Gate 5 signed, reviewed release artifacts.
+
 - [ ] Windows 11 x64 clean VM/client: install, launch, update, repair, uninstall.
 - [ ] Windows 10 x64 supported-build test environment: install and test only
       where the device/edition has an applicable supported security-update path.
