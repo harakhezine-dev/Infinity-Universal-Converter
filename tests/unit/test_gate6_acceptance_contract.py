@@ -16,6 +16,7 @@ def test_gate6_preflight_is_fail_closed_and_does_not_mutate_network_state():
     script = (ROOT / "scripts" / "prepare_gate6_evidence.ps1").read_text(encoding="utf-8")
     for token in (
         "ExpectedInstallerSha256",
+        "ExpectedSignerThumbprint",
         "Get-AuthenticodeSignature",
         "Get-NetAdapter -Physical",
         "Get-NetRoute",
