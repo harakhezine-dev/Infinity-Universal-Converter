@@ -87,7 +87,10 @@ def test_runtime_license_inventory_pins_openssl_and_records_sqlite():
     script = ROOT / "scripts" / "prepare_windows_package.py"
     source = script.read_text(encoding="utf-8")
 
-    assert 'EXPECTED_OPENSSL_VERSION = "3.0.16"' in source
+    assert 'EXPECTED_CPYTHON_OPENSSL_VERSION = "3.0.16"' in source
+    assert 'EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION = "3.5.9"' in source
+    assert "_extract_openssl_version" in source
+    assert '"openssl_runtimes": openssl_runtimes' in source
     assert "ssl.OPENSSL_VERSION" in source
     assert "OpenSSL/LICENSE.txt" in source
     assert "sqlite3.sqlite_version" in source
