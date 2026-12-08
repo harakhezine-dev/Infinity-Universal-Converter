@@ -83,10 +83,23 @@ def test_output_rejects_fifo(tmp_path):
 
 def test_partial_snapshot_cleanup_failure_is_diagnosed(tmp_path, monkeypatch, caplog):
     source = tmp_path / "source.bin"
-    source.write_bytes(b"123456")
+    source.write_bytes(b"1234")
     workspace = tmp_path / "workspace"
     workspace.mkdir()
     original_unlink = Path.unlink
+    import app.security.path_validator as path_validator
+
+    original_mkstemp = path_validator.tempfile.mkstemp
+
+    def append_after_input_open(*args, **kwargs):
+        # snapshot_input has already opened and sized the input. Grow it
+        # before copying so the size guard fails after mkstemp has created
+        # the partial snapshot that cleanup must remove.
+        with source.open("ab") as stream:
+            stream.write(b"56789")
+        return original_mkstemp(*args, **kwargs)
+
+    monkeypatch.setattr(path_validator.tempfile, "mkstemp", append_after_input_open)
 
     def deny_partial_snapshot_unlink(path, *args, **kwargs):
         if path.parent == workspace and path.name.startswith("input-"):
