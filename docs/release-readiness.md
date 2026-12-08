@@ -365,7 +365,7 @@ must not be marked complete while any of those conditions remains open.
       legal approval all pass. The manifest must disclose signed or unsigned
       status. Manually publish only after owner approval.
 - [ ] Prepare and review user guide, release notes, installation/upgrade,
-      recovery/uninstall instructions, SBOMs, notices and signed checksums.
+      recovery/uninstall instructions, SBOMs, notices and SHA-256 checksums.
 
 ### External prerequisites
 
@@ -417,6 +417,8 @@ new review of its reports. The previous artifact hashes do not identify the
 updated source and must not be reused as the release candidate.
 
 ## Gate 6 — clean-machine and offline acceptance
+
+**Preparation:** [Gate 6 clean-machine acceptance runbook](gate-6-clean-machine-acceptance.md) and [preflight evidence helper](../scripts/prepare_gate6_evidence.ps1) are prepared on this stacked branch. This is preparation only; no physical Windows 10/11 client acceptance has been claimed. Entry criteria require Gate 4 independent legal/relinking approval and Gate 5 reviewed release artifacts with accurately disclosed signed/unsigned status.
 
 - [ ] Windows 11 x64 clean VM/client: install, launch, update, repair, uninstall.
 - [ ] Windows 10 x64 supported-build test environment: install and test only
