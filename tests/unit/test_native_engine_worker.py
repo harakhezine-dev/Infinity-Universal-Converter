@@ -156,3 +156,30 @@ def test_native_worker_cancellation_terminates_process(monkeypatch, tmp_path):
         )
 
     assert not context.process.is_alive()
+
+
+
+def test_worker_hard_kills_remaining_process_group_after_parent_exits(monkeypatch):
+    import signal
+    import app.workers.native_engine as worker
+
+    class ExitedLeader:
+        pid = 987654322
+
+        def join(self, timeout=None):
+            pass
+
+        def is_alive(self):
+            return False
+
+    signals = []
+    def record_killpg(pid, sig):
+        signals.append((pid, sig))
+
+    monkeypatch.setattr(worker.os, "killpg", record_killpg)
+    worker._terminate_process_tree(ExitedLeader(), None)
+
+    assert signals == [
+        (987654322, signal.SIGTERM),
+        (987654322, signal.SIGKILL),
+    ]

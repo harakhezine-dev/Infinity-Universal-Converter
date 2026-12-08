@@ -184,11 +184,12 @@ def _terminate_process_tree(process: Any, windows_job: _WindowsWorkerJob | None)
             process.terminate()
         return
     process.join(TERMINATION_GRACE_SECONDS)
-    if process.is_alive():
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+    # Kill the process group even when its leader has exited: descendants may
+    # still be alive after handling (or ignoring) SIGTERM.
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
 
 
 def run_engine_isolated(
