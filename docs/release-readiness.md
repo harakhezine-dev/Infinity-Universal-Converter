@@ -312,7 +312,7 @@ verified component inventory, functioning LGPL replacement/relinking path,
 matching corresponding-source delivery and qualified legal approval. Gate 4
 must not be marked complete while any of those conditions remains open.
 
-## Gate 5 — supply chain, signing and release integrity
+## Gate 5 — supply chain and release integrity
 
 ### Implemented in the Gate 5 branch
 
@@ -334,9 +334,11 @@ must not be marked complete while any of those conditions remains open.
 - [x] Add Microsoft Defender custom-scan automation for the unpacked runtime,
       installer and portable archive. CI must show a completed scan report
       before the scan item can be accepted.
-- [x] Add a fail-closed Authenticode helper that checks certificate validity
-      and Code Signing EKU, signs native PE files/installer using SHA-256,
-      applies RFC3161 timestamping and verifies resulting signatures.
+- [x] Keep Authenticode signing as an optional tagged-release enhancement.
+      When enabled, the helper checks certificate validity and Code Signing
+      EKU, signs native PE files/installer using SHA-256, applies RFC3161
+      timestamping and verifies resulting signatures. The default unsigned
+      path is explicitly recorded in the release manifest.
 - [x] Add a release manifest generator binding the exact source SHA, installer,
       portable archive, source archive and Qt LGPL corresponding-source asset
       to SHA-256 checksums.
@@ -348,13 +350,9 @@ must not be marked complete while any of those conditions remains open.
 - [ ] Complete the latest Gate 5 Ubuntu/Windows CI and Windows packaging run;
       review every generated SBOM, provenance report, native dependency
       report, Defender scan result, installer and SHA-256 manifest.
-- [ ] Obtain and configure an approved public Authenticode certificate.
-      Use a managed HSM/remote signing service where available. The PFX helper
-      is an implementation fallback and does not itself establish HSM-backed
-      key custody.
-- [ ] Run tagged-release signing with protected environment secrets and
-      verify all runtime PE files and the NSIS installer have valid
-      Authenticode signatures and trusted timestamps.
+- [ ] If the owner later chooses signed distribution, obtain an approved
+      public Authenticode certificate and configure protected signing. This is
+      optional and is not a blocker for the explicitly unsigned release path.
 - [ ] Reconcile every unresolved native DLL import and every unclassified
       native binary against its owner and distribution license; a generated
       SBOM or filename heuristic is not a legal conclusion.
@@ -362,21 +360,19 @@ must not be marked complete while any of those conditions remains open.
       Ubuntu/Windows checks, no force-push and no direct release from feature
       branches. The inspected repository rulesets list was empty; this setting
       requires owner/admin configuration in GitHub.
-- [ ] Publish a draft release only after the exact commit's tests, signing,
-      native scans, checksum manifest, Qt corresponding-source asset and
-      independent legal approval all pass. Manually publish only after owner
-      approval.
+- [ ] Publish a draft release only after the exact commit's tests, native
+      scans, checksum manifest, Qt corresponding-source asset and independent
+      legal approval all pass. The manifest must disclose signed or unsigned
+      status. Manually publish only after owner approval.
 - [ ] Prepare and review user guide, release notes, installation/upgrade,
       recovery/uninstall instructions, SBOMs, notices and signed checksums.
 
 ### External prerequisites
 
-- An Authenticode certificate and protected signing identity are external
-  inputs. Store certificate material only as protected GitHub Environment
-  secrets/managed signing-service credentials; never commit it.
-- Set the repository/environment variables IUC_SIGNING_CERT_THUMBPRINT and
-  IUC_TIMESTAMP_SERVER, and protected secrets IUC_SIGNING_CERT_PFX_BASE64 and
-  IUC_SIGNING_CERT_PASSWORD only after an approved identity is obtained.
+- No certificate purchase or signing secret is required for an unsigned
+  release. If signing is enabled in a future release, keep certificate
+  material only in protected GitHub Environment secrets/managed signing
+  credentials; never commit it.
 - The draft-release workflow is designed to require the explicit
   IUC_LEGAL_REVIEW_APPROVED=true variable and a review-record URL. Do not set
   these until a qualified independent reviewer has approved the exact
@@ -385,11 +381,11 @@ must not be marked complete while any of those conditions remains open.
   corresponding-source copy for the matching binary release.
 
 **Acceptance:** every public binary is traceable to the reviewed commit,
-carries valid verified signatures and trusted timestamps, has complete
-hash/SBOM/native dependency/malware evidence, includes the matching Qt
-corresponding-source asset, and is released only after independent legal
-approval and owner authorization. A successful hosted build alone is not
-release clearance.
+has complete hash/SBOM/native dependency/malware evidence, includes the
+matching Qt corresponding-source asset, and explicitly discloses whether it is
+signed or unsigned. Unsigned distribution is permitted; SHA-256 verification,
+independent legal approval and owner authorization remain mandatory. A
+successful hosted build alone is not release clearance.
 
 ### Historical Gate 5 artifact audit — run #666 (not a release candidate)
 
@@ -411,10 +407,10 @@ or public distribution:
 - The generated third-party notices contained a stale “Qt license mode:
   UNSELECTED” statement alongside a later selected-LGPL section. The notice
   generation is now synchronized and idempotent.
-- The runtime included CPython OpenSSL 3.0.16 and cryptography OpenSSL 3.5.9
-  DLL pairs without a dedicated OpenSSL license notice, plus SQLite without a
-  runtime version/public-domain record. The new audit validates both embedded
-  OpenSSL versions and records the SQLite version.
+- The runtime included CPython OpenSSL 3.0.16 DLLs and SQLite without dedicated
+  notices/version records. The new audit adds the OpenSSL Apache-2.0 notice,
+  records the cryptography wheel's statically linked OpenSSL backend version
+  and native extension hash, and records SQLite's version/public-domain notice.
 
 The Gate 5 source fixes require a fresh exact-head Windows package build and a
 new review of its reports. The previous artifact hashes do not identify the
@@ -440,16 +436,18 @@ updated source and must not be reused as the release candidate.
       conversion outputs or retained application data.
 - [ ] Record OS build, artifact SHA-256, test corpus versions, results and defects.
 
-**Acceptance:** signed artifacts pass a documented Windows 11 clean-machine
-and offline test suite. Windows 10 is an additional compatibility target only
-while a tested and maintained OS security-update path exists.
+**Acceptance:** the exact reviewed candidate (signed or explicitly unsigned)
+passes a documented Windows 11 clean-machine and offline test suite. Windows 10
+is an additional compatibility target only while a tested and maintained OS
+security-update path exists. Unsigned status and Windows reputation warnings
+must be recorded in the acceptance evidence.
 
 ## Gate 7 — release authorization
 
 - [ ] All previous gates are closed or explicitly excluded from the release
       scope with owner approval.
 - [ ] No critical/high security defect remains open.
-- [ ] No unresolved licensing, source-license or binary-signing blocker remains.
+- [ ] No unresolved licensing, source-license, security or release-integrity blocker remains; signed/unsigned status is explicitly disclosed and accepted.
 - [ ] CI and Windows client evidence correspond to the exact release commit.
 - [ ] Release notes list supported formats, known limitations and minimum OS.
 - [ ] Owner approves merge, version tag and public release as separate actions.
