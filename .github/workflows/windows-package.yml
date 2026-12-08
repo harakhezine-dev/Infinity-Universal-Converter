@@ -155,6 +155,32 @@ jobs:
           Get-Content -LiteralPath $warnings
           Write-Host "===== End PyInstaller analysis warnings ====="
 
+      - name: Audit GitHub Actions references
+        run: python scripts/audit_workflow_action_pins.py
+
+      - name: Scan frozen runtime and installer with Microsoft Defender
+        shell: pwsh
+        run: |
+          $mpCmd = Get-Command MpCmdRun.exe -ErrorAction SilentlyContinue
+          if (-not $mpCmd) {
+            $candidate = Join-Path $env:ProgramFiles "Windows Defender\MpCmdRun.exe"
+            if (Test-Path $candidate -PathType Leaf) { $mpPath = $candidate }
+          } else {
+            $mpPath = $mpCmd.Source
+          }
+          if (-not $mpPath) {
+            throw "Microsoft Defender command-line scanner is unavailable; release malware scan cannot be marked passed."
+          }
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $installer = (Resolve-Path "dist/IUC-Setup-$version.exe").Path
+          $runtime = (Resolve-Path "dist/IUC").Path
+          foreach ($target in @($runtime, $installer)) {
+            Write-Host "Scanning $target"
+            & $mpPath -Scan -ScanType 3 -File $target -DisableRemediation
+            if ($LASTEXITCODE -ne 0) { throw "Microsoft Defender scan failed for $target (exit $LASTEXITCODE)." }
+          }
+
       - name: Set up NSIS 3.13
         uses: nsis-dev/setup-nsis@99783963764acafc24a5e3335ddfce26d03c20a2 # v1.2.1
         with:
@@ -227,6 +253,32 @@ jobs:
             ${{ runner.temp }}/IUC-OCR-reference-report.json
           if-no-files-found: error
           retention-days: 14
+          compression-level: 0
+
+      - name: Upload focused licensing and runtime evidence
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: IUC-Gate4-Licensing-Evidence-${{ github.sha }}
+          path: |
+            build/windows/third_party_licenses/license-audit.json
+            build/windows/third_party_licenses/THIRD_PARTY_NOTICES.md
+            build/windows/qt-runtime-inventory.json
+            build/windows/build-info.json
+            dist/IUC/iuc-runtime-manifest.json
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 6
+
+      - name: Upload matching Qt LGPLv3 corresponding source
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: IUC-Gate4-Qt-LGPLv3-Source-${{ github.sha }}
+          path: |
+            build/windows/qt-lgplv3-sources/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip
+            build/windows/qt-lgplv3-sources/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
           compression-level: 0
 
       - name: Upload frozen application failure diagnostics
