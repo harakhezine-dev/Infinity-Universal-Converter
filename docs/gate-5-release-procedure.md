@@ -44,38 +44,33 @@ the main Windows artifact below GitHub artifact download-size limits. An
 Actions artifact is temporary; the exact matching archive must also be
 attached to the corresponding official GitHub Release.
 
-## Authenticode setup required from the repository owner
+## Optional Authenticode signing
 
-Obtain a valid public Code Signing certificate for the legal publisher identity.
-Prefer a managed HSM or remote signing service with protected key custody and
-auditable approval controls. The repository helper accepts a PFX as a fallback
-only; it does not provide HSM-backed key custody.
+Code signing is optional for this project release policy. The Windows installer,
+portable application and source archives may be distributed as an explicitly
+unsigned release candidate when every other release gate is closed and the
+owner has approved the unsigned distribution status.
 
-Create a GitHub Environment named production-release and configure
-required reviewers so tagged release builds pause for an authorized human
-approval before accessing signing credentials. The workflow selects this
-environment only for version tags; pull-request validation uses a separate
-validation environment.
+The Windows packaging workflow signs tagged builds only when the repository
+variable `IUC_ENABLE_CODE_SIGNING=true` is set and the required protected
+certificate values are available. Otherwise signing is skipped and the
+commit-bound release manifest records `signing_status: unsigned` and
+`signing_required: false`. No certificate purchase or signing secret is
+required for the unsigned path.
 
-Configure these production-release environment secrets and variables:
+For a future signed release, use a valid public Code Signing certificate for
+the legal publisher identity, preferably with managed HSM/remote key custody,
+a trusted RFC3161 timestamp service and protected GitHub Environment secrets.
+Never commit certificate material or private keys. Signed builds must include
+a verified signing attestation; unsigned builds must not claim Authenticode
+verification.
 
-| Setting | Type | Purpose |
-|---|---|---|
-| IUC_SIGNING_CERT_PFX_BASE64 | Secret | Base64 PKCS#12 certificate package for the fallback signing path |
-| IUC_SIGNING_CERT_PASSWORD | Secret | Private-key password |
-| IUC_SIGNING_CERT_THUMBPRINT | Variable | Expected certificate thumbprint |
-| IUC_TIMESTAMP_SERVER | Variable | Trusted HTTPS RFC3161 timestamp endpoint |
-
-The independent legal-review, Qt replacement, native-license and native
-dependency evidence variables are repository-level variables consumed by the
-draft-release workflow. Set them only after their respective evidence records
-are approved. Do not expose those approval flags as build secrets or enable
-them by default.
-
-Keep certificate values out of source control, PR descriptions and logs.
-Limit environment access to authorized release maintainers. Rotate or revoke
-certificates through the issuing CA's documented process if compromise is
-suspected.
+Unsigned Windows releases can display Unknown Publisher or SmartScreen
+reputation warnings. The release notes must disclose this clearly. Users must
+verify the published SHA-256 checksums and obtain files only from the official
+GitHub release page. SHA-256 checksums, provenance, SBOMs, Defender scan,
+native dependency review and legal approvals remain mandatory; code signing
+does not replace any of them.
 
 ## Independent legal approval required
 
@@ -134,7 +129,4 @@ path does not overwrite the replacement, and record OS builds and hashes.
 
 ## Remaining non-automatable work
 
-The assistant cannot procure a code-signing certificate, access the owner's
-HSM, run tests on a physical Windows 10/11 client, or obtain a lawyer's
-independent opinion. Those are explicit external acceptance gates, not
-conditions that can be marked complete by generated code or CI.
+The assistant cannot access the owner's HSM, run tests on a physical Windows 10/11 client, or obtain a lawyer's independent opinion. Physical client acceptance and independent legal review remain external gates; certificate procurement is optional under the unsigned-release policy.
