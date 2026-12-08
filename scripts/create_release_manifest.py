@@ -33,6 +33,8 @@ def create_release_manifest(
     signing_attestation: Path | None = None,
     defender_report: Path | None = None,
     native_dependency_report: Path | None = None,
+    native_dependency_review_approved: bool = False,
+    native_dependency_review_record_url: str | None = None,
     legal_review_approved: bool = False,
     legal_review_record_url: str | None = None,
     native_license_mapping_verified: bool = False,
@@ -123,6 +125,10 @@ def create_release_manifest(
         native_dependency_status = (
             "no-unresolved-imports-detected"
             if unresolved_dependency_count == 0
+            else "manual-review-approved"
+            if native_dependency_review_approved
+               and native_dependency_review_record_url
+               and native_dependency_review_record_url.startswith("https://")
             else "manual-review-required"
         )
 
@@ -130,6 +136,7 @@ def create_release_manifest(
         ("legal review", legal_review_approved, legal_review_record_url),
         ("native license mapping", native_license_mapping_verified, native_license_mapping_record_url),
         ("Qt replacement/relinking test", qt_relink_test_approved, qt_relink_test_record_url),
+        ("native dependency review", native_dependency_review_approved, native_dependency_review_record_url),
     )
     for label, approved, record_url in approvals:
         if approved and (not record_url or not record_url.startswith("https://")):
@@ -156,6 +163,8 @@ def create_release_manifest(
         "defender_scan_status": defender_status,
         "native_dependency_review_status": native_dependency_status,
         "unresolved_native_dependency_count": unresolved_dependency_count,
+        "native_dependency_review_approved": native_dependency_review_approved,
+        "native_dependency_review_record_url": native_dependency_review_record_url,
         "legal_review_approved": legal_review_approved,
         "legal_review_record_url": legal_review_record_url,
         "license_mapping_verified": native_license_mapping_verified,
@@ -194,6 +203,8 @@ def main() -> int:
     parser.add_argument("--signing-attestation", type=Path)
     parser.add_argument("--defender-report", type=Path)
     parser.add_argument("--native-dependency-report", type=Path)
+    parser.add_argument("--native-dependency-review-approved", action="store_true")
+    parser.add_argument("--native-dependency-review-record-url")
     parser.add_argument("--legal-review-approved", action="store_true")
     parser.add_argument("--legal-review-record-url")
     parser.add_argument("--native-license-mapping-verified", action="store_true")
@@ -208,6 +219,8 @@ def main() -> int:
         signing_attestation=args.signing_attestation,
         defender_report=args.defender_report,
         native_dependency_report=args.native_dependency_report,
+        native_dependency_review_approved=args.native_dependency_review_approved,
+        native_dependency_review_record_url=args.native_dependency_review_record_url,
         legal_review_approved=args.legal_review_approved,
         legal_review_record_url=args.legal_review_record_url,
         native_license_mapping_verified=args.native_license_mapping_verified,
