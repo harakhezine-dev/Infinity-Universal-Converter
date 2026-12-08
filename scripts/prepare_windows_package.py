@@ -7,6 +7,8 @@ import json
 import os
 import re
 import shutil
+import sqlite3
+import ssl
 import stat
 import sys
 import tomllib
@@ -35,6 +37,7 @@ QT_LICENSE_FILES = {
     "GPL-3.0-only.txt": "4c03aab353e6590c1cbedcce083466b80934dd40156d3e04be0bc3bef8bd70a2",
 }
 SELECTED_QT_LICENSE = "LGPL-3.0-only.txt"
+EXPECTED_OPENSSL_VERSION = "3.0.16"
 
 # Git blob SHA-1s and SHA-256 digests for the unmodified Pyidaungsu 2.5.3
 # fonts. The source copies are also used to render synthetic OCR fixtures.
@@ -331,6 +334,30 @@ def collect_runtime_licenses() -> dict[str, object]:
         shutil.copy2(python_license, target)
         python_license_record = target.relative_to(LICENSE_DIR).as_posix()
 
+    openssl_version = ssl.OPENSSL_VERSION
+    if not openssl_version.startswith(f"OpenSSL {EXPECTED_OPENSSL_VERSION} "):
+        raise RuntimeError(
+            f"Unexpected OpenSSL runtime version: {openssl_version}; "
+            f"expected OpenSSL {EXPECTED_OPENSSL_VERSION}"
+        )
+    openssl_license_source = ROOT / "licenses" / "OpenSSL" / "LICENSE.txt"
+    if openssl_license_source.is_symlink() or not openssl_license_source.is_file():
+        raise RuntimeError("Pinned upstream OpenSSL Apache-2.0 license text is missing")
+    openssl_license_text = openssl_license_source.read_text(encoding="utf-8")
+    if "Apache License" not in openssl_license_text or "Version 2.0" not in openssl_license_text:
+        raise RuntimeError("OpenSSL license file is not the expected Apache License 2.0 text")
+    openssl_license_target = LICENSE_DIR / "OpenSSL" / "LICENSE.txt"
+    openssl_license_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(openssl_license_source, openssl_license_target)
+
+    sqlite_version = sqlite3.sqlite_version
+    sqlite_notice_source = ROOT / "licenses" / "SQLite" / "PUBLIC-DOMAIN-NOTICE.txt"
+    if sqlite_notice_source.is_symlink() or not sqlite_notice_source.is_file():
+        raise RuntimeError("SQLite public-domain notice is missing")
+    sqlite_notice_target = LICENSE_DIR / "SQLite" / "PUBLIC-DOMAIN-NOTICE.txt"
+    sqlite_notice_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(sqlite_notice_source, sqlite_notice_target)
+
     summary = {
         "runtime_distributions": packages,
         "python_license_file": python_license_record,
@@ -338,7 +365,18 @@ def collect_runtime_licenses() -> dict[str, object]:
         "all_required_wheel_license_files_found": True,
         "qt_license_text_files": qt_license_files,
         "qt_license_source_commit": QT_LICENSE_SOURCE_COMMIT,
-        "qt_license_mode": "unselected",
+        "qt_license_mode": "LGPL-3.0-only",
+        "openssl_runtime": {
+            "version": EXPECTED_OPENSSL_VERSION,
+            "reported_runtime": openssl_version,
+            "license": "Apache-2.0",
+            "license_file": "OpenSSL/LICENSE.txt",
+        },
+        "sqlite_runtime": {
+            "version": sqlite_version,
+            "license": "Public Domain",
+            "notice_file": "SQLite/PUBLIC-DOMAIN-NOTICE.txt",
+        },
         "redistribution_cleared": False,
         "license_review_required": True,
     }
@@ -368,7 +406,9 @@ def collect_runtime_licenses() -> dict[str, object]:
             "",
             f"PDFium bundled license files copied from the wheel: {pdfium_binary_license_count}.",
             f"Qt/PySide6 alternative license texts included: {', '.join(qt_license_files)}.",
-            "Qt license mode: UNSELECTED. Redistribution is NOT cleared by this build.",
+            "Qt license mode: LGPL-3.0-only selected for eligible components. Redistribution is NOT cleared by this build.",
+            f"OpenSSL runtime {EXPECTED_OPENSSL_VERSION}: Apache-2.0; notice copied to OpenSSL/LICENSE.txt.",
+            f"SQLite runtime {sqlite_version}: public domain; notice copied to SQLite/PUBLIC-DOMAIN-NOTICE.txt.",
             "",
             "This generated inventory is not a substitute for the release-specific legal review.",
         ]
