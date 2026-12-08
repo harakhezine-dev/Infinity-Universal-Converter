@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 20
     env:
       QT_QPA_PLATFORM: offscreen
+      IUC_SOURCE_COMMIT: ${{ github.sha }}
 
     steps:
       - name: Checkout source
