@@ -1,4 +1,4 @@
-"""Create a traceable manifest for the signed Windows release candidate."""
+"""Create a traceable manifest for a signed or explicitly unsigned Windows candidate."""
 
 from __future__ import annotations
 
@@ -83,7 +83,7 @@ def create_release_manifest(
         if sums.get(filename) != asset["sha256"]:
             raise RuntimeError(f"SHA256SUMS.txt does not match release asset: {filename}")
 
-    signing_status = "unsigned-validation-build"
+    signing_status = "unsigned"
     if signing_attestation is not None:
         attestation_path = Path(signing_attestation)
         if attestation_path.is_symlink() or not attestation_path.is_file():
@@ -142,8 +142,7 @@ def create_release_manifest(
 
     legal_clearance = all(item[1] for item in approvals)
     technical_release_clearance = (
-        signing_status == "signed-and-verified"
-        and defender_status == "completed-no-new-detections"
+        defender_status == "completed-no-new-detections"
         and native_dependency_status in {
             "no-unresolved-imports-detected",
             "manual-review-approved",
@@ -158,6 +157,15 @@ def create_release_manifest(
         "architecture": "windows-x64",
         "source_commit": source_commit,
         "signing_status": signing_status,
+        "signing_required": False,
+        "signing_policy": "optional",
+        "unsigned_windows_warning": (
+            "This build is unsigned. Windows may display an Unknown Publisher or "
+            "SmartScreen reputation warning. Verify SHA-256 checksums and obtain "
+            "the installer only from the official release page."
+            if signing_status == "unsigned"
+            else None
+        ),
         "assets": asset_records,
         "qt_lgpl_source_bundle_required": True,
         "qt_lgpl_source_bundle_included": True,
@@ -180,7 +188,7 @@ def create_release_manifest(
             else "validation-only-or-release-blocked"
         ),
         "limitations": [
-            "A successful build or signature does not establish legal redistribution clearance.",
+            "Code signing is optional and its status is disclosed; a signature does not establish legal redistribution clearance.",
             "Legal and technical approval flags are external evidence assertions and require review record URLs.",
             "Native imports, all third-party components and the Qt replacement/relinking test must be reviewed before clearance.",
         ],
