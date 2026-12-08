@@ -88,7 +88,7 @@ def _source_commit() -> str:
         ) from exc
 
     value = result.stdout.strip().lower()
-    if not re.fullmatch(r"[0-9a-f]{40}", value):
+    if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", value):
         raise RuntimeError("Git returned an invalid 40- or 64-character source object ID for the runtime manifest")
     return value
 
