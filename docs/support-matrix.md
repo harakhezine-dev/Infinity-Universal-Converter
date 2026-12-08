@@ -120,7 +120,8 @@ legacy DOC/XLS/PPT and ODT/ODS/ODP. These must not be presented as convertible.
 ## Cross-cutting operational limits
 | Boundary | Defined limit / behavior |
 |---|---|
-| One input file | Maximum 500 MiB by default (PathValidator); a smaller validator limit may be configured by the caller |\n| One conversion job | Maximum 1 GiB combined input bytes across its primary and additional input files |
+| One input file | Maximum 500 MiB by default (PathValidator); a smaller validator limit may be configured by the caller |
+| One conversion job | Maximum 1 GiB combined input bytes across its primary and additional input files |
 | UI batch | Maximum 51 input files in each conversion workspace |
 | Conversion concurrency | A single shared worker slot is used by the desktop workspaces; a batch is processed sequentially |
 | Temporary input | Inputs are validated and copied to private per-job snapshots before the engine processes them |
