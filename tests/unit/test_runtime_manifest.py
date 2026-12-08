@@ -63,7 +63,7 @@ def test_runtime_manifest_prefers_build_source_commit_over_github_sha(tmp_path, 
 def test_runtime_manifest_uses_git_head_when_environment_values_are_invalid(monkeypatch):
     from scripts.runtime_manifest import _source_commit
 
-    expected_commit = "fedcba9876543210fedcba9876543210fedcba98"
+    expected_commit = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
     monkeypatch.setenv("IUC_SOURCE_COMMIT", "local")
     monkeypatch.setenv("GITHUB_SHA", "0123456789abcdef")
     monkeypatch.setattr(
@@ -72,6 +72,17 @@ def test_runtime_manifest_uses_git_head_when_environment_values_are_invalid(monk
     )
 
     assert _source_commit() == expected_commit
+
+
+def test_runtime_manifest_accepts_sha256_git_object_id(tmp_path, monkeypatch):
+    root = _runtime_tree(tmp_path / "IUC")
+    source_commit = "f" * 64
+    monkeypatch.setenv("IUC_SOURCE_COMMIT", source_commit)
+
+    manifest = create_manifest(root)
+    saved = json.loads(manifest.read_text(encoding="utf-8"))
+
+    assert saved["source_commit"] == source_commit
 
 
 def test_runtime_manifest_inventories_pyinstaller_v6_internal_licenses(tmp_path):
