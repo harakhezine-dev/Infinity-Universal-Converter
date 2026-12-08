@@ -198,6 +198,19 @@ def _extract_openssl_version(binary_path: Path) -> str:
     return next(iter(versions))
 
 
+def _cryptography_openssl_version() -> str:
+    """Return the OpenSSL version linked into the installed cryptography wheel."""
+    from cryptography.hazmat.backends.openssl.backend import backend as cryptography_backend
+
+    version_text = cryptography_backend.openssl_version_text()
+    match = re.match(r"^OpenSSL\\s+(\\d+\\.\\d+\\.\\d+)\\b", version_text)
+    if match is None:
+        raise RuntimeError(
+            f"Could not identify cryptography OpenSSL backend version: {version_text!r}"
+        )
+    return match.group(1)
+
+
 def _distribution_binary(distribution_name: str, filename: str) -> Path:
     """Resolve one regular native binary from an installed wheel distribution."""
     distribution = metadata.distribution(distribution_name)
@@ -403,19 +416,7 @@ def collect_runtime_licenses() -> dict[str, object]:
     # The official Windows cryptography wheel statically links OpenSSL into its
     # native extension. It intentionally does not ship libcrypto/libssl DLLs.
     # Query the actual backend rather than incorrectly requiring shared DLLs.
-    from cryptography.hazmat.backends.openssl.backend import backend as cryptography_backend
-
-    cryptography_openssl_text = cryptography_backend.openssl_version_text()
-    cryptography_openssl_match = re.match(
-        r"^OpenSSL\s+(\d+\.\d+\.\d+)\b",
-        cryptography_openssl_text,
-    )
-    if cryptography_openssl_match is None:
-        raise RuntimeError(
-            f"Could not identify cryptography OpenSSL backend version: "
-            f"{cryptography_openssl_text!r}"
-        )
-    cryptography_openssl_version = cryptography_openssl_match.group(1)
+    cryptography_openssl_version = _cryptography_openssl_version()
     if cryptography_openssl_version != EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION:
         raise RuntimeError(
             f"Unexpected cryptography OpenSSL backend version: "
