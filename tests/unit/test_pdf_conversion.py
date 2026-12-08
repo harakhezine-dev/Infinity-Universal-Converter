@@ -17,6 +17,9 @@ from app.core.errors import ConversionError
 from app.engines.base import ConversionRequest
 from app.engines.builtin import create_default_engine_registry
 from app.engines.pdf import PdfConversionEngine
+from app.engines.pdf import conversion as pdf_conversion
+from app.security.errors import FileSizeLimitError
+from app.security.path_validator import PathValidator
 from app.services.conversion_service import ConversionService
 
 
@@ -306,3 +309,37 @@ def test_default_registry_registers_pdf_tools():
     assert registry.find("pdf", "zip").engine_id == "pypdf-pdfium"
     assert registry.find("pdf", "pdf").engine_id == "pypdf-pdfium"
     assert registry.find("png", "pdf").engine_id == "pypdf-pdfium"
+
+
+
+def test_pdf_source_page_count_limit_is_enforced(tmp_path, monkeypatch):
+    source = tmp_path / "too-many-pages.pdf"
+    make_pdf(source, pages=2)
+    monkeypatch.setattr(pdf_conversion, "MAX_PDF_PAGES", 1)
+
+    with pytest.raises(ConversionError, match="page processing limit"):
+        run_engine(source, tmp_path / "out.pdf", operation="extract")
+
+
+def test_oversized_pdf_is_rejected_by_service_before_pdf_parser(tmp_path):
+    source = tmp_path / "oversized.pdf"
+    output = tmp_path / "rendered.zip"
+    make_pdf(source, pages=1)
+    assert source.stat().st_size > 32
+
+    service = ConversionService(
+        create_default_engine_registry(),
+        path_validator=PathValidator(max_input_bytes=32),
+    )
+    with pytest.raises(FileSizeLimitError):
+        service.convert(
+            ConversionRequest(
+                source,
+                output,
+                options={"operation": "render", "dpi": 72},
+            )
+        )
+
+    assert source.is_file()
+    assert not output.exists()
+    assert not list(tmp_path.glob(".infinity-converter-*"))
