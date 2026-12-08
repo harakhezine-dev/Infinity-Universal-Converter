@@ -17,6 +17,7 @@ if ($matches.Count -ne 1) { throw "Expected exactly one $QtLibraryName in the on
 $target = $matches[0].FullName
 $tempRoot = [Environment]::GetEnvironmentVariable("RUNNER_TEMP")
 if ([string]::IsNullOrWhiteSpace($tempRoot)) { $tempRoot = [Environment]::GetEnvironmentVariable("TEMP") }
+if ([string]::IsNullOrWhiteSpace($tempRoot)) { throw "No safe temporary directory is available for the Qt replacement test." }
 $temp = Join-Path $tempRoot ("IUC-Qt-Replacement-" + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $temp -Force | Out-Null
 $backup = Join-Path $temp $QtLibraryName
@@ -24,6 +25,69 @@ $marker = [Text.Encoding]::ASCII.GetBytes("IUC-LGPL-REPLACEMENT-SMOKE-" + [Guid]
 $process = $null
 $originalHash = $null
 $replacementHash = $null
+$restoreError = $null
+
+function Wait-ForProcessExit {
+    param([System.Diagnostics.Process]$Process, [int]$TimeoutSeconds = 30)
+
+    if ($null -eq $Process) { return }
+    try {
+        if (-not $Process.HasExited) {
+            Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue
+        }
+        if (-not $Process.WaitForExit($TimeoutSeconds * 1000)) {
+            throw "IUC process $($Process.Id) did not exit within $TimeoutSeconds seconds."
+        }
+        $Process.Refresh()
+        if (-not $Process.HasExited) {
+            throw "IUC process $($Process.Id) still holds runtime files after termination."
+        }
+    }
+    catch {
+        if ($_.Exception.Message -like "IUC process*") { throw }
+        # The process may already have exited between the state check and wait.
+        try {
+            $Process.Refresh()
+            if (-not $Process.HasExited) { throw }
+        }
+        catch {
+            throw "Could not confirm IUC process termination: $($_.Exception.Message)"
+        }
+    }
+}
+
+function Restore-OriginalQtLibrary {
+    param(
+        [string]$BackupPath,
+        [string]$TargetPath,
+        [int]$Attempts = 20
+    )
+
+    if (-not (Test-Path -LiteralPath $BackupPath -PathType Leaf)) {
+        throw "The original Qt library backup is missing; refusing to continue."
+    }
+    $lastError = $null
+    for ($attempt = 1; $attempt -le $Attempts; $attempt++) {
+        try {
+            # Prove that no process still has the target open with an exclusive
+            # handle before replacing it. This avoids a race after Stop-Process.
+            $probe = [IO.File]::Open(
+                $TargetPath,
+                [IO.FileMode]::Open,
+                [IO.FileAccess]::ReadWrite,
+                [IO.FileShare]::None
+            )
+            $probe.Dispose()
+            Copy-Item -LiteralPath $BackupPath -Destination $TargetPath -Force
+            return
+        }
+        catch {
+            $lastError = $_
+            Start-Sleep -Milliseconds ([Math]::Min(250 * $attempt, 2000))
+        }
+    }
+    throw "Could not restore the original Qt library after $Attempts attempts: $($lastError.Exception.Message)"
+}
 
 try {
     $running = @(Get-Process -Name "IUC" -ErrorAction SilentlyContinue)
@@ -57,14 +121,15 @@ try {
     Write-Host "Modified Qt DLL was loaded successfully from the writable application directory."
 }
 finally {
-    if ($null -ne $process -and -not $process.HasExited) {
-        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+    if ($null -ne $process) {
+        Wait-ForProcessExit -Process $process -TimeoutSeconds 30
     }
-    if (Test-Path -LiteralPath $backup -PathType Leaf) {
-        Copy-Item -LiteralPath $backup -Destination $target -Force
+    if ($null -ne $originalHash -and (Test-Path -LiteralPath $backup -PathType Leaf)) {
+        Restore-OriginalQtLibrary -BackupPath $backup -TargetPath $target
     }
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
 }
+
 if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $originalHash) {
     throw "Original Qt library was not restored byte-for-byte after the replacement smoke test."
 }
