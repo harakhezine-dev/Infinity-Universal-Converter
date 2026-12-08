@@ -60,7 +60,7 @@ def test_qt_replacement_smoke_waits_for_exit_and_preserves_backup():
     assert "Restore-OriginalQtLibrary" in source
     assert "FileShare]::None" in source
     assert "original backup retained" in source
-    assert "Process cleanup could not confirm process exit" in source
+    assert "Qt replacement cleanup could not confirm process exit" in source
 
 
 def test_signing_is_limited_to_tagged_release_environment():
