@@ -304,15 +304,42 @@ verified component inventory, functioning LGPL replacement/relinking path,
 matching corresponding-source delivery and qualified legal approval. Gate 4
 must not be marked complete while any of those conditions remains open.
 
+### Latest Gate 4 hosted Windows packaging validation
+
+- Windows Packaging run #618 completed successfully on Windows Server 2022
+  for exact Gate 4 head
+  `cf4ccec362c92b2e7e98f22920deda8e2d1586b5e02e8994f196d7ff91c280a3`.
+- The run built Tesseract 5.5.5, generated the Qt LGPLv3 corresponding-source
+  ZIP, build/runtime CycloneDX SBOMs, PyInstaller one-folder runtime, complete
+  runtime SHA-256 manifest and NSIS installer.
+- Hosted smoke tests installed, launched and exercised conversions, then
+  uninstalled the application while preserving user data.
+- The temporary artifact is a 612,120,928-byte Actions artifact. The
+  connector's single-artifact download limit is 512 MiB, so this artifact
+  could not be retrieved for independent archive-content inspection. Gate 5
+  adds focused, smaller licensing-evidence and Qt-source artifacts.
+- The run's Qt inventory is a filename-based screening report, not a verified
+  module-to-license map. No Windows 10/11 client replacement/relinking test
+  or independent legal review has been completed. No public release asset
+  has been published.
+
 ## Gate 5 — supply chain, signing and release integrity
 
-- [ ] Pin GitHub Actions by immutable commit SHA and review Dependabot updates.
-- [ ] Build Windows artifacts only on supported Windows runners.
-- [ ] Audit Python and native dependencies; generate runtime and build SBOMs.
-- [ ] Verify all downloaded engine artifacts against pinned hashes and verify
-      the final installation tree after packaging.
-- [ ] Scan the complete installer and unpacked runtime with supported malware
-      and native-binary analysis tools; review PyInstaller warnings.
+- [x] Pin all current GitHub Actions references by immutable 40-character
+      commit SHA. Add `scripts/audit_workflow_action_pins.py` and CI tests
+      that fail on tags, branches, short SHAs or mutable Docker tags.
+- [x] Build Windows artifacts on the explicit `windows-2022` hosted runner.
+- [x] Generate build-environment and runtime CycloneDX SBOMs and run strict
+      pip-audit checks in hosted CI.
+- [x] Verify pinned Tesseract/model/font payload hashes and verify the
+      complete frozen runtime file set and SHA-256 manifest after install.
+- [ ] Verify the complete NSIS installer, portable ZIP, source ZIP, SBOMs,
+      notices and Qt corresponding-source archive by independently
+      downloading and inspecting the focused validation artifacts.
+- [ ] Scan the complete installer and unpacked runtime with Microsoft
+      Defender and an independent malware/native-binary scanner; review and
+      disposition all PyInstaller warnings. The Defender step is now wired
+      into the Windows workflow but awaits a successful run.
 - [ ] Obtain an approved Authenticode code-signing identity and protect the
       signing key in a managed secret/HSM service. Never put certificates or
       passwords in the repository.
