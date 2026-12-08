@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feature/windows-packaging]
   pull_request:
-    branches: [main, feature/architecture-extension, feature/windows-packaging]
+    branches: [main, feature/architecture-extension, feature/windows-packaging, feature/ui-workspace-experience]
   workflow_dispatch:
 
 permissions:
