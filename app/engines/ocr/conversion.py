@@ -320,7 +320,7 @@ class OCRConversionEngine(BaseConversionEngine):
         except ConversionError:
             raise
         except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
-            raise ConversionError("OCR image dimensions exceed the safe limit") from exc
+            raise ConversionError("OCR image dimensions exceed the safe decoding limit") from exc
         except (UnidentifiedImageError, OSError, ValueError, SyntaxError, EOFError) as exc:
             raise ConversionError("OCR input is not a valid supported image") from exc
 
