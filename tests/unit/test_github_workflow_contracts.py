@@ -109,3 +109,12 @@ def test_defender_custom_scan_does_not_require_realtime_protection():
     assert "-or -not $status.RealTimeProtectionEnabled" not in source
     assert "real_time_protection_enabled = $realTimeProtectionEnabled" in source
     assert "Start-MpScan -ScanType CustomScan" in source
+
+
+def test_third_party_notice_matches_static_cryptography_openssl_runtime():
+    notice = (ROOT / "docs" / "third-party-notices.md").read_text(encoding="utf-8")
+
+    assert "cryptography's OpenSSL 4.1.1" in notice
+    assert "statically links OpenSSL 4.1.1" in notice
+    assert "does not ship a separate libcrypto/libssl DLL pair" in notice
+    assert "cryptography's OpenSSL 3.5.9 DLL pair" not in notice
