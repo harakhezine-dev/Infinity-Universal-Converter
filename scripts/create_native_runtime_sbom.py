@@ -25,11 +25,51 @@ def _sha256(path: Path) -> str:
 def _candidate(relative: str) -> tuple[str, str, str]:
     folded = relative.casefold()
     name = Path(relative).name.casefold()
+
+    # Classify known runtime files before directory-based Qt/PySide matching:
+    # PyInstaller places some Microsoft runtime DLLs inside PySide/Shiboken
+    # directories, but their actual owner is Microsoft, not Qt.
     if name == "iuc.exe":
         return (
             "IUC application plus PyInstaller bootloader",
             "Proprietary application; PyInstaller bootloader exception applies",
             "manual-review-required",
+        )
+    if name.startswith(("api-ms-win-", "ext-ms-win-")):
+        return (
+            "Microsoft Windows API-set forwarder",
+            "Microsoft Windows system/API-set component; verify exact source and redistribution scope",
+            "microsoft-system-component-review-required",
+        )
+    if name.startswith(("libcrypto-3", "libssl-3")):
+        return (
+            "OpenSSL shared runtime",
+            "Apache-2.0; verify exact OpenSSL binary version and matching upstream license text",
+            "openssl-version-and-license-review-required",
+        )
+    if name == "libffi-8.dll":
+        return (
+            "libffi shared runtime",
+            "MIT; reconcile with the exact Python distribution license bundle",
+            "python-distribution-license-review-required",
+        )
+    if name in {"python3.dll", "python312.dll"}:
+        return (
+            "CPython runtime",
+            "Python Software Foundation License 2.0 and applicable Microsoft Distributable Code terms",
+            "python-runtime-license-review-required",
+        )
+    if name == "sqlite3.dll":
+        return (
+            "SQLite runtime",
+            "Public Domain; verify exact runtime provenance and recorded version",
+            "public-domain-provenance-review-required",
+        )
+    if name == "ucrtbase.dll" or name.startswith(("vcruntime", "msvcp")):
+        return (
+            "Microsoft Visual C++ runtime",
+            "Microsoft Distributable Code / applicable Microsoft redistributable terms",
+            "microsoft-redistributable-review-required",
         )
     if name.startswith("qt6") or "\\qt\\plugins\\" in folded or "/qt/plugins/" in folded:
         return (
@@ -74,7 +114,6 @@ def _candidate(relative: str) -> tuple[str, str, str]:
         "No automatic license conclusion",
         "unmapped",
     )
-
 
 def create_native_sbom(
     manifest_path: Path,
