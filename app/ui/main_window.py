@@ -42,6 +42,7 @@ from app.ui.ocr_panel import OCRToolsPanel
 from app.ui.history_panel import JobHistoryPanel
 from app.ui.command_palette import CommandPalette, PaletteCommand
 from app.ui.theme import AnimatedProgressBar, AnimatedTabWidget, apply_theme
+from app.ui.license_dialog import LicenseDialog
 
 _TRANSLATIONS = {
     "my": {
@@ -361,12 +362,34 @@ class MainWindow(QMainWindow):
         self._workspace_shortcuts: dict[str, QShortcut] = {}
         self._configure_tab_accessibility()
         self._install_workspace_shortcuts()
+
+        help_menu = self.menuBar().addMenu(
+            "Help" if self.settings.language == "en" else "အကူအညီ"
+        )
+        self.open_licenses_action = help_menu.addAction(
+            "Open Source Licenses"
+            if self.settings.language == "en"
+            else "Open Source Licenses နှင့် အသိပေးချက်များ"
+        )
+        self.open_licenses_action.triggered.connect(self._show_license_dialog)
+
         self.statusBar().showMessage(self._labels["ready"])
+        self.statusBar().showMessage(
+            "Qt / PySide6 LGPLv3 • Help > Open Source Licenses"
+            if self.settings.language == "en"
+            else "Qt / PySide6 ကို LGPLv3 ဖြင့် အသုံးပြုထားသည် • Help > Open Source Licenses",
+            30000,
+        )
         if application is not None and application.property("iucBundledFontLoadError"):
             self.statusBar().showMessage(self._labels["font_warning"], 30000)
         self._sync_option_visibility()
         self._update_empty_state()
         self._update_queue_controls()
+
+    def _show_license_dialog(self) -> None:
+        """Show the proprietary application license and third-party notices."""
+        dialog = LicenseDialog(self)
+        dialog.exec()
 
     def _on_theme_changed(self, _index: int) -> None:
         theme = str(self.theme_combo.currentData() or "system")
