@@ -25,6 +25,7 @@ jobs:
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
+      IUC_SOURCE_COMMIT: ${{ github.sha }}
 
     steps:
       - name: Checkout source
