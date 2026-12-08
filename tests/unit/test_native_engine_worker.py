@@ -74,3 +74,85 @@ def test_worker_termination_kills_the_child_process_tree():
         if process.is_alive():
             process.terminate()
             process.join(5)
+
+
+
+class _FakeQueue:
+    def close(self):
+        pass
+
+    def join_thread(self):
+        pass
+
+
+class _FakeProcess:
+    pid = 987654321
+
+    def __init__(self, *args, **kwargs):
+        self.alive = False
+
+    def start(self):
+        self.alive = True
+
+    def is_alive(self):
+        return self.alive
+
+    def terminate(self):
+        self.alive = False
+
+    def join(self, timeout=None):
+        pass
+
+
+class _FakeContext:
+    def Queue(self, maxsize=1):
+        return _FakeQueue()
+
+    def Event(self):
+        class Event:
+            def set(self):
+                pass
+        return Event()
+
+    def Process(self, *args, **kwargs):
+        self.process = _FakeProcess()
+        return self.process
+
+
+def test_native_worker_wall_timeout_terminates_process(monkeypatch, tmp_path):
+    import app.workers.native_engine as worker
+
+    context = _FakeContext()
+    monkeypatch.setattr(worker.multiprocessing, "get_context", lambda method: context)
+    monkeypatch.setattr(worker.os, "killpg", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
+    ticks = iter((10.0, 12.0))
+    monkeypatch.setattr(worker.time, "monotonic", lambda: next(ticks, 12.0))
+
+    with pytest.raises(ConversionError, match="exceeded 1 seconds"):
+        run_engine_isolated(
+            "python-text",
+            ConversionRequest(tmp_path / "source.txt", tmp_path / "output.md"),
+            timeout_seconds=1,
+        )
+
+    assert not context.process.is_alive()
+
+
+def test_native_worker_cancellation_terminates_process(monkeypatch, tmp_path):
+    import app.workers.native_engine as worker
+
+    context = _FakeContext()
+    monkeypatch.setattr(worker.multiprocessing, "get_context", lambda method: context)
+    monkeypatch.setattr(worker.os, "killpg", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
+
+    def cancel():
+        raise RuntimeError("cancel requested")
+
+    with pytest.raises(RuntimeError, match="cancel requested"):
+        run_engine_isolated(
+            "python-text",
+            ConversionRequest(tmp_path / "source.txt", tmp_path / "output.md"),
+            cancellation_check=cancel,
+        )
+
+    assert not context.process.is_alive()
