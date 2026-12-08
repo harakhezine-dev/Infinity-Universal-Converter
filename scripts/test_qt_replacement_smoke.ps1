@@ -1,0 +1,75 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateScript({ Test-Path -LiteralPath $_ -PathType Container })]
+    [string]$InstallDirectory,
+    [string]$QtLibraryName = "Qt6Core.dll"
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+$root = (Resolve-Path -LiteralPath $InstallDirectory).Path
+$exe = Join-Path $root "IUC.exe"
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Installed IUC.exe was not found." }
+
+$matches = @(Get-ChildItem -LiteralPath $root -Filter $QtLibraryName -File -Recurse)
+if ($matches.Count -ne 1) { throw "Expected exactly one $QtLibraryName in the one-folder install; found $($matches.Count)." }
+$target = $matches[0].FullName
+$tempRoot = [Environment]::GetEnvironmentVariable("RUNNER_TEMP")
+if ([string]::IsNullOrWhiteSpace($tempRoot)) { $tempRoot = [Environment]::GetEnvironmentVariable("TEMP") }
+$temp = Join-Path $tempRoot ("IUC-Qt-Replacement-" + [Guid]::NewGuid().ToString("N"))
+New-Item -ItemType Directory -Path $temp -Force | Out-Null
+$backup = Join-Path $temp $QtLibraryName
+$marker = [Text.Encoding]::ASCII.GetBytes("IUC-LGPL-REPLACEMENT-SMOKE-" + [Guid]::NewGuid().ToString("N"))
+$process = $null
+$originalHash = $null
+$replacementHash = $null
+
+try {
+    $running = @(Get-Process -Name "IUC" -ErrorAction SilentlyContinue)
+    if ($running.Count -gt 0) { throw "An IUC process is already running; stop it before testing library replacement." }
+
+    $originalHash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+    Copy-Item -LiteralPath $target -Destination $backup
+    $stream = [IO.File]::Open($target, [IO.FileMode]::Append, [IO.FileAccess]::Write, [IO.FileShare]::None)
+    try {
+        $stream.Write($marker, 0, $marker.Length)
+        $stream.Flush($true)
+    }
+    finally {
+        $stream.Dispose()
+    }
+    $replacementHash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($replacementHash -eq $originalHash) { throw "Replacement test file hash did not change." }
+
+    Write-Host "Launching IUC with modified $QtLibraryName (modified hash $replacementHash)..."
+    $process = Start-Process -FilePath $exe -PassThru
+    Start-Sleep -Seconds 12
+    $process.Refresh()
+    if ($process.HasExited) { throw "IUC exited after the modified Qt library was installed (exit $($process.ExitCode))." }
+
+    $loadedModules = @($process.Modules | Where-Object { $_.ModuleName -ieq $QtLibraryName })
+    if ($loadedModules.Count -ne 1) { throw "The modified Qt library was not visible in the running IUC process module list." }
+    $loadedPath = [IO.Path]::GetFullPath($loadedModules[0].FileName)
+    if (-not [string]::Equals($loadedPath, [IO.Path]::GetFullPath($target), [StringComparison]::OrdinalIgnoreCase)) {
+        throw "IUC loaded a Qt library from an unexpected path: $loadedPath"
+    }
+    Write-Host "Modified Qt DLL was loaded successfully from the writable application directory."
+}
+finally {
+    if ($null -ne $process -and -not $process.HasExited) {
+        Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+    }
+    if (Test-Path -LiteralPath $backup -PathType Leaf) {
+        Copy-Item -LiteralPath $backup -Destination $target -Force
+    }
+    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+}
+if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $originalHash) {
+    throw "Original Qt library was not restored byte-for-byte after the replacement smoke test."
+}
+Write-Host "Qt replacement smoke test passed and original library hash was restored."
+
+# This test changes a non-loaded PE overlay and verifies Windows loads the
+# replacement DLL. It is not a Qt source rebuild or a full modified-ABI relink
+# test; real Windows 10/11 client evidence is still required.
