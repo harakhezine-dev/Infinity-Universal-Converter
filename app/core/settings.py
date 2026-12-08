@@ -31,6 +31,7 @@ class AppSettings:
     remember_recent_files: bool = True
     output_directory: str | None = None
     job_history_limit: int = 2000
+    job_history_retention_days: int = 0
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "AppSettings":
@@ -42,6 +43,7 @@ class AppSettings:
         output_directory = raw.get("output_directory")
         schema_version = raw.get("schema_version", SETTINGS_SCHEMA_VERSION)
         job_history_limit = raw.get("job_history_limit", 2000)
+        job_history_retention_days = raw.get("job_history_retention_days", 0)
 
         if not isinstance(language, str) or language not in SUPPORTED_LANGUAGES:
             raise SettingsError(f"Unsupported language setting: {language!r}")
@@ -66,6 +68,14 @@ class AppSettings:
                 "job_history_limit must be an integer between 100 and 10000"
             )
         if (
+            isinstance(job_history_retention_days, bool)
+            or not isinstance(job_history_retention_days, int)
+            or not 0 <= job_history_retention_days <= 3650
+        ):
+            raise SettingsError(
+                "job_history_retention_days must be an integer between 0 and 3650"
+            )
+        if (
             isinstance(schema_version, bool)
             or not isinstance(schema_version, int)
             or schema_version != SETTINGS_SCHEMA_VERSION
@@ -83,6 +93,7 @@ class AppSettings:
             remember_recent_files=remember_recent,
             output_directory=output_directory,
             job_history_limit=job_history_limit,
+            job_history_retention_days=job_history_retention_days,
         )
 
 
