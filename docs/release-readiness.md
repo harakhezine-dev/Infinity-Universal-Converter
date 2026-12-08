@@ -266,22 +266,43 @@ frozen-bundle tests. Known lossy behavior is disclosed before conversion.
 
 ## Gate 4 — licensing and redistribution
 
-- [ ] The project owner selects and adds the root application LICENSE.
-- [ ] Select the Qt/PySide6 distribution path (LGPLv3/GPLv3 compliance or
-      commercial license) and document the evidence for that choice.
-- [ ] Review the exact Qt modules, DLLs, plugins, PySide/Shiboken components,
-      PDFium, Python wheels, LibreOffice, Tesseract, Leptonica, traineddata,
-      fonts, icons and all transitive native components in the final bundle.
-- [ ] Include required license texts, copyright notices, source-offer or
-      relinking materials where required, and any additional redistribution
-      conditions.
-- [ ] Verify that bundled fonts and OCR models permit the intended redistribution.
-- [ ] Have the final redistribution inventory reviewed by a qualified legal
-      reviewer before public binary distribution.
+### Selected licensing model
 
-**Acceptance:** the release has a chosen application license and a reviewed,
-version-specific third-party compliance package. An SBOM or copied notice
-file alone is not legal clearance.
+- [x] Select a Proprietary Application License for original IUC application
+      code and materials, with an explicit carve-out preserving all mandatory
+      third-party license rights.
+- [x] Select LGPL-3.0-only for eligible PySide6-Essentials 6.12.1,
+      Shiboken6 6.12.1 and Qt 6.12.1 modules. Do not assume GPL-only Qt
+      modules are covered by this selection.
+- [x] Add the root application LICENSE and selected Qt LGPL notice.
+- [x] Add a Qt LGPLv3 corresponding-source offer and a separate
+      checksum-pinned source-bundle builder.
+- [ ] Generate and review the exact final Qt DLL, plugin, PySide extension
+      and Shiboken binary inventory; map each binary/module to its license.
+- [ ] Confirm that no GPL-only Qt module is present in the runtime bundle,
+      unless that component is separately resolved.
+- [ ] Complete Windows 10/11 client modified-library replacement/relinking
+      acceptance. Verify the modified Qt library is actually loaded, IUC
+      starts, core UI works, and installer/repair does not silently restore
+      or reject it. Record OS build and before/after SHA-256 hashes.
+- [ ] Publish the exact Qt/PySide/Shiboken corresponding-source ZIP as an
+      asset in the same official release as each matching IUC binary, and
+      retain it for the applicable LGPLv3 period.
+- [ ] Review all exact Qt, PDFium, Python-wheel, Tesseract, Leptonica,
+      traineddata, font, icon and transitive native redistribution terms.
+- [ ] Obtain qualified independent legal review of the version-specific
+      licensing package and applicable jurisdiction before public binary
+      distribution.
+
+The build audit must keep redistribution_cleared=false and
+legal_review_required=true until the external release blockers are completed.
+An SBOM, copied notice file, selected license option or green CI run alone
+does not establish legal clearance.
+
+**Acceptance:** the exact binary package has a selected application license,
+verified component inventory, functioning LGPL replacement/relinking path,
+matching corresponding-source delivery and qualified legal approval. Gate 4
+must not be marked complete while any of those conditions remains open.
 
 ## Gate 5 — supply chain, signing and release integrity
 
