@@ -182,6 +182,13 @@ empty PATH and the app/Tesseract network egress blocked. Clean-machine Windows
 Ghostscript, models or fonts are separately required remains Gate 6 evidence.
 
 
+### Latest Gate 2 hosted validation
+
+- PR #4 exact head: \`f5da6fd03e8fd8072d008674389cc8a3723217882b696d5283dfad4008a032c2\`.
+- [Ubuntu + Windows CI — run #356](https://github.com/harakhezine-dev/Infinity-Universal-Converter/actions/runs/47972373071): Ubuntu **430 passed, 14 skipped**; Windows **433 passed, 11 skipped**. Compilation, whitespace checks, OCR reference-corpus diagnostics and strict Python dependency audits passed; no known Python dependency vulnerabilities were reported.
+- [Windows x64 packaging — run #600](https://github.com/harakhezine-dev/Infinity-Universal-Converter/actions/runs/47972373068): passed on the same PR #4 head. Tesseract runtime build, OCR fixture generation, license preparation, SBOM/audits, PyInstaller bundle, runtime file manifest, NSIS installer, offline install/launch/conversion/uninstall smoke tests and user-data preservation all passed.
+- The run uploaded a temporary Windows validation artifact. This verifies the hosted Windows Server 2022 build path, not Windows 10/11 clean-client acceptance, Authenticode signing, malware clearance, legal redistribution approval or public release authorization.
+
 ## Gate 3 — complete conversion workflows and persistence
 
 - [x] Implement bounded offline text operations with Python standard library:
