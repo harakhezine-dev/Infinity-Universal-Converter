@@ -29,6 +29,7 @@ $pfxPath = Join-Path $temp "signing.pfx"
 $storePath = "Cert:\CurrentUser\My\$expectedThumbprint"
 $imported = $false
 $password = $null
+$previewCert = $null
 if (Test-Path -LiteralPath $storePath) {
     throw "The configured signing certificate is already present in the runner certificate store. Use a clean ephemeral runner/store; refusing to risk removing a pre-existing identity."
 }
@@ -52,9 +53,18 @@ try {
     [Array]::Clear($pfxBytes, 0, $pfxBytes.Length)
 
     $password = ConvertTo-SecureString $env:IUC_SIGNING_CERT_PASSWORD -AsPlainText -Force
+    $previewCert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new(
+        $pfxPath,
+        $env:IUC_SIGNING_CERT_PASSWORD,
+        [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet
+    )
+    if ($previewCert.Thumbprint -ne $expectedThumbprint) {
+        throw "The PFX certificate identity does not match the configured thumbprint."
+    }
     $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation "Cert:\CurrentUser\My" -Password $password -Exportable:$false
     if ($null -eq $cert) { throw "Signing certificate import failed." }
     $imported = $true
+    $storePath = "Cert:\CurrentUser\My\$($cert.Thumbprint)"
     if ($cert.Thumbprint -ne $expectedThumbprint) { throw "Imported signing certificate does not match the configured thumbprint." }
     $now = Get-Date
     if ($cert.NotBefore -gt $now -or $cert.NotAfter -le $now) { throw "The Authenticode certificate is not currently valid." }
@@ -130,6 +140,7 @@ try {
     Write-Host "Successfully signed and verified $($results.Count) native binaries/installer files."
 }
 finally {
+    if ($null -ne $previewCert) { $previewCert.Dispose() }
     if ($null -ne $password) { $password.Dispose() }
     if ($imported -and (Test-Path -LiteralPath $storePath)) { Remove-Item -LiteralPath $storePath -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
