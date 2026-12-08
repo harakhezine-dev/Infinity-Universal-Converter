@@ -281,10 +281,18 @@ frozen-bundle tests. Known lossy behavior is disclosed before conversion.
       and Shiboken binary inventory; map each binary/module to its license.
 - [ ] Confirm that no GPL-only Qt module is present in the runtime bundle,
       unless that component is separately resolved.
+- [x] Add a hosted Windows packaging smoke test that replaces the installed
+      Qt6Core.dll with a byte-different PE overlay variant, launches IUC,
+      confirms the modified DLL is loaded from the writable application
+      directory, and restores the original file byte-for-byte. This is
+      replaceability smoke coverage only; it is not a modified Qt source build
+      or ABI-level functional relinking test.
 - [ ] Complete Windows 10/11 client modified-library replacement/relinking
-      acceptance. Verify the modified Qt library is actually loaded, IUC
-      starts, core UI works, and installer/repair does not silently restore
-      or reject it. Record OS build and before/after SHA-256 hashes.
+      acceptance using a compatible modified Qt build. Verify the modified
+      library is actually loaded, IUC starts, key UI/conversion workflows work,
+      installer/repair does not restore/reject it, and record OS build plus
+      before/after SHA-256 hashes. Hosted Windows Server testing is not a
+      substitute for supported client devices.
 - [ ] Publish the exact Qt/PySide/Shiboken corresponding-source ZIP as an
       asset in the same official release as each matching IUC binary, and
       retain it for the applicable LGPLv3 period.
@@ -306,26 +314,82 @@ must not be marked complete while any of those conditions remains open.
 
 ## Gate 5 — supply chain, signing and release integrity
 
-- [ ] Pin GitHub Actions by immutable commit SHA and review Dependabot updates.
-- [ ] Build Windows artifacts only on supported Windows runners.
-- [ ] Audit Python and native dependencies; generate runtime and build SBOMs.
-- [ ] Verify all downloaded engine artifacts against pinned hashes and verify
-      the final installation tree after packaging.
-- [ ] Scan the complete installer and unpacked runtime with supported malware
-      and native-binary analysis tools; review PyInstaller warnings.
-- [ ] Obtain an approved Authenticode code-signing identity and protect the
-      signing key in a managed secret/HSM service. Never put certificates or
-      passwords in the repository.
-- [ ] Sign the EXE, installer and relevant binaries; verify signatures and
-      timestamping in CI.
-- [ ] Generate SHA-256 checksums and a release manifest tied to the exact commit.
-- [ ] Enable main-branch rules requiring pull requests, required CI checks and
-      review; prohibit direct release from unreviewed feature branches.
-- [ ] Prepare source ZIP, installer, portable ZIP, SBOM, notices, user guide,
-      release notes and recovery/uninstall instructions.
+### Implemented in the Gate 5 branch
 
-**Acceptance:** every public binary is traceable to the reviewed commit, carries
-a valid verified signature, and has a complete integrity/compliance manifest.
+- [x] Confirmed CI and Windows packaging Actions are pinned to immutable
+      commit SHAs; existing Dependabot configuration checks pip and GitHub
+      Actions weekly.
+- [x] Keep Windows packaging on the hosted Windows Server 2022 runner and
+      run the general test matrix on Ubuntu and Windows.
+- [x] Generate a resolved-artifact pip report and a build-specific hash lock
+      that records SHA-256 for downloaded Python wheels/archives, plus a
+      CycloneDX build-artifact SBOM and commit-bound provenance record.
+- [x] Generate a native-runtime CycloneDX SBOM and a per-file CSV license
+      review inventory using the same final runtime manifest hashes.
+- [x] Retain the exact runtime file-set SHA-256 manifest and verify the
+      installed file set during Windows installer smoke tests.
+- [x] Add native import inspection using Visual Studio dumpbin; unresolved
+      imports are recorded as manual-review release blockers, not silently
+      classified as Windows system components.
+- [x] Add Microsoft Defender custom-scan automation for the unpacked runtime,
+      installer and portable archive. CI must show a completed scan report
+      before the scan item can be accepted.
+- [x] Add a fail-closed Authenticode helper that checks certificate validity
+      and Code Signing EKU, signs native PE files/installer using SHA-256,
+      applies RFC3161 timestamping and verifies resulting signatures.
+- [x] Add a release manifest generator binding the exact source SHA, installer,
+      portable archive, source archive and Qt LGPL corresponding-source asset
+      to SHA-256 checksums.
+- [x] Split the large Qt source bundle into a separate Actions artifact so its
+      download does not exceed GitHub artifact download-size limits.
+- [x] Add the Qt LGPL source archive to the intended tagged release payload;
+      the bundle must be durable in the published release, not just an
+      expiring Actions artifact.
+- [ ] Complete the latest Gate 5 Ubuntu/Windows CI and Windows packaging run;
+      review every generated SBOM, provenance report, native dependency
+      report, Defender scan result, installer and SHA-256 manifest.
+- [ ] Obtain and configure an approved public Authenticode certificate.
+      Use a managed HSM/remote signing service where available. The PFX helper
+      is an implementation fallback and does not itself establish HSM-backed
+      key custody.
+- [ ] Run tagged-release signing with protected environment secrets and
+      verify all runtime PE files and the NSIS installer have valid
+      Authenticode signatures and trusted timestamps.
+- [ ] Reconcile every unresolved native DLL import and every unclassified
+      native binary against its owner and distribution license; a generated
+      SBOM or filename heuristic is not a legal conclusion.
+- [ ] Configure main-branch protection/rulesets to require PR review, required
+      Ubuntu/Windows checks, no force-push and no direct release from feature
+      branches. The inspected repository rulesets list was empty; this setting
+      requires owner/admin configuration in GitHub.
+- [ ] Publish a draft release only after the exact commit's tests, signing,
+      native scans, checksum manifest, Qt corresponding-source asset and
+      independent legal approval all pass. Manually publish only after owner
+      approval.
+- [ ] Prepare and review user guide, release notes, installation/upgrade,
+      recovery/uninstall instructions, SBOMs, notices and signed checksums.
+
+### External prerequisites
+
+- An Authenticode certificate and protected signing identity are external
+  inputs. Store certificate material only as protected GitHub Environment
+  secrets/managed signing-service credentials; never commit it.
+- Set the repository/environment variables IUC_SIGNING_CERT_THUMBPRINT and
+  IUC_TIMESTAMP_SERVER, and protected secrets IUC_SIGNING_CERT_PFX_BASE64 and
+  IUC_SIGNING_CERT_PASSWORD only after an approved identity is obtained.
+- The draft-release workflow is designed to require the explicit
+  IUC_LEGAL_REVIEW_APPROVED=true variable and a review-record URL. Do not set
+  these until a qualified independent reviewer has approved the exact
+  version-specific redistribution package.
+- GitHub Actions artifacts expire; the official release asset is the durable
+  corresponding-source copy for the matching binary release.
+
+**Acceptance:** every public binary is traceable to the reviewed commit,
+carries valid verified signatures and trusted timestamps, has complete
+hash/SBOM/native dependency/malware evidence, includes the matching Qt
+corresponding-source asset, and is released only after independent legal
+approval and owner authorization. A successful hosted build alone is not
+release clearance.
 
 ## Gate 6 — clean-machine and offline acceptance
 
