@@ -268,13 +268,9 @@ jobs:
         run: |
           $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $scanTargets = @(
-            "dist/IUC",
-            "dist/IUC-Setup-$version.exe",
-            "dist/IUC-Portable-$version.zip",
-            "dist/IUC-Source-$version.zip",
-            "dist/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip"
-          )
+          # A single custom scan of dist covers the one-folder runtime,
+          # installer, portable ZIP, project source ZIP and Qt source ZIP.
+          $scanTargets = @("dist")
           if ($env:GITHUB_REF.StartsWith("refs/tags/v")) {
             ./scripts/scan_windows_package.ps1 -ScanPath $scanTargets -ReportPath "build/windows/microsoft-defender-scan.json" -RequireAvailable
           } else {
