@@ -7,7 +7,6 @@ workspace and removed when the process exits.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -274,7 +273,6 @@ def evaluate_corpus(
                     "psm": case["psm"],
                     "timeout_seconds": case["timeout_seconds"],
                     "image_bytes": case["image_bytes"],
-                    "image_sha256": hashlib.sha256(case["image"].read_bytes()).hexdigest(),
                     "character_error_rate": metrics["character_error_rate"],
                     "word_error_rate": metrics["word_error_rate"],
                     "expected_characters": expected_characters,
@@ -330,7 +328,9 @@ def evaluate_corpus(
             "source_images_uploaded": False,
             "ground_truth_uploaded": False,
             "recognized_text_in_report": False,
-            "recognized_text_saved_to_disk": False,
+            "recognized_text_saved_in_report": False,
+            "recognized_text_saved_in_private_temp": True,
+            "recognized_text_persisted": False,
             "source_files_modified": False,
         },
         "acceptance_note": (
