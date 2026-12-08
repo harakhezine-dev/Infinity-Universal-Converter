@@ -186,9 +186,11 @@ class OCRConversionEngine(BaseConversionEngine):
             or getattr(before, "st_file_attributes", 0) & reparse_flag
         ):
             raise ConversionError("OCR input must be a regular, non-link image file")
-        if before.st_size <= 0 or before.st_size > self.max_input_bytes:
+        if before.st_size <= 0:
+            raise ConversionError("OCR input must not be empty")
+        if before.st_size > self.max_input_bytes:
             raise ConversionError(
-                f"OCR input must be between 1 byte and {self.max_input_bytes // (1024 * 1024)} MiB"
+                f"OCR input exceeds the configured size limit of {self.max_input_bytes} bytes"
             )
 
         source_flags = (
