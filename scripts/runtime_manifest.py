@@ -41,6 +41,16 @@ def _walk_regular_files(root: Path) -> dict[str, Path]:
     return files
 
 
+def _is_packaged_license_notice(relative: str) -> bool:
+    """Recognize PyInstaller data paths in both legacy and v6+ onedir layouts."""
+    parts = PurePosixPath(relative).parts
+    return (
+        len(parts) >= 2 and parts[0] == "_licenses"
+    ) or (
+        len(parts) >= 3 and parts[0] == "_internal" and parts[1] == "_licenses"
+    )
+
+
 def _hash_file(path: Path) -> tuple[int, str]:
     digest = hashlib.sha256()
     total = 0
@@ -77,7 +87,7 @@ def create_manifest(root: Path) -> Path:
         entries.append({"path": relative, "size_bytes": size, "sha256": digest})
         if path.suffix.casefold() in NATIVE_SUFFIXES:
             native_files.append(relative)
-        if relative.startswith("_licenses/") and size:
+        if _is_packaged_license_notice(relative) and size:
             license_files.append(relative)
     if not native_files:
         raise RuntimeError("Frozen runtime contains no inventoried native binaries")
@@ -150,7 +160,7 @@ def verify_manifest(root: Path) -> dict[str, Any]:
             raise RuntimeError(f"Installed runtime integrity check failed: {relative}")
         if path.suffix.casefold() in NATIVE_SUFFIXES:
             native_files.append(relative)
-        if relative.startswith("_licenses/") and size:
+        if _is_packaged_license_notice(relative) and size:
             license_files.append(relative)
     if manifest.get("file_count") != len(entries) or manifest.get("native_file_count") != len(native_files) or set(manifest.get("native_files", [])) != set(native_files) or set(manifest.get("license_notice_files", [])) != set(license_files) or not native_files or not license_files:
         raise RuntimeError("Runtime native-binary or license inventory is inconsistent")
