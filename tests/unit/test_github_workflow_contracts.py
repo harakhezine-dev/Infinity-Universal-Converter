@@ -71,3 +71,25 @@ def test_signing_is_limited_to_tagged_release_environment():
     assert "validation" in source
     assert source.count("if: startsWith(github.ref, 'refs/tags/v')") >= 2
     assert "IUC_SIGNING_CERT_PFX_BASE64" in source
+
+
+def test_native_dependency_audit_resolves_only_present_windows_system_dlls():
+    script = ROOT / "scripts" / "inspect_native_dependencies.ps1"
+    source = script.read_text(encoding="utf-8")
+
+    assert "$systemDirectory = [Environment]::SystemDirectory" in source
+    assert '"icuuc.dll"' in source
+    assert '"d3d12.dll"' in source
+    assert "Test-Path -LiteralPath (Join-Path $systemDirectory $dependency)" in source
+
+
+def test_runtime_license_inventory_pins_openssl_and_records_sqlite():
+    script = ROOT / "scripts" / "prepare_windows_package.py"
+    source = script.read_text(encoding="utf-8")
+
+    assert 'EXPECTED_OPENSSL_VERSION = "3.0.16"' in source
+    assert "ssl.OPENSSL_VERSION" in source
+    assert "OpenSSL/LICENSE.txt" in source
+    assert "sqlite3.sqlite_version" in source
+    assert "SQLite/PUBLIC-DOMAIN-NOTICE.txt" in source
+    assert '"qt_license_mode": "LGPL-3.0-only"' in source
