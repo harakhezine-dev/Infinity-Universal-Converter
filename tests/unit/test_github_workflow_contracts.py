@@ -96,3 +96,13 @@ def test_runtime_license_inventory_pins_openssl_and_records_sqlite():
     assert "sqlite3.sqlite_version" in source
     assert "SQLite/PUBLIC-DOMAIN-NOTICE.txt" in source
     assert '"qt_license_mode": "LGPL-3.0-only"' in source
+
+
+def test_defender_custom_scan_does_not_require_realtime_protection():
+    script = ROOT / "scripts" / "scan_windows_package.ps1"
+    source = script.read_text(encoding="utf-8")
+
+    assert "if (-not $status.AMServiceEnabled -or -not $status.AntivirusEnabled)" in source
+    assert "-or -not $status.RealTimeProtectionEnabled" not in source
+    assert "real_time_protection_enabled = $realTimeProtectionEnabled" in source
+    assert "Start-MpScan -ScanType CustomScan" in source
