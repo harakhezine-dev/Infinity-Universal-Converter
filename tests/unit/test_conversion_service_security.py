@@ -489,7 +489,7 @@ def test_staging_cleanup_failure_after_publish_keeps_success_and_logs_recovery_p
     assert destination.read_text(encoding="utf-8") == "committed content"
     assert result.output_path == destination.resolve()
     assert "Output staging directory cleanup failed" in caplog.text
-    assert "manual cleanup" in caplog.text.lower()
+    assert "remove the path manually" in caplog.text.lower()
     leftovers = list(tmp_path.glob(".infinity-converter-*"))
     assert len(leftovers) == 1
     monkeypatch.undo()
