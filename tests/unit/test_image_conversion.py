@@ -1,6 +1,8 @@
 """Regression tests for the built-in Pillow raster image converter."""
 
 from pathlib import Path
+import struct
+import zlib
 
 import pytest
 
@@ -287,3 +289,26 @@ def test_cancel_check_after_encoding_removes_partial_output(tmp_path):
         )
 
     assert not output.exists()
+
+
+
+def _write_png_header_only(path: Path, width: int, height: int) -> None:
+    """Write a PNG IHDR sufficient for Pillow to detect decompression bombs."""
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    chunk = b"IHDR" + header
+    path.write_bytes(
+        b"\\x89PNG\\r\\n\\x1a\\n"
+        + struct.pack(">I", len(header))
+        + chunk
+        + struct.pack(">I", zlib.crc32(chunk) & 0xFFFFFFFF)
+    )
+
+
+def test_engine_rejects_pillow_decompression_bomb_before_decode(tmp_path):
+    source = tmp_path / "decompression-bomb.png"
+    _write_png_header_only(source, width=10_000, height=10_000)
+
+    with pytest.raises(ConversionError, match="safe decoding limit"):
+        ImageConversionEngine().convert(ConversionRequest(source, tmp_path / "out.png"))
+
+    assert not (tmp_path / "out.png").exists()
