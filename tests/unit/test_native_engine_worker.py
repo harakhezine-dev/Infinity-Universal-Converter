@@ -105,6 +105,17 @@ class _FakeProcess:
         pass
 
 
+class _FakeJob:
+    def __init__(self, process, memory_limit_bytes):
+        self.process = process
+
+    def terminate(self):
+        self.process.terminate()
+
+    def close(self):
+        pass
+
+
 class _FakeContext:
     def Queue(self, maxsize=1):
         return _FakeQueue()
@@ -125,6 +136,7 @@ def test_native_worker_wall_timeout_terminates_process(monkeypatch, tmp_path):
 
     context = _FakeContext()
     monkeypatch.setattr(worker.multiprocessing, "get_context", lambda method: context)
+    monkeypatch.setattr(worker, "_WindowsWorkerJob", _FakeJob)
     if os.name != "nt":
         monkeypatch.setattr(worker.os, "killpg", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
     ticks = iter((10.0, 12.0))
@@ -145,6 +157,7 @@ def test_native_worker_cancellation_terminates_process(monkeypatch, tmp_path):
 
     context = _FakeContext()
     monkeypatch.setattr(worker.multiprocessing, "get_context", lambda method: context)
+    monkeypatch.setattr(worker, "_WindowsWorkerJob", _FakeJob)
     if os.name != "nt":
         monkeypatch.setattr(worker.os, "killpg", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
 
