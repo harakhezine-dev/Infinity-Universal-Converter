@@ -237,6 +237,40 @@ jobs:
           }
           $lines | Set-Content -LiteralPath "dist/SHA256SUMS.txt" -Encoding ascii
 
+      - name: Create commit-bound release integrity manifest
+        shell: pwsh
+        env:
+          IUC_LEGAL_REVIEW_APPROVED: ${{ vars.IUC_LEGAL_REVIEW_APPROVED }}
+          IUC_LEGAL_REVIEW_RECORD_URL: ${{ vars.IUC_LEGAL_REVIEW_RECORD_URL }}
+          IUC_NATIVE_LICENSE_MAPPING_VERIFIED: ${{ vars.IUC_NATIVE_LICENSE_MAPPING_VERIFIED }}
+          IUC_NATIVE_LICENSE_MAPPING_RECORD_URL: ${{ vars.IUC_NATIVE_LICENSE_MAPPING_RECORD_URL }}
+          IUC_QT_RELINK_TEST_APPROVED: ${{ vars.IUC_QT_RELINK_TEST_APPROVED }}
+          IUC_QT_RELINK_TEST_RECORD_URL: ${{ vars.IUC_QT_RELINK_TEST_RECORD_URL }}
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $releaseArgs = @(
+            "--dist-dir", "dist",
+            "--version", $version,
+            "--source-commit", $env:GITHUB_SHA,
+            "--defender-report", "build/windows/microsoft-defender-scan.json",
+            "--native-dependency-report", "build/windows/native-dependencies.json"
+          )
+          if (Test-Path "build/windows/signing-attestation.json" -PathType Leaf) {
+            $releaseArgs += @("--signing-attestation", "build/windows/signing-attestation.json")
+          }
+          if ($env:IUC_LEGAL_REVIEW_APPROVED -eq "true") {
+            $releaseArgs += @("--legal-review-approved", "--legal-review-record-url", $env:IUC_LEGAL_REVIEW_RECORD_URL)
+          }
+          if ($env:IUC_NATIVE_LICENSE_MAPPING_VERIFIED -eq "true") {
+            $releaseArgs += @("--native-license-mapping-verified", "--native-license-mapping-record-url", $env:IUC_NATIVE_LICENSE_MAPPING_RECORD_URL)
+          }
+          if ($env:IUC_QT_RELINK_TEST_APPROVED -eq "true") {
+            $releaseArgs += @("--qt-relink-test-approved", "--qt-relink-test-record-url", $env:IUC_QT_RELINK_TEST_RECORD_URL)
+          }
+          python scripts/create_release_manifest.py @releaseArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Scan application and release packages with Microsoft Defender
         shell: pwsh
         run: |
@@ -254,13 +288,6 @@ jobs:
             $releaseArgs += @("--signing-attestation", "build/windows/signing-attestation.json")
           }
           python scripts/create_release_manifest.py @releaseArgs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Scan application and release packages with Microsoft Defender
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: |
-          ./scripts/scan_windows_package.ps1 -ScanPath @("dist/IUC", "dist/IUC-Setup-$version.exe", "dist/IUC-Portable-$version.zip", "dist/IUC-Source-$version.zip") -ReportPath "build/windows/microsoft-defender-scan.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Qt LGPL source asset separately
