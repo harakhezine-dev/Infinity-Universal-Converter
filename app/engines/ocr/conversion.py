@@ -1,15 +1,17 @@
 """Offline image OCR using the application-bundled Tesseract runtime."""
 from __future__ import annotations
 
+import logging
 import os
 import stat
 import subprocess
 import tempfile
 import time
 import warnings
+from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from app.core.errors import ConversionError, OutputExistsError
 from app.engines.base import (
@@ -19,6 +21,49 @@ from app.engines.base import (
 )
 from app.engines.ocr.runtime import TesseractRuntime
 from app.jobs.errors import JobCancelledError
+
+_LOGGER = logging.getLogger("infinity_converter")
+
+
+@contextmanager
+def _temporary_ocr_workspace() -> Iterator[Path]:
+    """Use a private OCR workspace and diagnose cleanup failures."""
+    temporary = tempfile.TemporaryDirectory(prefix="iuc-ocr-")
+    workspace = Path(temporary.name)
+    try:
+        yield workspace
+    except BaseException as operation_error:
+        try:
+            temporary.cleanup()
+        except OSError as cleanup_error:
+            message = (
+                "OCR temporary workspace cleanup failed at "
+                f"'{workspace}': {cleanup_error}. Temporary OCR data may remain; "
+                "inspect the application log and remove it after confirming OCR is no longer running."
+            )
+            operation_error.add_note(message)
+            _LOGGER.error(
+                "%s",
+                message,
+                exc_info=(type(cleanup_error), cleanup_error, cleanup_error.__traceback__),
+            )
+        raise
+    else:
+        try:
+            temporary.cleanup()
+        except OSError as cleanup_error:
+            _LOGGER.error(
+                "OCR temporary workspace cleanup failed at '%s': %s. "
+                "Temporary OCR data may remain; inspect the application log.",
+                workspace,
+                cleanup_error,
+                exc_info=(
+                    type(cleanup_error),
+                    cleanup_error,
+                    cleanup_error.__traceback__,
+                ),
+            )
+
 
 SUPPORTED_OCR_INPUT_FORMATS = frozenset(
     {"bmp", "jpg", "jpeg", "png", "tif", "tiff", "webp"}
@@ -499,8 +544,7 @@ class OCRConversionEngine(BaseConversionEngine):
             raise OutputExistsError("OCR output file already exists")
 
         try:
-            with tempfile.TemporaryDirectory(prefix="iuc-ocr-") as temporary:
-                workspace = Path(temporary)
+            with _temporary_ocr_workspace() as workspace:
                 private_input = workspace / ("source" + request.input_path.suffix.lower())
                 self._copy_private_input(
                     request.input_path,
