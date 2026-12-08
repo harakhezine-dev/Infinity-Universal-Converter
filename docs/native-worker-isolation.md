@@ -1,6 +1,6 @@
 # Native engine worker-process isolation
 
-**Scope:** IUC 3.0.0 Gate 3  
+**Scope:** IUC 3.0.0 Gate 3
 **Status:** implementation added; platform CI and clean-machine acceptance required.
 
 ## Execution boundary
