@@ -21,16 +21,16 @@ jobs:
       - name: Checkout exact tagged commit
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: \${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
       - name: Download build and Qt source artifacts
         shell: pwsh
         env:
-          GH_TOKEN: \${{ github.token }}
-          GH_REPO: \${{ github.repository }}
-          RUN_ID: \${{ github.event.workflow_run.id }}
-          SOURCE_SHA: \${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           $mainDir = Join-Path $env:RUNNER_TEMP "IUC-Windows-Build"
           $qtDir = Join-Path $env:RUNNER_TEMP "IUC-Qt-Source"
@@ -45,16 +45,16 @@ jobs:
       - name: Enforce legal and technical release gates
         shell: pwsh
         env:
-          IUC_LEGAL_REVIEW_APPROVED: \${{ vars.IUC_LEGAL_REVIEW_APPROVED }}
-          IUC_LEGAL_REVIEW_RECORD_URL: \${{ vars.IUC_LEGAL_REVIEW_RECORD_URL }}
-          IUC_NATIVE_LICENSE_MAPPING_VERIFIED: \${{ vars.IUC_NATIVE_LICENSE_MAPPING_VERIFIED }}
-          IUC_NATIVE_LICENSE_MAPPING_RECORD_URL: \${{ vars.IUC_NATIVE_LICENSE_MAPPING_RECORD_URL }}
-          IUC_QT_RELINK_TEST_APPROVED: \${{ vars.IUC_QT_RELINK_TEST_APPROVED }}
-          IUC_QT_RELINK_TEST_RECORD_URL: \${{ vars.IUC_QT_RELINK_TEST_RECORD_URL }}
-          IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED: \${{ vars.IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED }}
-          IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL: \${{ vars.IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL }}
-          SOURCE_SHA: \${{ github.event.workflow_run.head_sha }}
-          RELEASE_TAG: \${{ github.event.workflow_run.head_branch }}
+          IUC_LEGAL_REVIEW_APPROVED: ${{ vars.IUC_LEGAL_REVIEW_APPROVED }}
+          IUC_LEGAL_REVIEW_RECORD_URL: ${{ vars.IUC_LEGAL_REVIEW_RECORD_URL }}
+          IUC_NATIVE_LICENSE_MAPPING_VERIFIED: ${{ vars.IUC_NATIVE_LICENSE_MAPPING_VERIFIED }}
+          IUC_NATIVE_LICENSE_MAPPING_RECORD_URL: ${{ vars.IUC_NATIVE_LICENSE_MAPPING_RECORD_URL }}
+          IUC_QT_RELINK_TEST_APPROVED: ${{ vars.IUC_QT_RELINK_TEST_APPROVED }}
+          IUC_QT_RELINK_TEST_RECORD_URL: ${{ vars.IUC_QT_RELINK_TEST_RECORD_URL }}
+          IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED: ${{ vars.IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED }}
+          IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL: ${{ vars.IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
         run: |
           $checks = @(
             [pscustomobject]@{ Approved = $env:IUC_LEGAL_REVIEW_APPROVED; RecordUrl = $env:IUC_LEGAL_REVIEW_RECORD_URL; Label = "independent legal review" },
@@ -155,9 +155,9 @@ jobs:
       - name: Create GitHub Draft Release only
         shell: pwsh
         env:
-          GH_TOKEN: \${{ github.token }}
-          GH_REPO: \${{ github.repository }}
-          RELEASE_TAG: \${{ github.event.workflow_run.head_branch }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
         run: |
           gh release view $env:RELEASE_TAG --repo $env:GH_REPO 2>$null
           if ($LASTEXITCODE -eq 0) { throw "Release already exists; refusing to modify or publish it." }
