@@ -68,18 +68,18 @@ def prepare_licensing_package(
     # component-specific notices after installation through Help.
     installer_license = (
         app_target.read_text(encoding="utf-8")
-        + "\\n\\n"
+        + "\n\n"
         + "=" * 72
-        + "\\nQT / PYSIDE6 LGPL-3.0-ONLY LICENSE\\n"
+        + "\nQT / PYSIDE6 LGPL-3.0-ONLY LICENSE\n"
         + "=" * 72
-        + "\\n\\n"
+        + "\n\n"
         + qt_target.read_text(encoding="utf-8")
-        + "\\n\\n"
+        + "\n\n"
         + source_offer_target.read_text(encoding="utf-8")
     )
     installer_license_path = license_dir / "Application" / "INSTALL-LICENSE.txt"
     installer_license_path.write_text(
-        installer_license, encoding="utf-8", newline="\\n"
+        installer_license, encoding="utf-8", newline="\n"
     )
 
     for package_name, display_name in DISTRIBUTIONS.items():
