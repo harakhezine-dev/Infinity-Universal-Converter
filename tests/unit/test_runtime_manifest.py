@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,6 +11,11 @@ from scripts.runtime_manifest import (
     create_manifest,
     verify_manifest,
 )
+
+
+@pytest.fixture(autouse=True)
+def _provide_runtime_source_commit(monkeypatch):
+    monkeypatch.setenv("IUC_SOURCE_COMMIT", "a" * 40)
 
 
 def _runtime_tree(root, *, pyinstaller_internal=False):
@@ -54,13 +60,18 @@ def test_runtime_manifest_prefers_build_source_commit_over_github_sha(tmp_path, 
     assert saved["source_commit"] == source_commit
 
 
-def test_runtime_manifest_uses_git_head_when_environment_values_are_invalid(tmp_path, monkeypatch):
+def test_runtime_manifest_uses_git_head_when_environment_values_are_invalid(monkeypatch):
     from scripts.runtime_manifest import _source_commit
 
+    expected_commit = "fedcba9876543210fedcba9876543210fedcba98"
     monkeypatch.setenv("IUC_SOURCE_COMMIT", "local")
     monkeypatch.setenv("GITHUB_SHA", "0123456789abcdef")
-    assert len(_source_commit()) == 40
-    assert all(char in "0123456789abcdef" for char in _source_commit())
+    monkeypatch.setattr(
+        "scripts.runtime_manifest.subprocess.run",
+        lambda *args, **kwargs: SimpleNamespace(stdout=expected_commit + "\\n"),
+    )
+
+    assert _source_commit() == expected_commit
 
 
 def test_runtime_manifest_inventories_pyinstaller_v6_internal_licenses(tmp_path):
