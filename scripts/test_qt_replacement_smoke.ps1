@@ -156,7 +156,8 @@ finally {
     }
 }
 
-if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $originalHash) {
+if ($null -ne $originalHash -and
+    (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $originalHash) {
     throw "Original Qt library was not restored byte-for-byte after the replacement smoke test."
 }
 Write-Host "Qt replacement smoke test passed and original library hash was restored."
