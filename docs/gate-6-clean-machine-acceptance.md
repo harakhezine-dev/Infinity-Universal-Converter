@@ -1,13 +1,13 @@
 # Gate 6 — clean-machine and offline acceptance runbook
 
-**Status:** preparation only. Gate 6 has not passed. This runbook must be executed against the exact signed release candidate after Gate 4 and Gate 5 external blockers are closed.
+**Status:** preparation only. Gate 6 has not passed. This runbook must be executed against the exact reviewed release candidate (signed or explicitly unsigned) after Gate 4 and Gate 5 external blockers are closed.
 
 ## Entry criteria
 
-Do not use the current unsigned Actions validation artifact as a release candidate. Gate 6 execution requires:
+Do not use an unreviewed Actions validation artifact as a release candidate. Gate 6 execution requires:
 
 - Gate 4 exact Qt/PySide/Shiboken and native dependency license mapping, GPL-only module resolution, compatible modified-Qt client relinking evidence and independent legal approval.
-- Gate 5 valid Authenticode signatures with trusted timestamps for the installer and required native PE files; completed Defender scan, native import review, source/provenance/SBOM review, exact checksum manifest and protected release environment.
+- Gate 5 completed Defender scan, native import review, source/provenance/SBOM review, exact checksum manifest and protected release environment. Authenticode signing is optional; the candidate must clearly record whether it is signed or unsigned.
 - A versioned installer, portable package, project source archive and matching Qt LGPL corresponding-source archive built from the same reviewed source commit.
 - Two disposable clean x64 test environments: Windows 11 and a supported Windows 10 build with documented applicable security-servicing coverage. Never use a primary production workstation or real railway/customer data.
 
@@ -19,7 +19,7 @@ A successful hosted Windows Server 2022 job is not a substitute for either clien
 2. Verify every SHA-256 value before copying the candidate to the test machine.
 3. Confirm all artifacts identify the same version and source commit.
 4. Record the installer and Qt source archive hashes in the evidence record.
-5. Verify Authenticode status and trusted timestamp before installation. Stop on any mismatch or unsigned binary.
+5. Record Authenticode status before installation. If signed, verify the publisher and trusted timestamp; stop on any invalid signature. If unsigned, record the unsigned status and acknowledge that Windows may display Unknown Publisher or SmartScreen reputation warnings. Verify the SHA-256 checksum regardless.
 
 ## 2. Prepare genuinely clean machines
 
@@ -94,7 +94,7 @@ Create one evidence package per OS containing:
 - Preflight JSON and completed manual test matrix.
 - OS edition/build/architecture and test-machine/snapshot identifier.
 - Exact installer, portable/source/Qt-source hashes and source commit.
-- Authenticode verification output and Defender report references.
+- Authenticode status (valid signed or unsigned), signature/timestamp verification output when signed, and Defender report references.
 - Test corpus version and fixture hashes (no sensitive document contents).
 - Per-operation results, OCR metrics, screenshots where useful, defects and severity.
 - Upgrade/uninstall/data-preservation results and final runtime-manifest verification.
@@ -104,6 +104,6 @@ The evidence must be retained in a controlled private location. Publish only non
 
 ## Acceptance decision
 
-Gate 6 passes only when the exact signed candidate completes the full documented suite on Windows 11 and the explicitly supported Windows 10 target, with networking disconnected before first launch, no separately installed converter engines, no unresolved critical/high defects and verified preservation of user data.
+Gate 6 passes only when the exact reviewed candidate (signed or explicitly unsigned) completes the full documented suite on Windows 11 and the explicitly supported Windows 10 target, with networking disconnected before first launch, no separately installed converter engines, no unresolved critical/high defects, disclosed signing status and verified preservation of user data.
 
 A preflight pass, a hosted CI pass, or one successful conversion is not Gate 6 acceptance. Any defect requires a focused fix, a new exact-commit build and rerunning all affected prior gates plus the relevant Gate 6 regression suite.
