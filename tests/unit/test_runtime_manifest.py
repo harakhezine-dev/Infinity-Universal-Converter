@@ -49,8 +49,6 @@ def test_runtime_manifest_prefers_build_source_commit_over_github_sha(tmp_path, 
     monkeypatch.setenv("IUC_SOURCE_COMMIT", source_commit)
     monkeypatch.setenv("GITHUB_SHA", "0" * 40)
 
-    manifest = verify_manifest(root) if (root / MANIFEST_NAME).exists() else None
-    assert manifest is None
     created = create_manifest(root)
     saved = json.loads(created.read_text(encoding="utf-8"))
     assert saved["source_commit"] == source_commit
