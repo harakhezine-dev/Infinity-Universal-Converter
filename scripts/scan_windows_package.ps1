@@ -82,10 +82,10 @@ function Wait-ForDefenderScanCompletion {
 
         foreach ($event in $startEvents) {
             $message = [string]$event.Message
-            if ($message -notmatch "(?i)Custom Scan") { continue }
             if ($message.IndexOf($TargetPath, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
-            if ($message -notmatch "(?im)Scan ID:\s*(\{?[0-9A-F-]{36}\}?)") { continue }
-            $candidateId = $Matches[1].Trim("{}")
+            if ($message -notmatch "(?im)Scan ID:\s*(.+)$") { continue }
+            $candidateId = $Matches[1].Trim().Trim("{}")
+            if ([string]::IsNullOrWhiteSpace($candidateId)) { continue }
             if (-not $scanId) {
                 $scanId = $candidateId
                 $scanStartEvent = $event
@@ -177,12 +177,27 @@ try {
             $_.InitialDetectionTime.ToUniversalTime() -ge $started.ToUniversalTime()
         }
     )
+    $detectionEvents = @(
+        Get-WinEvent -FilterHashtable @{
+            LogName = $eventLog
+            Id = 1006, 1116
+            StartTime = $started
+        } -ErrorAction Stop |
+        ForEach-Object {
+            [ordered]@{
+                event_id = $_.Id
+                event_record_id = $_.RecordId
+                detection_time_utc = $_.TimeCreated.ToUniversalTime().ToString("o")
+                message = [string]$_.Message
+            }
+        }
+    )
 } catch {
     Write-ScanReport -Status "failed" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -ScanEvents $completedScans -FailureReason "Defender scan lifecycle did not complete cleanly: $($_.Exception.Message)"
     return
 }
 
-if ($detections.Count -gt 0) {
+if ($detections.Count -gt 0 -or $detectionEvents.Count -gt 0) {
     $summary = @(
         $detections | ForEach-Object {
             [ordered]@{
@@ -193,7 +208,11 @@ if ($detections.Count -gt 0) {
             }
         }
     )
-    Write-ScanReport -Status "detections-found" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -Detections $summary -ScanEvents $completedScans -FailureReason "One or more new detections were reported."
+    Write-ScanReport -Status "detections-found" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -Detections @($summary) -ScanEvents $completedScans -FailureReason "One or more new detections were reported."
+    if ($detectionEvents.Count -gt 0) {
+        Write-Host "Defender detection event evidence:"
+        $detectionEvents | ConvertTo-Json -Depth 5 | Write-Host
+    }
     throw "Microsoft Defender reported one or more detections in the IUC package."
 }
 
