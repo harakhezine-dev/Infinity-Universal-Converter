@@ -68,15 +68,19 @@ def calculate_ocr_metrics(expected: str, actual: str) -> dict[str, float | int]:
     actual_text = normalize_ocr_metric_text(actual)
     expected_words = expected_text.split()
     actual_words = actual_text.split()
+    character_distance = _sequence_edit_distance(expected_text, actual_text)
+    word_distance = _sequence_edit_distance(expected_words, actual_words)
     return {
         "character_error_rate": _error_rate(
-            _sequence_edit_distance(expected_text, actual_text),
+            character_distance,
             len(expected_text),
         ),
         "word_error_rate": _error_rate(
-            _sequence_edit_distance(expected_words, actual_words),
+            word_distance,
             len(expected_words),
         ),
+        "character_edit_distance": character_distance,
+        "word_edit_distance": word_distance,
         "expected_characters": len(expected_text),
         "recognized_characters": len(actual_text),
         "expected_words": len(expected_words),

@@ -16,13 +16,26 @@ from pathlib import Path
 from app.diagnostics.ocr_quality import calculate_ocr_metrics
 
 
-def _create_two_page_scan_pdf(image_path: Path, output_path: Path) -> None:
-    """Create a genuine two-page image-only PDF from one deterministic scan."""
+def _create_two_page_scan_pdf(
+    image_path: Path,
+    output_path: Path,
+    second_image_path: Path | None = None,
+) -> None:
+    """Create a two-page image-only PDF from two source scans.
+
+    The optional second image preserves backward compatibility for callers that
+    only need a minimal two-page fixture. Acceptance diagnostics pass distinct
+    pages so page-order and per-page OCR behavior can be measured independently.
+    """
     from PIL import Image
 
     with Image.open(image_path) as source_image:
         first_page = source_image.convert("RGB")
-    second_page = first_page.copy()
+    if second_image_path is None:
+        second_page = first_page.copy()
+    else:
+        with Image.open(second_image_path) as source_image:
+            second_page = source_image.convert("RGB")
     try:
         first_page.save(
             output_path,
@@ -674,14 +687,37 @@ xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
                 "characters": len(myanmar_pdf_text),
             }
 
-            # Render two copies of the same Pyidaungsu page into a genuine
-            # two-page image-only PDF, then exercise PDF OCR page sequencing
-            # and searchable text extraction in the frozen application.
+            # Exercise multipage scanned-PDF OCR with two distinct synthetic
+            # Myanmar documents so page sequence is distinguishable. This remains
+            # deterministic regression evidence, not real-document acceptance.
+            myanmar_cases = [
+                case for case in reference_manifest.get("cases", [])
+                if case.get("language") == "mya"
+            ]
+            if len(myanmar_cases) < 2:
+                raise RuntimeError(
+                    "The Pyidaungsu corpus requires at least two Myanmar-only cases "
+                    "for multipage OCR regression"
+                )
+            first_page_case, second_page_case = myanmar_cases[:2]
             scanned_pdf = folder / "myanmar-scan.pdf"
             _create_two_page_scan_pdf(
-                reference_root / first_reference["image"],
+                reference_root / first_page_case["image"],
                 scanned_pdf,
+                reference_root / second_page_case["image"],
             )
+            from pypdf import PdfReader as SourcePdfReader
+            source_scan = SourcePdfReader(scanned_pdf, strict=True)
+            if len(source_scan.pages) != 2:
+                raise RuntimeError("Synthetic scanned PDF did not contain two source pages")
+            source_page_sizes = [
+                (
+                    float(page.mediabox.width),
+                    float(page.mediabox.height),
+                )
+                for page in source_scan.pages
+            ]
+
             searchable_scanned_pdf = folder / "myanmar-pdf-ocr.pdf"
             scanned_result = service.convert(
                 ConversionRequest(
@@ -690,7 +726,7 @@ xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
                     options={
                         "operation": "ocr_pdf",
                         "languages": "mya",
-                        "psm": int(first_reference["psm"]),
+                        "psm": int(first_page_case["psm"]),
                         "dpi": 150,
                         "timeout_seconds": 180,
                     },
@@ -713,15 +749,85 @@ xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
                     "Packaged two-page PDF OCR did not expose Myanmar Unicode text "
                     "on every page"
                 )
+
+            page_cases = [first_page_case, second_page_case]
+            page_reports = []
+            normalized_recognition = []
+            for index, (case, page_text) in enumerate(
+                zip(page_cases, scanned_page_texts),
+                start=1,
+            ):
+                metrics = calculate_ocr_metrics(case["ground_truth"], page_text)
+                expected = normalize_ocr_comparison(case["ground_truth"])
+                actual = normalize_ocr_comparison(page_text)
+                normalized_recognition.append(actual)
+                score = difflib.SequenceMatcher(
+                    None,
+                    expected,
+                    actual,
+                    autojunk=False,
+                ).ratio()
+                output_size = (
+                    float(scanned_reader.pages[index - 1].mediabox.width),
+                    float(scanned_reader.pages[index - 1].mediabox.height),
+                )
+                source_size = source_page_sizes[index - 1]
+                size_matches = all(
+                    abs(left - right) <= 1.0
+                    for left, right in zip(source_size, output_size)
+                )
+                if not size_matches:
+                    raise RuntimeError(
+                        f"Searchable PDF page {index} changed the source page dimensions"
+                    )
+                page_reports.append({
+                    "page": index,
+                    "reference_case": case["id"],
+                    "myanmar_unicode_detected": page_unicode_flags[index - 1],
+                    "character_error_rate": metrics["character_error_rate"],
+                    "word_error_rate": metrics["word_error_rate"],
+                    "normalized_similarity": round(score, 4),
+                    "text_characters": len(page_text),
+                    "source_width_points": round(source_size[0], 2),
+                    "source_height_points": round(source_size[1], 2),
+                    "output_width_points": round(output_size[0], 2),
+                    "output_height_points": round(output_size[1], 2),
+                    "page_dimensions_preserved": size_matches,
+                })
+
+            def page_match_score(expected_case, recognized_text):
+                expected = normalize_ocr_comparison(expected_case["ground_truth"])
+                return difflib.SequenceMatcher(
+                    None,
+                    expected,
+                    recognized_text,
+                    autojunk=False,
+                ).ratio()
+
+            ordered_score = (
+                page_match_score(first_page_case, normalized_recognition[0])
+                + page_match_score(second_page_case, normalized_recognition[1])
+            )
+            reversed_score = (
+                page_match_score(first_page_case, normalized_recognition[1])
+                + page_match_score(second_page_case, normalized_recognition[0])
+            )
+            if ordered_score <= reversed_score:
+                raise RuntimeError(
+                    "Multipage searchable-PDF OCR could not validate the expected "
+                    "page sequence against the two distinct synthetic references"
+                )
             ocr_reference_report["multi_page_pdf_ocr"] = {
+                "synthetic": True,
                 "pages": len(scanned_reader.pages),
                 "source_pages": 2,
                 "output_pages": len(scanned_reader.pages),
                 "pages_with_myanmar_unicode": sum(page_unicode_flags),
                 "page_myanmar_unicode_flags": page_unicode_flags,
-                "page_character_counts": [
-                    len(page_text) for page_text in scanned_page_texts
-                ],
+                "page_reports": page_reports,
+                "ordered_reference_score": round(ordered_score, 4),
+                "reversed_reference_score": round(reversed_score, 4),
+                "page_order_score_margin": round(ordered_score - reversed_score, 4),
             }
             report_path = Path(
                 os.environ.get(

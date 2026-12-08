@@ -6,7 +6,7 @@ import os
 import sqlite3
 import stat
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from threading import RLock
 from typing import Iterator
@@ -59,6 +59,7 @@ class SQLiteJobRepository:
         path: Path | str,
         *,
         max_history_entries: int = _DEFAULT_MAX_HISTORY_ENTRIES,
+        history_retention_days: int = 0,
     ) -> None:
         if (
             isinstance(max_history_entries, bool)
@@ -67,8 +68,16 @@ class SQLiteJobRepository:
         ):
             raise ValueError("max_history_entries must be a positive integer")
 
+        if (
+            isinstance(history_retention_days, bool)
+            or not isinstance(history_retention_days, int)
+            or not 0 <= history_retention_days <= 3650
+        ):
+            raise ValueError("history_retention_days must be between 0 and 3650")
+
         self.path = Path(path).expanduser()
         self.max_history_entries = max_history_entries
+        self.history_retention_days = history_retention_days
         self._lock = RLock()
         self._parent_identity: tuple[int, int] | None = None
         self._database_identity: tuple[int, int] | None = None
@@ -76,6 +85,7 @@ class SQLiteJobRepository:
         self._prepare_database()
         self._initialize_schema()
         self._recover_interrupted_jobs()
+        self._prune_history()
 
     @staticmethod
     def _identity(info: os.stat_result) -> tuple[int, int]:
@@ -351,6 +361,18 @@ class SQLiteJobRepository:
             """,
             (self.max_history_entries,),
         )
+        if self.history_retention_days:
+            cutoff = _serialize_datetime(
+                _utc_now() - timedelta(days=self.history_retention_days)
+            )
+            connection.execute(
+                """
+                DELETE FROM job_history
+                WHERE status IN ('completed', 'failed', 'cancelled')
+                  AND COALESCE(finished_at, created_at) < ?
+                """,
+                (cutoff,),
+            )
 
     def add(self, job: ConversionJob) -> None:
         if not isinstance(job, ConversionJob):
@@ -483,6 +505,38 @@ class SQLiteJobRepository:
             self._begin(connection)
             try:
                 self.max_history_entries = max_entries
+                self._prune(connection)
+                self._commit(connection)
+            except Exception:
+                self._rollback(connection)
+                raise
+
+
+    def set_retention_days(self, retention_days: int) -> None:
+        """Set terminal-record age retention; zero disables age-based pruning."""
+        if (
+            isinstance(retention_days, bool)
+            or not isinstance(retention_days, int)
+            or not 0 <= retention_days <= 3650
+        ):
+            raise ValueError("retention_days must be between 0 and 3650")
+        with self._connection() as connection:
+            self._begin(connection)
+            previous = self.history_retention_days
+            try:
+                self.history_retention_days = retention_days
+                self._prune(connection)
+                self._commit(connection)
+            except Exception:
+                self.history_retention_days = previous
+                self._rollback(connection)
+                raise
+
+    def _prune_history(self) -> None:
+        """Apply configured history limits when the repository is opened."""
+        with self._connection() as connection:
+            self._begin(connection)
+            try:
                 self._prune(connection)
                 self._commit(connection)
             except Exception:

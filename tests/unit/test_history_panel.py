@@ -11,7 +11,8 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 pytest.importorskip("PySide6")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QUrl, Qt
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from app.core.settings import AppSettings
@@ -129,5 +130,155 @@ def test_history_csv_export_never_overwrites_existing_file(
         panel.export_button.click()
         assert target.read_text(encoding="utf-8") == original
         assert panel.status_label.text() == panel._labels["export_exists"]
+    finally:
+        panel.close()
+
+
+
+def test_history_panel_search_and_status_filter_are_independent(qapp, tmp_path):
+    manager = JobManager(InMemoryJobRepository())
+    completed = _add_completed_job(manager, tmp_path)
+    failed = manager.create_job(
+        tmp_path / "failed-source.txt",
+        tmp_path / "failed-output.txt",
+    )
+    manager.start_job(failed.job_id)
+    manager.fail_job(failed.job_id, "synthetic failure marker")
+
+    panel = JobHistoryPanel(AppSettings(language="en"), manager)
+    try:
+        assert panel.table.rowCount() == 2
+
+        panel.search_edit.setText("failed-source")
+        assert panel.table.rowCount() == 1
+        assert panel.table.item(0, 0).data(Qt.ItemDataRole.UserRole) == failed.job_id
+
+        panel.search_edit.clear()
+        failed_index = panel.status_filter.findData(JobStatus.FAILED.value)
+        panel.status_filter.setCurrentIndex(failed_index)
+        assert panel.table.rowCount() == 1
+        assert panel.table.item(0, 0).data(Qt.ItemDataRole.UserRole) == failed.job_id
+
+        panel.status_filter.setCurrentIndex(0)
+        assert panel.table.rowCount() == 2
+        assert _row_for_job(panel, completed.job_id) >= 0
+    finally:
+        panel.close()
+
+
+def test_history_panel_opens_selected_output_and_containing_folder(
+    qapp, tmp_path, monkeypatch
+):
+    manager = JobManager(InMemoryJobRepository())
+    job = _add_completed_job(manager, tmp_path)
+    output = Path(job.output_path)
+    output.write_text("safe output fixture", encoding="utf-8")
+    opened_urls = []
+    monkeypatch.setattr(
+        QDesktopServices,
+        "openUrl",
+        lambda url: opened_urls.append(url.toLocalFile()) or True,
+    )
+
+    panel = JobHistoryPanel(AppSettings(language="en"), manager)
+    try:
+        panel.table.setCurrentCell(_row_for_job(panel, job.job_id), 0)
+        assert panel.open_output_button.isEnabled()
+        assert panel.open_folder_button.isEnabled()
+
+        panel.open_output_button.click()
+        panel.open_folder_button.click()
+
+        expected_output = QUrl.fromLocalFile(str(output.absolute())).toLocalFile()
+        expected_folder = QUrl.fromLocalFile(str(output.parent.absolute())).toLocalFile()
+        assert opened_urls == [expected_output, expected_folder]
+    finally:
+        panel.close()
+
+
+def test_history_panel_never_enables_open_output_for_symlink(
+    qapp, tmp_path
+):
+    manager = JobManager(InMemoryJobRepository())
+    job = _add_completed_job(manager, tmp_path)
+    target = tmp_path / "external.txt"
+    target.write_text("do not open through history", encoding="utf-8")
+    output = Path(job.output_path)
+    try:
+        output.symlink_to(target)
+    except (OSError, NotImplementedError):
+        pytest.skip("Symlink creation is unavailable")
+
+    panel = JobHistoryPanel(AppSettings(language="en"), manager)
+    try:
+        panel.table.setCurrentCell(_row_for_job(panel, job.job_id), 0)
+        assert not panel.open_output_button.isEnabled()
+    finally:
+        panel.close()
+
+
+def test_history_panel_saves_age_retention_setting_and_prunes_terminal_records(
+    qapp, tmp_path
+):
+    from dataclasses import replace
+    from datetime import datetime, timedelta, timezone
+
+    repository = InMemoryJobRepository()
+    manager = JobManager(repository)
+    old = _add_completed_job(manager, tmp_path)
+    old_time = datetime.now(timezone.utc) - timedelta(days=90)
+    repository.update(
+        replace(
+            manager.get_job(old.job_id),
+            created_at=old_time,
+            started_at=old_time + timedelta(seconds=1),
+            finished_at=old_time + timedelta(seconds=2),
+        )
+    )
+    settings = AppSettings(language="en")
+    panel = JobHistoryPanel(settings, manager)
+    try:
+        panel.retention_days_spin.setValue(30)
+        panel.save_retention_days_button.click()
+
+        assert settings.job_history_retention_days == 30
+        with pytest.raises(JobNotFoundError):
+            manager.get_job(old.job_id)
+        assert panel.status_label.text() == panel._labels["saved_days"]
+
+        panel.retention_days_spin.setValue(0)
+        panel.save_retention_days_button.click()
+        assert settings.job_history_retention_days == 0
+    finally:
+        panel.close()
+
+
+
+def test_history_panel_rejects_output_under_symlinked_parent(
+    qapp, tmp_path
+):
+    from dataclasses import replace
+
+    real_folder = tmp_path / "real-output"
+    real_folder.mkdir()
+    linked_folder = tmp_path / "linked-output"
+    try:
+        linked_folder.symlink_to(real_folder, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("Directory symlink creation is unavailable")
+
+    manager = JobManager(InMemoryJobRepository())
+    job = _add_completed_job(manager, tmp_path)
+    output = linked_folder / "result.md"
+    (real_folder / "result.md").write_text("do not open through a linked parent", encoding="utf-8")
+    manager._repository.update(
+        replace(manager.get_job(job.job_id), output_path=output)
+    )
+
+    panel = JobHistoryPanel(AppSettings(language="en"), manager)
+    try:
+        panel.table.setCurrentCell(_row_for_job(panel, job.job_id), 0)
+        assert not panel.open_output_button.isEnabled()
+        assert not panel.open_folder_button.isEnabled()
     finally:
         panel.close()

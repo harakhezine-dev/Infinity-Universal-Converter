@@ -20,17 +20,24 @@ from app.diagnostics.package_smoke import (
 
 def test_package_smoke_scan_fixture_is_a_real_two_page_image_pdf(tmp_path):
     image_path = tmp_path / "scan.png"
+    second_image_path = tmp_path / "scan-second.png"
     output_path = tmp_path / "two-page-scan.pdf"
     with Image.new("RGB", (320, 240), color="white") as image:
         image.save(image_path, format="PNG")
+    with Image.new("RGB", (240, 320), color="black") as image:
+        image.save(second_image_path, format="PNG")
 
-    _create_two_page_scan_pdf(image_path, output_path)
+    _create_two_page_scan_pdf(image_path, output_path, second_image_path)
 
     reader = PdfReader(output_path, strict=True)
     try:
         assert len(reader.pages) == 2
-        assert all(float(page.mediabox.width) > 0 for page in reader.pages)
-        assert all(float(page.mediabox.height) > 0 for page in reader.pages)
+        page_sizes = [
+            (float(page.mediabox.width), float(page.mediabox.height))
+            for page in reader.pages
+        ]
+        assert page_sizes[0][0] > page_sizes[0][1]
+        assert page_sizes[1][1] > page_sizes[1][0]
         assert all("/Resources" in page for page in reader.pages)
     finally:
         reader.close()

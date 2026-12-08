@@ -1,5 +1,5 @@
 # Supported format and operation matrix
-**Matrix ID:** IUC-SCOPE-3.0.0 / revision 1.0.1
+**Matrix ID:** IUC-SCOPE-3.0.0 / revision 1.0.2
 **Application version:** 3.0.0
 **Last reviewed:** 2026-12-08
 **Status:** implementation scope; not a production-release approval
@@ -131,7 +131,7 @@ legacy DOC/XLS/PPT and ODT/ODS/ODP. These must not be presented as convertible.
 | Cancellation | Cancellation is cooperative at engine/service checkpoints; OCR subprocesses can be terminated. A running Pillow/native decode or encode call may not stop until it returns to a checkpoint |
 | Partial results | A failed or cancelled conversion must not publish its staged partial output; already completed independent files in a batch remain completed |
 | Crash recovery | Running history records are marked failed on the next application start; jobs are not automatically resumed or replayed |
-| History | Local SQLite metadata only; default retention 2,000 records, configurable from 100 to 10,000 records; no age-based retention, search/filter or output-open action in 3.0.0 |
+| History | Local SQLite metadata only; record-count retention defaults to 2,000 and is configurable from 100 to 10,000. Optional age retention is disabled by default (0) and can be set from 1 to 3,650 days; it prunes terminal records only. Local text search and status filtering do not modify stored records. Output/file-location opening is user-triggered and rejects symlink/reparse-point components in the selected output path. CSV export remains metadata-only; document contents, OCR text and conversion options are not exported. |
 | Settings | Local UTF-8 JSON; settings file maximum 1 MiB |
 | Network | Conversion engines run locally; no runtime cloud conversion, telemetry or first-run engine/model download |
 | Global resource reservation | There is no hard process-RAM ceiling, global output-disk quota or disk-space reservation. Engine limits are input/output and format-level guardrails, not a promise of a fixed RAM footprint |
@@ -159,7 +159,8 @@ partial conversions is not promised.
   files rather than guessing internal percentage for libraries that do not
   expose it.
 - History supports refresh, clear terminal records, delete one terminal
-  record, change record-count retention and metadata-only CSV export.
+  record, record-count and opt-in age retention, local text/status filtering,
+  safe user-triggered output/folder opening and metadata-only CSV export.
 ## Reproducible reference corpus and acceptance boundary
 The versioned OCR fixture is tests/assets/ocr/corpus.json (schema version 1).
 It defines five deterministic, synthetic office-style examples: an office
@@ -180,7 +181,7 @@ approval remain later gates.
 - HEIC/HEIF, camera RAW formats, audio/video conversion and archive extraction.
 - ODT/ODS/ODP conversion.
 - PDF-render output as BMP or TIFF.
-- Age-based history retention, history search/filter and open-output actions.
+
 - Cross-device/cloud synchronization or any online conversion service.
 Do not advertise an excluded operation as available. Changes to this contract
 require a matrix revision, matching implementation/tests and a release-scope

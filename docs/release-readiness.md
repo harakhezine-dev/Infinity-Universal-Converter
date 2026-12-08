@@ -112,7 +112,7 @@ conversion and selected PDF operations.
 | DOCX | Built-in bounded OOXML structural text extraction | Python standard library only; no extra Office engine payload |
 | XLSX | Built-in bounded worksheet/shared-string extraction to CSV/TSV/Markdown/ZIP | Python standard library only; no extra Office engine payload |
 | PPTX | Built-in presentation-order slide text extraction | Python standard library only; no extra Office engine payload |
-| Office fidelity / Office-to-PDF | Excluded from 3.0.0; deferred to Gate 3 | No LibreOffice payload is required or advertised in this release scope |
+| Office fidelity / Office-to-PDF | Explicitly excluded from 3.0.0; future separately scoped version | No LibreOffice payload is required or advertised in this release scope |
 | TXT / CSV / Markdown | Built-in Python codecs and parsers | No external converter process |
 | OCR English | Tesseract LSTM | Tesseract, Leptonica/native DLLs, eng model |
 | OCR Myanmar | Tesseract LSTM | Tesseract, Leptonica/native DLLs, mya model and Myanmar font coverage |
@@ -127,8 +127,8 @@ Layout-preserving Office conversion and Office-to-PDF are explicitly excluded
 from 3.0.0. The bounded OOXML engine extracts document/slide text and worksheet
 data; it does not reproduce Office layout or render pages. LibreOffice is not
 a current runtime dependency. Any future rendering-engine selection, including
-LibreOffice, belongs to the separately scoped Gate 3 work and must not be
-silently implied by the current support matrix.
+LibreOffice, belongs to a future separately scoped version and must not be
+silently implied by the current 3.0.0 support matrix.
 
 ### Packaging requirements
 
@@ -182,6 +182,13 @@ empty PATH and the app/Tesseract network egress blocked. Clean-machine Windows
 Ghostscript, models or fonts are separately required remains Gate 6 evidence.
 
 
+### Latest Gate 2 hosted validation
+
+- PR #4 exact head: \`f5da6fd03e8fd8072d008674389cc8a3723217882b696d5283dfad4008a032c2\`.
+- [Ubuntu + Windows CI — run #356](https://github.com/harakhezine-dev/Infinity-Universal-Converter/actions/runs/47972373071): Ubuntu **430 passed, 14 skipped**; Windows **433 passed, 11 skipped**. Compilation, whitespace checks, OCR reference-corpus diagnostics and strict Python dependency audits passed; no known Python dependency vulnerabilities were reported.
+- [Windows x64 packaging — run #600](https://github.com/harakhezine-dev/Infinity-Universal-Converter/actions/runs/47972373068): passed on the same PR #4 head. Tesseract runtime build, OCR fixture generation, license preparation, SBOM/audits, PyInstaller bundle, runtime file manifest, NSIS installer, offline install/launch/conversion/uninstall smoke tests and user-data preservation all passed.
+- The run uploaded a temporary Windows validation artifact. This verifies the hosted Windows Server 2022 build path, not Windows 10/11 clean-client acceptance, Authenticode signing, malware clearance, legal redistribution approval or public release authorization.
+
 ## Gate 3 — complete conversion workflows and persistence
 
 - [x] Implement bounded offline text operations with Python standard library:
@@ -194,10 +201,11 @@ Ghostscript, models or fonts are separately required remains Gate 6 evidence.
       standard library. ZIP/XML paths, macros/embedded objects, DTD/entities,
       expansion size, cell counts, duplicate references, output overwrite,
       CSV formula injection and cancellation are covered by tests.
-- [ ] Implement layout-preserving DOCX/XLSX/PPTX conversion and Office-to-PDF
-      using a separately selected and bundled rendering engine; preserve or
-      explicitly warn about images, charts, fonts, formulas, animations and
-      unsupported document structures.
+- [x] Keep layout-preserving DOCX/XLSX/PPTX conversion and Office-to-PDF
+      explicitly excluded from 3.0.0 and from the supported operation matrix.
+      A future rendering engine must be selected and scoped separately, with
+      native dependencies, fidelity, security, bundle size and redistribution
+      reviewed before that future version advertises the feature.
 - [x] Implement PDF merge, split, page extraction, image conversion,
       lossless structural optimization and encrypted PDF input with explicit
       resource limits. PDF rewrite limitations are documented.
@@ -206,19 +214,27 @@ Ghostscript, models or fonts are separately required remains Gate 6 evidence.
       traineddata hashes, PDF/TXT configs, native imports, OCR runtime manifest,
       notices and frozen OCR tests. The frozen package run also verifies the
       app-wide runtime file SHA-256 manifest and exact post-install file set.
+- [x] Add a private, offline OCR corpus evaluator that runs images through the normal secure conversion service, reports per-case and pooled CER/WER/runtime metrics, validates bounded relative paths and consent declarations, and never publishes source images, ground truth or recognized text.
+      Use docs/ocr-acceptance-protocol.md for the local real-document evaluation process.
 - [x] Run the Pyidaungsu synthetic regression benchmark across PSM 3/4/6/11
       with CER/WER/runtime evidence; PSM 11 is the provisional starting
       selection for this fixed corpus.
 - [ ] Set release acceptance thresholds and review human-validated,
       representative railway/business scans. Record CER/WER, image-quality
       conditions, font coverage and known failure modes. Synthetic tests do not
-      establish production recognition accuracy.
+      establish production recognition accuracy. Follow the private local
+      procedure in docs/ocr-acceptance-protocol.md; never add real railway or
+      customer records to this public repository.
 - [x] Implement bounded OCR of existing multi-page PDF files with page/DPI/
       pixel limits, per-page rendering, searchable-PDF page merging and source
       preservation. Unit tests exercise a two-page input and verify page count.
-- [ ] Verify frozen Windows multi-page PDF OCR using a real two-or-more-page
-      scanned PDF, including output page count/order, each page's Myanmar/English
-      text layer and alignment/integrity on representative documents.
+- [x] Strengthen the hosted synthetic multipage OCR regression with two
+      distinct Myanmar reference scans, separate per-page CER/WER metrics,
+      page-order comparison and page-dimension checks. This is synthetic
+      regression coverage, not real-document acceptance.
+- [ ] Validate frozen searchable-PDF OCR on consented, representative real
+      scans: page count/order, Myanmar/English text on every page, visible text
+      layer alignment, copying/searching and human review.
 - [x] Add persistent job metadata history using a versioned local SQLite schema.
       Conversion options and passwords are intentionally excluded; interrupted
       running jobs are marked failed on next startup.
@@ -226,15 +242,22 @@ Ghostscript, models or fonts are separately required remains Gate 6 evidence.
       record-count retention, individual terminal-record deletion and
       metadata-only CSV export. Active pending/running records cannot be deleted;
       export does not include document contents, OCR text or conversion options.
-- [ ] Add age-based retention, filtering/search and expanded export/recovery
-      validation.
+- [x] Add opt-in age-based history retention (zero disables it), status and
+      text search filters, and user-triggered output/file-location actions.
+      Age pruning applies only to terminal records; active jobs are preserved.
+      Search is local and does not change stored history.
+- [ ] Complete broader history export/recovery validation, including
+      interruption, database backup/restore and retention-boundary review.
 - [x] Add OCR child-process cancellation and timeout termination with no
       partial output publication, covered by engine unit tests.
 - [ ] Extend cancellation, crash recovery and large-batch stress testing across
-      every converter and supported Windows client build.
-- [x] Provide image/PDF batch processing, per-file queue status, progress and
-      cooperative cancellation. Output opening/location actions and broader
-      accessible error reporting remain to be completed.
+      every converter and supported Windows client build. Existing tests cover
+      engine cancellation, worker cancellation-before-publish, late-cancel
+      publication barriers and interrupted-history recovery; broader stress
+      and physical-client validation remains open.
+- [x] Provide image/PDF batch processing, per-file queue status, progress,
+      cooperative cancellation and History output/folder actions. Broader
+      accessible error reporting and client accessibility review remain open.
 - [ ] Complete end-to-end Myanmar Unicode/English UI validation and test
       Zawgyi/legacy encoding detection without silently rewriting user documents.
 

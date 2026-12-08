@@ -10,6 +10,7 @@ import pytest
 
 from app.jobs import (
     DuplicateJobError,
+    InMemoryJobRepository,
     JobManager,
     JobNotFoundError,
     SQLiteJobRepository,
@@ -279,3 +280,152 @@ def test_sqlite_repository_deletes_only_terminal_records(tmp_path):
     assert repo.delete_terminal("completed-record") is True
     assert [job.job_id for job in repo.list_all()] == ["active-record"]
     assert repo.delete_terminal("completed-record") is False
+
+
+def test_sqlite_repository_age_retention_prunes_only_expired_terminal_jobs(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    now = datetime.now(timezone.utc)
+    repo = SQLiteJobRepository(database, history_retention_days=30)
+
+    expired_terminal = _job(
+        tmp_path,
+        job_id="expired-terminal",
+        status=JobStatus.COMPLETED,
+        progress=ConversionProgress(100, "Completed"),
+        created_at=now - timedelta(days=90),
+        started_at=now - timedelta(days=90) + timedelta(seconds=1),
+        finished_at=now - timedelta(days=89),
+    )
+    recent_terminal = _job(
+        tmp_path,
+        job_id="recent-terminal",
+        status=JobStatus.COMPLETED,
+        progress=ConversionProgress(100, "Completed"),
+        created_at=now - timedelta(days=20),
+        started_at=now - timedelta(days=20) + timedelta(seconds=1),
+        finished_at=now - timedelta(days=19),
+    )
+    old_active = _job(
+        tmp_path,
+        job_id="old-active",
+        status=JobStatus.RUNNING,
+        created_at=now - timedelta(days=120),
+        started_at=now - timedelta(days=120) + timedelta(seconds=1),
+    )
+
+    repo.add(expired_terminal)
+    repo.add(recent_terminal)
+    repo.add(old_active)
+
+    assert {job.job_id for job in repo.list_all()} == {
+        "recent-terminal",
+        "old-active",
+    }
+
+
+def test_sqlite_repository_age_retention_can_be_enabled_and_disabled(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    old_created = datetime.now(timezone.utc) - timedelta(days=60)
+    repo = SQLiteJobRepository(database)
+    old_job = _job(
+        tmp_path,
+        job_id="old-record",
+        status=JobStatus.COMPLETED,
+        progress=ConversionProgress(100, "Completed"),
+        created_at=old_created,
+        started_at=old_created + timedelta(seconds=1),
+        finished_at=old_created + timedelta(seconds=2),
+    )
+    repo.add(old_job)
+
+    repo.set_retention_days(30)
+    with pytest.raises(JobNotFoundError):
+        repo.get(old_job.job_id)
+
+    repo.set_retention_days(0)
+    # Disabling retention never restores a record already removed.
+    assert repo.list_all() == ()
+
+
+def test_sqlite_repository_age_retention_uses_finish_time_for_terminal_records(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    now = datetime.now(timezone.utc)
+    repo = SQLiteJobRepository(database, history_retention_days=30)
+    long_running_but_recently_finished = _job(
+        tmp_path,
+        job_id="recently-finished",
+        status=JobStatus.COMPLETED,
+        progress=ConversionProgress(100, "Completed"),
+        created_at=now - timedelta(days=90),
+        started_at=now - timedelta(days=90) + timedelta(seconds=1),
+        finished_at=now - timedelta(days=2),
+    )
+
+    repo.add(long_running_but_recently_finished)
+
+    assert repo.get("recently-finished").status is JobStatus.COMPLETED
+
+
+
+def test_in_memory_repository_age_retention_prunes_terminal_but_not_active_jobs(
+    tmp_path,
+):
+    now = datetime.now(timezone.utc)
+    repo = InMemoryJobRepository(history_retention_days=30)
+    expired = _job(
+        tmp_path,
+        job_id="expired",
+        status=JobStatus.COMPLETED,
+        created_at=now - timedelta(days=90),
+        started_at=now - timedelta(days=90) + timedelta(seconds=1),
+        finished_at=now - timedelta(days=80),
+    )
+    active = _job(
+        tmp_path,
+        job_id="old-active",
+        status=JobStatus.RUNNING,
+        created_at=now - timedelta(days=90),
+        started_at=now - timedelta(days=90) + timedelta(seconds=1),
+    )
+    recent = _job(
+        tmp_path,
+        job_id="recent",
+        status=JobStatus.COMPLETED,
+        created_at=now - timedelta(days=2),
+        started_at=now - timedelta(days=2) + timedelta(seconds=1),
+        finished_at=now - timedelta(days=1),
+    )
+    repo.add(expired)
+    repo.add(active)
+    repo.add(recent)
+
+    assert [job.job_id for job in repo.list_all()] == [
+        "recent",
+        "old-active",
+    ]
+
+
+def test_in_memory_repository_history_is_newest_first(tmp_path):
+    repo = InMemoryJobRepository()
+    old_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    new_time = datetime(2026, 2, 1, tzinfo=timezone.utc)
+    repo.add(_job(tmp_path, job_id="older", created_at=old_time))
+    repo.add(_job(tmp_path, job_id="newer", created_at=new_time))
+
+    assert [job.job_id for job in repo.list_all()] == ["newer", "older"]
+
+
+def test_in_memory_repository_age_retention_is_disabled_by_default(tmp_path):
+    repo = InMemoryJobRepository()
+    old_time = datetime.now(timezone.utc) - timedelta(days=3650)
+    job = _job(
+        tmp_path,
+        job_id="old-but-retained",
+        status=JobStatus.COMPLETED,
+        created_at=old_time,
+        started_at=old_time + timedelta(seconds=1),
+        finished_at=old_time + timedelta(seconds=2),
+    )
+    repo.add(job)
+
+    assert repo.get(job.job_id).job_id == job.job_id
