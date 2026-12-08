@@ -76,6 +76,20 @@ inflating the normal installer. The source-bundle build in CI is validation
 evidence; a matching public release must publish the asset alongside the
 binary distribution.
 
+## Hosted Windows packaging evidence
+
+Windows Packaging run #618 completed on Windows Server 2022 for Gate 4
+commit `cf4ccec362c92b2e7e98f22920deda8e2d1586b5e02e8994f196d7ff91c280a3`.
+It generated the pinned Qt/PySide/Shiboken corresponding-source archive,
+license audit, Qt native runtime inventory, installer and runtime manifests.
+The hosted install/launch/conversion/uninstall smoke test passed.
+
+The source archive was generated and checksum-recorded, but was not yet
+published as a durable release asset. The Qt runtime inventory is not a
+complete license mapping and cannot establish that every included module
+is eligible for LGPLv3 redistribution. Windows 10/11 client replacement and
+independent legal review remain open.
+
 ## GPL-only module screening
 
 The Qt 6.12 licensing reference identifies specific GPLv3-only modules for
