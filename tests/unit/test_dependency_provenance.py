@@ -75,11 +75,38 @@ def test_build_provenance_fails_when_external_artifact_has_no_sha256(tmp_path):
         )
 
 
+def test_build_provenance_accepts_sha256_git_object_id(tmp_path):
+    source_commit = "e" * 64
+    report = {
+        "install": [
+            {
+                "metadata": {"name": "WheelPackage", "version": "1.0"},
+                "download_info": {
+                    "url": "https://pypi.org/packages/wheel.whl",
+                    "archive_info": {"hashes": {"sha256": "c" * 64}},
+                },
+            }
+        ]
+    }
+    report_path = tmp_path / "pip-report.json"
+    report_path.write_text(json.dumps(report), encoding="utf-8")
+
+    result = build_provenance(
+        report_path,
+        tmp_path / "lock",
+        tmp_path / "sbom",
+        tmp_path / "provenance",
+        source_commit=source_commit,
+    )
+
+    assert result["source_commit"] == source_commit
+
+
 def test_build_provenance_rejects_invalid_source_sha(tmp_path):
     report_path = tmp_path / "pip-report.json"
     report_path.write_text(json.dumps({"install": []}), encoding="utf-8")
 
-    with pytest.raises(ValueError, match="full 40-character"):
+    with pytest.raises(ValueError, match="40- or 64-character"):
         build_provenance(
             report_path,
             tmp_path / "lock",
