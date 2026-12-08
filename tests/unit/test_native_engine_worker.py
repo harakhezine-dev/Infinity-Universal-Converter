@@ -1,0 +1,47 @@
+"""Acceptance tests for native conversion process isolation."""
+from __future__ import annotations
+
+from pathlib import Path
+import pytest
+
+from app.core.errors import ConversionError
+from app.engines.base import ConversionRequest
+from app.workers.native_engine import (
+    MAX_WORKER_MEMORY_BYTES, MAX_WORKER_WALL_SECONDS, run_engine_isolated,
+)
+
+
+def test_native_worker_runs_builtin_text_engine_in_child_process(tmp_path):
+    source = tmp_path / "source.txt"
+    output = tmp_path / "result.md"
+    source.write_text("Infinity worker isolation", encoding="utf-8")
+    result = run_engine_isolated("python-text", ConversionRequest(source, output), timeout_seconds=30)
+    assert result.engine_id == "python-text"
+    assert "Infinity worker isolation" in output.read_text(encoding="utf-8")
+
+
+def test_native_worker_rejects_unapproved_engine(tmp_path):
+    with pytest.raises(ConversionError, match="not approved"):
+        run_engine_isolated("third-party-plugin", ConversionRequest(tmp_path / "in.txt", tmp_path / "out.md"))
+
+
+@pytest.mark.parametrize("value", [True, 0, -1, MAX_WORKER_WALL_SECONDS + 1])
+def test_native_worker_rejects_invalid_timeout(tmp_path, value):
+    with pytest.raises(ValueError):
+        run_engine_isolated("python-text", ConversionRequest(tmp_path / "in.txt", tmp_path / "out.md"), timeout_seconds=value)
+
+
+@pytest.mark.parametrize("value", [True, 0, -1, MAX_WORKER_MEMORY_BYTES + 1])
+def test_native_worker_rejects_invalid_memory_limit(tmp_path, value):
+    with pytest.raises(ValueError):
+        run_engine_isolated("python-text", ConversionRequest(tmp_path / "in.txt", tmp_path / "out.md"), memory_limit_bytes=value)
+
+
+def test_native_worker_preserves_existing_output_on_failure(tmp_path):
+    source = tmp_path / "source.txt"
+    output = tmp_path / "result.md"
+    source.write_text("safe source", encoding="utf-8")
+    output.write_text("do not overwrite", encoding="utf-8")
+    with pytest.raises(ConversionError):
+        run_engine_isolated("python-text", ConversionRequest(source, output), timeout_seconds=30)
+    assert output.read_text(encoding="utf-8") == "do not overwrite"

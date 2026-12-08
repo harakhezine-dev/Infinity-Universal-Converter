@@ -656,7 +656,25 @@ class ConversionService:
                     ),
                 )
                 try:
-                    result = engine.convert(safe_request)
+                    if engine.engine_id in {
+                        "pillow-raster",
+                        "pypdf-pdfium",
+                        "tesseract-bundled-ocr",
+                        "tesseract-pdf-ocr",
+                        "python-ooxml-extract",
+                        "python-text",
+                    }:
+                        from app.workers.native_engine import run_engine_isolated
+
+                        result = run_engine_isolated(
+                            engine.engine_id,
+                            safe_request,
+                            cancellation_check=request.cancellation_check,
+                        )
+                    else:
+                        raise ConversionError(
+                            "This engine is not approved for native worker execution"
+                        )
                     if request.cancellation_check is not None:
                         request.cancellation_check()
                 except ConversionError:
