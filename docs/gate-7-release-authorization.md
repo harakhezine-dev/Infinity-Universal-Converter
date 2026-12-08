@@ -13,7 +13,7 @@ confirm all of the following against one frozen release commit:
 - Gates 0–3: the versioned support matrix, security boundaries, bundled
   runtimes, advertised conversion workflows, tests and documentation are
   complete. Excluded operations remain explicitly excluded.
-- Gate 4: independent legal review is complete for the exact release
+- Gate 4: independent legal review and independent legal approval are complete for the exact release
   inventory; Qt/PySide/Shiboken LGPL obligations, corresponding source,
   replacement/relinking rights, native dependencies, notices and all other
   redistribution terms are resolved. GPL-only components are excluded or
