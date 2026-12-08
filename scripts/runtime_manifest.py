@@ -1,6 +1,6 @@
 """Create and verify a SHA-256 inventory for the frozen Windows runtime."""
 from __future__ import annotations
-import argparse, hashlib, json, os, re, stat, tomllib
+import argparse, hashlib, json, os, re, stat, subprocess, tomllib
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -61,6 +61,38 @@ def _hash_file(path: Path) -> tuple[int, str]:
     return total, digest.hexdigest()
 
 
+def _source_commit() -> str:
+    """Resolve the full Git commit used for this runtime build."""
+    candidates = (
+        os.environ.get("IUC_SOURCE_COMMIT", ""),
+        os.environ.get("GITHUB_SHA", ""),
+    )
+    for value in candidates:
+        value = value.strip().lower()
+        if re.fullmatch(r"[0-9a-f]{40}", value):
+            return value
+
+    repository_root = Path(__file__).resolve().parents[1]
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=repository_root,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(
+            "Could not resolve the exact source commit for the runtime manifest"
+        ) from exc
+
+    value = result.stdout.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{40}", value):
+        raise RuntimeError("Git returned an invalid source commit for the runtime manifest")
+    return value
+
+
 def _project_version() -> str:
     project_file = Path(__file__).resolve().parents[1] / "pyproject.toml"
     with project_file.open("rb") as stream:
@@ -98,7 +130,7 @@ def create_manifest(root: Path) -> Path:
         "product": "Infinity Universal Converter",
         "version": _project_version(),
         "architecture": "windows-x64",
-        "source_commit": os.environ.get("GITHUB_SHA", "local"),
+        "source_commit": _source_commit(),
         "manifest_excludes_itself": True,
         "installer_generated_exclusions": ["Uninstall.exe"],
         "file_count": len(entries),
