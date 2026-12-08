@@ -513,7 +513,7 @@ def _write_ocr_png_header_only(path: Path, width: int, height: int) -> None:
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     chunk = b"IHDR" + header
     path.write_bytes(
-        b"\\x89PNG\\r\\n\\x1a\\n"
+        bytes((0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
         + struct.pack(">I", len(header))
         + chunk
         + struct.pack(">I", zlib.crc32(chunk) & 0xFFFFFFFF)
