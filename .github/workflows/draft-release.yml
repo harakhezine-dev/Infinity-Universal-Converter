@@ -143,6 +143,11 @@ jobs:
             $source = Get-ChildItem $env:MAIN_ARTIFACT_DIR -Filter $name -File -Recurse | Select-Object -First 1
             if ($null -ne $source) { Copy-Item $source.FullName (Join-Path $releaseDir $name) -Force }
           }
+          $signingNote = if ($manifest.signing_status -eq "unsigned") {
+            "This release is unsigned. Windows may show Unknown Publisher or SmartScreen reputation warnings. Verify SHA-256 checksums and download only from the official release page."
+          } else {
+            "Authenticode signatures and trusted timestamps were verified; see signing-attestation.json."
+          }
           $notes = @"
           # Infinity Universal Converter $($manifest.version)
 
@@ -151,8 +156,7 @@ jobs:
           Includes the Windows x64 installer, portable package, project source, matching Qt LGPLv3 source archive, checksums, SBOMs, native dependency/license review inventories and completed Microsoft Defender scan.
 
           Authenticode status: $($manifest.signing_status).
-          if ($manifest.signing_status -eq "unsigned") { "This release is unsigned. Windows may show Unknown Publisher or SmartScreen reputation warnings. Verify SHA-256 checksums and download only from the official release page." }
-          else { "Authenticode signatures and trusted timestamps were verified; see signing-attestation.json." }
+          $signingNote
 
           Independent legal review: $env:IUC_LEGAL_REVIEW_RECORD_URL
           Native component-license mapping: $env:IUC_NATIVE_LICENSE_MAPPING_RECORD_URL
