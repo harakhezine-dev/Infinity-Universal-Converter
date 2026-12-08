@@ -75,6 +75,26 @@ jobs:
           python -m pytest -q
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Validate PowerShell deployment and security scripts
+        shell: pwsh
+        run: |
+          $scripts = @(
+            "scripts/sign_windows_release.ps1",
+            "scripts/scan_windows_package.ps1",
+            "scripts/inspect_native_dependencies.ps1",
+            "scripts/test_qt_replacement_smoke.ps1",
+            "scripts/test_windows_installer.ps1"
+          )
+          foreach ($scriptPath in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $scriptPath).Path, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$scriptPath : $($_.Message) at line $($_.Extent.StartLineNumber)" }
+              throw "PowerShell syntax validation failed: $scriptPath"
+            }
+          }
+
       - name: Build pinned offline Tesseract runtime
         shell: pwsh
         run: |
