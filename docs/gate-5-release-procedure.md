@@ -29,8 +29,11 @@ The Windows workflow produces the following commit-bound records:
 - native-license-review.csv: candidate license classifications for manual
   component-level review; not an automatic legal verdict.
 - native-dependencies.json: dumpbin import relationships and unresolved DLLs.
-- microsoft-defender-scan.json: scan report for the app runtime, installer
-  and portable archive.
+- microsoft-defender-scan.json: scan report for the complete dist directory,
+  including the frozen runtime, installer, portable package, project source
+  ZIP and matching Qt corresponding-source ZIP. The scanner correlates Defender
+  Operational Event 1000 (started) with 1001 (completed), treats 1002 (cancelled)
+  as failure, and records malware detection Events 1006 and 1116 as detections.
 - SHA256SUMS.txt and IUC-Release-Manifest.json: final asset hashes, release
   version and source commit identity.
 - signing-attestation.json: tagged release builds only; includes signer
