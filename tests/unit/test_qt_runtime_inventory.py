@@ -28,7 +28,10 @@ def test_inventory_lists_qt_shared_libraries_bindings_and_plugins(tmp_path):
     assert inventory["categories"]["shiboken_extension"] == 1
     assert inventory["categories"]["qt_plugin_candidate"] == 1
     assert inventory["license_mapping_verified"] is False
-    assert inventory["gpl_only_module_presence"] == "not_yet_determined"
+    assert inventory["gpl_only_module_presence"] == (
+        "not_detected_by_known_qt_6_12_gpl_dll_denylist"
+    )
+    assert inventory["detected_gpl_only_modules"] == []
     assert inventory["redistribution_cleared"] is False
     assert all(
         len(item["sha256"]) == 64
