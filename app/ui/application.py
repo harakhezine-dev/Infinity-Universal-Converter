@@ -62,6 +62,7 @@ def run(argv: Sequence[str] | None = None) -> int:
         history_repository = SQLiteJobRepository(
             get_app_data_dir() / "job-history.sqlite3",
             max_history_entries=settings.job_history_limit,
+            history_retention_days=settings.job_history_retention_days,
         )
         job_manager = JobManager(repository=history_repository)
         history_warning = None
