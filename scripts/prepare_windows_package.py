@@ -34,6 +34,7 @@ QT_LICENSE_FILES = {
     "GPL-2.0-only.txt": "0ddb74d2254c2beeed143b0e6868a24af6723f96040a8ccc4d844452daf4f00f",
     "GPL-3.0-only.txt": "4c03aab353e6590c1cbedcce083466b80934dd40156d3e04be0bc3bef8bd70a2",
 }
+SELECTED_QT_LICENSE = "LGPL-3.0-only.txt"
 
 # Git blob SHA-1s and SHA-256 digests for the unmodified Pyidaungsu 2.5.3
 # fonts. The source copies are also used to render synthetic OCR fixtures.
@@ -196,6 +197,10 @@ def collect_qt_license_texts() -> list[str]:
         payload = source.read_bytes()
         if _git_blob_sha256(payload) != expected_blob:
             raise RuntimeError(f"Qt license text does not match its pinned SPDX blob: {filename}")
+        # Verify every upstream SPDX fixture in source control, but ship only
+        # the project-selected LGPLv3 option in the Windows runtime.
+        if filename != SELECTED_QT_LICENSE:
+            continue
         destination = target_root / filename
         destination.write_bytes(payload)
         copied.append(destination.relative_to(LICENSE_DIR).as_posix())

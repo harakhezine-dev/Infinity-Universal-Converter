@@ -1,0 +1,70 @@
+Infinity Universal Converter — Proprietary Application License
+Copyright (c) 2026 Aung Myint Mo. All rights reserved.
+
+This license applies only to original application code, artwork, documentation,
+and other materials owned by Aung Myint Mo that are identified as proprietary
+in the project. It is not an open-source license.
+
+1. Permission to use official binaries
+
+For an unmodified official binary distribution of Infinity Universal
+Converter, the copyright holder grants the recipient a limited, worldwide,
+non-exclusive, non-transferable, royalty-free permission to install and use
+the application for personal use or the recipient's own internal business
+activities. No application license fee is charged for this permission unless
+a later written license from the copyright holder expressly states otherwise.
+
+2. Restrictions on proprietary materials
+
+Except for the limited permission in Section 1, no right is granted to copy,
+publish, sublicense, sell, rent, lease, modify, adapt, translate, create
+derivative works from, redistribute, or commercially exploit proprietary
+application code or materials without prior written permission from the
+copyright holder. Access to the public source repository or a source archive
+permits inspection only; it does not grant a general right to reuse, modify,
+or redistribute proprietary application source.
+
+Nothing in this section restricts an act or right that applicable law makes
+non-waivable.
+
+3. Third-party software and mandatory rights
+
+This license applies only to original materials owned by Aung Myint Mo.
+Third-party components are governed exclusively by their respective license
+terms, which are supplied with the application. In particular, PySide6,
+Shiboken6 and the Qt libraries selected for this distribution are provided
+under the GNU Lesser General Public License version 3 (LGPLv3), subject to
+confirmation of the exact components in each release.
+
+Recipients retain every right granted by LGPLv3, including the rights to use,
+study, modify and relink the LGPL-covered libraries, and to reverse engineer
+for the purpose of debugging modifications to those libraries as permitted
+by LGPLv3. This proprietary license does not apply to LGPL-covered components
+and must not be interpreted to restrict any right granted by their licenses.
+
+Where a third-party license conflicts with this document, the third-party
+license controls for that component.
+
+4. Trademarks
+
+The product name and application branding may not be used to imply endorsement
+or affiliation without written permission, except for nominative references
+permitted by applicable law.
+
+5. Disclaimer
+
+To the maximum extent permitted by applicable law, the proprietary application
+is provided "AS IS", without warranties or conditions of any kind, whether
+express or implied, including merchantability, fitness for a particular
+purpose, and non-infringement. The copyright holder is not liable for indirect,
+incidental, special or consequential damages arising from use of the
+proprietary application, to the extent permitted by applicable law.
+
+6. Contact and interpretation
+
+Copyright holder: Aung Myint Mo.
+Project: https://github.com/harakhezine-dev/Infinity-Universal-Converter
+
+This document is a project license notice and is not a substitute for
+jurisdiction-specific legal advice. If a provision is unenforceable, the
+remaining provisions continue to apply to the extent permitted by law.

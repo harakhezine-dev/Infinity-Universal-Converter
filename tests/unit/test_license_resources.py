@@ -19,10 +19,25 @@ def test_qt_alternative_license_texts_match_pinned_spdx_blobs():
         assert _git_blob_sha256(payload) == expected_blob
 
 
-def test_qt_license_notice_explicitly_keeps_license_choice_unselected():
+def test_qt_license_notice_selects_lgplv3_without_claiming_clearance():
     notice = (ROOT / "licenses" / "Qt" / "README.md").read_text(encoding="utf-8")
-    assert "No Qt license option has been selected" in notice
-    assert "or authorize redistribution" in notice
+    assert "LGPL-3.0-only option selected" in notice
+    assert "redistribution is not yet legally cleared" in notice
+    assert "GPL-only Qt modules" in notice
+
+
+def test_windows_packager_copies_only_selected_qt_lgpl_text(tmp_path, monkeypatch):
+    import scripts.prepare_windows_package as packager
+
+    target = tmp_path / "licenses"
+    monkeypatch.setattr(packager, "LICENSE_DIR", target)
+
+    copied = packager.collect_qt_license_texts()
+
+    assert "Qt/LGPL-3.0-only.txt" in copied
+    assert "Qt/README.md" in copied
+    assert not (target / "Qt" / "GPL-2.0-only.txt").exists()
+    assert not (target / "Qt" / "GPL-3.0-only.txt").exists()
 
 
 def test_pyidaungsu_test_fonts_include_the_ofl_and_attribution_notice():

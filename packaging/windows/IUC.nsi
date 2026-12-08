@@ -15,6 +15,9 @@
 !ifndef ICON_FILE
   !error "ICON_FILE must be passed by the build workflow"
 !endif
+!ifndef LICENSE_FILE
+  !error "LICENSE_FILE must be passed by the build workflow"
+!endif
 
 !define PRODUCT_NAME "Infinity Universal Converter"
 !define PRODUCT_SHORT_NAME "IUC"
@@ -45,6 +48,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (c) Aung Myint Mo"
 !define MUI_FINISHPAGE_RUN_TEXT "Launch Infinity Universal Converter"
 
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "${LICENSE_FILE}"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 

@@ -91,6 +91,18 @@ jobs:
           if (-not (Test-Path "build/windows/IUC.ico")) { throw "Windows ICO was not generated." }
           if (-not (Test-Path "build/windows/version_info.txt")) { throw "Version resource was not generated." }
           if (-not (Test-Path "build/windows/third_party_licenses/license-audit.json")) { throw "Runtime license audit was not generated." }
+          python scripts/prepare_licensing_package.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Qt LGPLv3 corresponding-source bundle
+        shell: pwsh
+        run: |
+          python scripts/prepare_qt_lgpl_source_bundle.py --output-dir build/windows/qt-lgplv3-sources
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sourceBundle = "build/windows/qt-lgplv3-sources/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip"
+          if (-not (Test-Path $sourceBundle -PathType Leaf)) { throw "Qt LGPLv3 source bundle is missing." }
+          $sourceHash = (Get-FileHash -LiteralPath $sourceBundle -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sourceHash  IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip" | Set-Content -LiteralPath "build/windows/qt-lgplv3-sources/SHA256SUMS.txt" -Encoding ascii
 
       - name: Export build-environment dependency snapshot
         shell: pwsh
@@ -119,6 +131,13 @@ jobs:
           python -m PyInstaller --noconfirm --clean packaging/windows/IUC.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/IUC/IUC.exe")) { throw "PyInstaller did not create dist/IUC/IUC.exe." }
+          python scripts/collect_qt_runtime_inventory.py --runtime-root dist/IUC --output build/windows/qt-runtime-inventory.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "build/windows/qt-runtime-inventory.json" -PathType Leaf)) { throw "Qt runtime inventory was not generated." }
+          $qtInventory = Get-Content -LiteralPath "build/windows/qt-runtime-inventory.json" -Raw | ConvertFrom-Json
+          if ($qtInventory.detected_gpl_only_modules.Count -gt 0) {
+            throw "GPL-only Qt modules were detected in the LGPLv3 bundle: $($qtInventory.detected_gpl_only_modules -join ', ')"
+          }
 
       - name: Create complete runtime SHA-256 manifest
         shell: pwsh
@@ -149,7 +168,8 @@ jobs:
           $dist = (Resolve-Path "dist/IUC").Path
           $output = (Resolve-Path "dist").Path
           $icon = (Resolve-Path "build/windows/IUC.ico").Path
-          & makensis "/DAPP_VERSION=$version" "/DDIST_DIR=$dist" "/DOUTPUT_DIR=$output" "/DICON_FILE=$icon" "packaging/windows/IUC.nsi"
+          $license = (Resolve-Path "build/windows/third_party_licenses/Application/INSTALL-LICENSE.txt").Path
+          & makensis "/DAPP_VERSION=$version" "/DDIST_DIR=$dist" "/DOUTPUT_DIR=$output" "/DICON_FILE=$icon" "/DLICENSE_FILE=$license" "packaging/windows/IUC.nsi"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/IUC-Setup-$version.exe")) { throw "NSIS installer was not generated." }
 
@@ -200,6 +220,9 @@ jobs:
             build/windows/runtime-dependency-requirements.txt
             build/IUC/warn-IUC.txt
             build/windows/third_party_licenses/
+            build/windows/qt-runtime-inventory.json
+            build/windows/qt-lgplv3-sources/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip
+            build/windows/qt-lgplv3-sources/SHA256SUMS.txt
             build/windows/ocr-reference/
             ${{ runner.temp }}/IUC-OCR-reference-report.json
           if-no-files-found: error
