@@ -131,6 +131,9 @@ jobs:
           python -m PyInstaller --noconfirm --clean packaging/windows/IUC.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/IUC/IUC.exe")) { throw "PyInstaller did not create dist/IUC/IUC.exe." }
+          python scripts/collect_qt_runtime_inventory.py --runtime-root dist/IUC --output build/windows/qt-runtime-inventory.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "build/windows/qt-runtime-inventory.json" -PathType Leaf)) { throw "Qt runtime inventory was not generated." }
 
       - name: Create complete runtime SHA-256 manifest
         shell: pwsh
@@ -213,6 +216,7 @@ jobs:
             build/windows/runtime-dependency-requirements.txt
             build/IUC/warn-IUC.txt
             build/windows/third_party_licenses/
+            build/windows/qt-runtime-inventory.json
             build/windows/qt-lgplv3-sources/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip
             build/windows/qt-lgplv3-sources/SHA256SUMS.txt
             build/windows/ocr-reference/
