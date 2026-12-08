@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import stat
 import tempfile
@@ -10,6 +11,8 @@ from pathlib import Path
 from typing import BinaryIO
 
 from app.security.windows_publication import open_windows_regular_file
+
+_LOGGER = logging.getLogger("infinity_converter")
 
 from app.security.errors import (
     FileSizeLimitError,
@@ -284,19 +287,47 @@ class PathValidator:
                 size_bytes=copied,
                 source_path=resolved,
             )
-        except (InvalidInputFileError, FileSizeLimitError):
+        except (InvalidInputFileError, FileSizeLimitError) as operation_error:
             if snapshot_path is not None:
                 try:
                     snapshot_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                except OSError as cleanup_error:
+                    message = (
+                        "Could not remove a partial private input snapshot at "
+                        f"'{snapshot_path}': {cleanup_error}. The containing "
+                        "temporary workspace should be cleaned by its owner."
+                    )
+                    operation_error.add_note(message)
+                    _LOGGER.error(
+                        "%s",
+                        message,
+                        exc_info=(
+                            type(cleanup_error),
+                            cleanup_error,
+                            cleanup_error.__traceback__,
+                        ),
+                    )
             raise
         except (OSError, RuntimeError, ValueError) as exc:
             if snapshot_path is not None:
                 try:
                     snapshot_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+                except OSError as cleanup_error:
+                    message = (
+                        "Could not remove a partial private input snapshot at "
+                        f"'{snapshot_path}': {cleanup_error}. The containing "
+                        "temporary workspace should be cleaned by its owner."
+                    )
+                    exc.add_note(message)
+                    _LOGGER.error(
+                        "%s",
+                        message,
+                        exc_info=(
+                            type(cleanup_error),
+                            cleanup_error,
+                            cleanup_error.__traceback__,
+                        ),
+                    )
             raise InvalidInputFileError(
                 f"Cannot create a private input snapshot for: {path}"
             ) from exc
