@@ -138,6 +138,13 @@ A green Python unit-test run alone does not mean OCR recognition accuracy is
 production-validated. The synthetic corpus is a regression fixture, not a
 claim of real-world accuracy.
 
+The project provides a private local evaluator at `scripts/evaluate_ocr_corpus.py`.
+It accepts a versioned local manifest, invokes the bundled OCR engine through
+`ConversionService`, reports per-case and pooled CER/WER/runtime metrics, and
+stores no recognized text or ground truth in its JSON report. Real corpus data
+must remain outside this public repository. See `docs/ocr-acceptance-protocol.md`
+for consent, ground-truth, review and acceptance requirements.
+
 ## Myanmar OCR reference corpus
 
 The Windows packaging workflow generates five deterministic synthetic
