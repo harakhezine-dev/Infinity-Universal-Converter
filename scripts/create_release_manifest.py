@@ -44,8 +44,8 @@ def create_release_manifest(
 ) -> dict[str, object]:
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
         raise ValueError("version must be semantic MAJOR.MINOR.PATCH")
-    if not re.fullmatch(r"[0-9a-f]{40}", source_commit):
-        raise ValueError("source_commit must be a full 40-character Git SHA")
+    if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", source_commit):
+        raise ValueError("source_commit must be a full 40- or 64-character Git object ID")
 
     dist = Path(dist_directory)
     if dist.is_symlink() or not dist.is_dir():
