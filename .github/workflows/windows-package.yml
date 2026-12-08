@@ -53,7 +53,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "build/windows/python-install-report.json" -PathType Leaf)) { throw "Resolved pip artifact report is missing." }
           $sourceCommit = [string]$env:IUC_GIT_SHA
-          if ($sourceCommit -notmatch "^[0-9a-f]{40}$") { throw "GitHub Actions did not provide a valid commit SHA for this build." }
+          if ($sourceCommit -notmatch "^(?:[0-9a-f]{40}|[0-9a-f]{64})$") { throw "GitHub Actions did not provide a valid commit SHA for this build." }
           "IUC_SOURCE_COMMIT=$sourceCommit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           python scripts/create_dependency_provenance.py --report build/windows/python-install-report.json --lock build/windows/python-dependencies-hashed.lock --sbom build/windows/python-build-artifacts.cdx.json --provenance build/windows/python-build-provenance.json --source-commit $sourceCommit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
