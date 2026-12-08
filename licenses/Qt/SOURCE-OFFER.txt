@@ -1,0 +1,38 @@
+Qt / PySide LGPLv3 Corresponding Source Offer
+Infinity Universal Converter 3.0.0
+
+This offer applies only to the Qt, PySide and Shiboken libraries distributed
+with the matching official Infinity Universal Converter binary release.
+
+The project will provide the corresponding source package for the exact
+Qt, PySide and Shiboken versions shipped in that release. For the currently
+pinned build, the intended source asset is:
+
+  IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip
+
+The source asset is to be published as a separate asset in the same official
+GitHub Release as the matching installer and portable package:
+
+  https://github.com/harakhezine-dev/Infinity-Universal-Converter/releases
+
+The source archive must contain the matching Qt 6.12.1 and Qt for Python /
+PySide / Shiboken 6.12.1 corresponding source archives, plus a manifest with
+official source URLs, exact sizes and SHA-256 checksums. The source asset is
+provided without an additional charge and must be kept available for at least
+the period required by the applicable LGPLv3 distribution method.
+
+If the source asset is missing from the matching release, request the exact
+application version and installer SHA-256 through the public repository issue
+tracker:
+
+  https://github.com/harakhezine-dev/Infinity-Universal-Converter/issues
+
+This offer is intended to be fulfilled by the corresponding source asset in
+the matching release. A temporary GitHub Actions validation artifact is not
+a substitute for publishing the source asset with the binary release.
+The offer covers Qt/PySide/Shiboken source only. Other bundled components
+remain subject to their own license and notice files.
+
+This notice must be verified and updated for every release. It is not a
+substitute for legal review and must not be treated as fulfilled until the
+matching source asset is actually published and retained as required.
