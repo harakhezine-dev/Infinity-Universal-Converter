@@ -21,6 +21,7 @@ foreach ($entry in $ScanPath) {
     $normalized += $resolved
 }
 $eventLog = "Microsoft-Windows-Windows Defender/Operational"
+$realTimeProtectionEnabled = $null
 
 function Write-ScanReport {
     param(
@@ -39,6 +40,7 @@ function Write-ScanReport {
         engine_version = $EngineVersion
         security_intelligence_version = $SignatureVersion
         signature_age_days = $SignatureAgeDays
+        real_time_protection_enabled = $realTimeProtectionEnabled
         scan_started_utc = $started.ToUniversalTime().ToString("o")
         scan_completed_utc = (Get-Date).ToUniversalTime().ToString("o")
         targets = $normalized
@@ -47,6 +49,7 @@ function Write-ScanReport {
         failure_reason = $FailureReason
         limitations = @(
             "A clean completed Defender custom scan is one malware-screening control, not malware certification.",
+            "On-demand custom scan status is recorded separately from real-time protection state.",
             "It does not replace independent native-code security review or clean-client testing."
         )
     }
@@ -139,13 +142,14 @@ if (-not $commandsAvailable) {
 try {
     $null = Get-WinEvent -ListLog $eventLog -ErrorAction Stop
     $status = Get-MpComputerStatus
+    $realTimeProtectionEnabled = [bool]$status.RealTimeProtectionEnabled
 } catch {
     Write-ScanReport -Status "unavailable" -FailureReason "Defender status or Operational event log cannot be accessed: $($_.Exception.Message)"
     return
 }
 
-if (-not $status.AMServiceEnabled -or -not $status.AntivirusEnabled -or -not $status.RealTimeProtectionEnabled) {
-    Write-ScanReport -Status "unavailable" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -FailureReason "Microsoft Defender Antivirus or real-time protection is disabled."
+if (-not $status.AMServiceEnabled -or -not $status.AntivirusEnabled) {
+    Write-ScanReport -Status "unavailable" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -FailureReason "Microsoft Defender Antivirus service or antivirus engine is disabled."
     return
 }
 
