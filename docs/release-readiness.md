@@ -345,9 +345,12 @@ must not be marked complete while any of those conditions remains open.
 - [x] Add the Qt LGPL source archive to the intended tagged release payload;
       the bundle must be durable in the published release, not just an
       expiring Actions artifact.
-- [ ] Complete the latest Gate 5 Ubuntu/Windows CI and Windows packaging run;
-      review every generated SBOM, provenance report, native dependency
-      report, Defender scan result, installer and SHA-256 manifest.
+- [x] Complete exact-head Gate 5 Ubuntu/Windows CI run #422 and Windows
+      packaging run #666. Both workflows completed successfully and generated
+      the validation artifacts described in the latest evidence snapshot below.
+- [ ] Independently review every generated SBOM, provenance report, native
+      dependency/import report, Defender scan result, installer and SHA-256
+      manifest. Successful generation is not equivalent to review or approval.
 - [ ] Obtain and configure an approved public Authenticode certificate.
       Use a managed HSM/remote signing service where available. The PFX helper
       is an implementation fallback and does not itself establish HSM-backed
@@ -390,6 +393,40 @@ hash/SBOM/native dependency/malware evidence, includes the matching Qt
 corresponding-source asset, and is released only after independent legal
 approval and owner authorization. A successful hosted build alone is not
 release clearance.
+
+### Latest synchronized hosted validation — 8 December 2026
+
+The following results were retrieved from GitHub Actions for the exact current
+heads of the stacked PRs. These are hosted-runner results, not physical-client
+acceptance:
+
+| Gate / PR | Exact head (abbreviated) | Ubuntu CI | Windows CI | Windows packaging |
+|---|---|---:|---:|---|
+| Gate 3 / #5 | 14377bec | #411: 452 passed, 14 skipped | #411: 455 passed, 11 skipped | #655 passed |
+| Gate 4 / #6 | a0f32bbd | #421: 466 passed, 14 skipped | #421: 469 passed, 11 skipped | #665 passed |
+| Gate 5 / #7 | 0088b436 | #422: 484 passed, 14 skipped | #422: 487 passed, 11 skipped | #666 passed |
+
+Gate 5 packaging #666 generated:
+- Main Windows validation artifact ID 16144026924, 150,279,363 bytes,
+  SHA-256 digest `b3d92e871cdf48995e32da23412ab586123339b10c2d034662764082a815f211`,
+  retained until 22 December 2026.
+- Matching Qt LGPL source artifact ID 16142984411, 462,636,266 bytes,
+  SHA-256 digest `2e6fcae3f9f2543b66913874fede745346c30309cc5039e78c80de8746a8e913`,
+  with a longer Actions retention period.
+
+The exact Gate 5 packaging job passed the hosted Windows build, bundled Tesseract,
+Pyidaungsu diagnostics, corresponding-source bundle, dependency audits/SBOM
+generation, PyInstaller, Qt runtime inventory, complete runtime manifest,
+NSIS install/launch/offline conversion/uninstall/user-data preservation,
+hosted Qt DLL replacement smoke, Defender scan and release-manifest generation.
+The Authenticode signing steps were skipped because this was not a tagged
+production-release build with an approved signing identity. The native
+license/import inventories and generated reports still require human review;
+they are not legal clearance. No official release asset was published.
+
+Gate 6 PR #9 is preparation-only. Its clean-machine preflight and acceptance
+runbook must be validated by CI, then executed on disposable Windows 11 and
+eligible Windows 10 client environments using the exact signed candidate.
 
 ## Gate 6 — clean-machine and offline acceptance
 
