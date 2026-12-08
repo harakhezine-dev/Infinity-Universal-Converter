@@ -1,4 +1,5 @@
 """Security regression tests for path validation and input snapshots."""
+import logging
 import os
 from pathlib import Path
 
@@ -77,3 +78,75 @@ def test_output_rejects_fifo(tmp_path):
     os.mkfifo(output)
     with pytest.raises(InvalidOutputPathError):
         PathValidator().validate_output(output, overwrite=True)
+
+
+
+def test_partial_snapshot_cleanup_failure_is_diagnosed(tmp_path, monkeypatch, caplog):
+    source = tmp_path / "source.bin"
+    source.write_bytes(b"123456")
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    original_unlink = Path.unlink
+
+    def deny_partial_snapshot_unlink(path, *args, **kwargs):
+        if path.parent == workspace and path.name.startswith("input-"):
+            raise PermissionError("simulated locked snapshot")
+        return original_unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", deny_partial_snapshot_unlink)
+    with caplog.at_level(logging.ERROR, logger="infinity_converter"):
+        with pytest.raises(FileSizeLimitError):
+            PathValidator(max_input_bytes=5).snapshot_input(source, workspace)
+
+    partial = list(workspace.glob("input-*"))
+    assert len(partial) == 1
+    assert "Could not remove a partial private input snapshot" in caplog.text
+    assert "containing temporary workspace" in caplog.text
+
+    monkeypatch.setattr(Path, "unlink", original_unlink)
+    original_unlink(partial[0])
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows no-reparse input-open regression")
+def test_windows_reparse_substitution_during_open_is_rejected(tmp_path, monkeypatch):
+    from app.security import windows_publication
+
+    source = tmp_path / "source.txt"
+    moved = tmp_path / "original-source.txt"
+    target = tmp_path / "target.txt"
+    source.write_text("original", encoding="utf-8")
+    target.write_text("target", encoding="utf-8")
+
+    original_open_handle = windows_publication._open_handle
+    substituted = False
+
+    def substitute_with_reparse(kernel32, path, *, access, flags, share):
+        nonlocal substituted
+        if Path(path) == source and flags & windows_publication._FILE_FLAG_OPEN_REPARSE_POINT:
+            source.rename(moved)
+            try:
+                source.symlink_to(target)
+            except OSError:
+                moved.rename(source)
+                pytest.skip("Windows symlink creation is not enabled")
+            substituted = True
+        return original_open_handle(
+            kernel32,
+            path,
+            access=access,
+            flags=flags,
+            share=share,
+        )
+
+    monkeypatch.setattr(
+        windows_publication,
+        "_open_handle",
+        substitute_with_reparse,
+    )
+
+    with pytest.raises(InvalidInputFileError):
+        PathValidator().validate_input(source)
+
+    assert substituted
+    assert moved.read_text(encoding="utf-8") == "original"
+    assert source.is_symlink()
