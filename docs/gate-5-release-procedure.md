@@ -67,12 +67,17 @@ jurisdiction.
 
 Only after that review is completed may an authorized owner configure:
 
-- IUC_LEGAL_REVIEW_APPROVED=true as a repository/environment variable.
-- IUC_LEGAL_REVIEW_RECORD_URL as the link to the dated legal-review record.
+- IUC_LEGAL_REVIEW_APPROVED=true and IUC_LEGAL_REVIEW_RECORD_URL.
+- IUC_NATIVE_LICENSE_MAPPING_VERIFIED=true and
+  IUC_NATIVE_LICENSE_MAPPING_RECORD_URL.
+- IUC_QT_RELINK_TEST_APPROVED=true and IUC_QT_RELINK_TEST_RECORD_URL.
+- IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED=true and
+  IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL.
 
-The release automation refuses to create even a draft release unless both
-values are supplied. Do not use these settings as a substitute for actual
-independent review.
+Each URL must be HTTPS and point to the dated evidence record for the exact
+release candidate. The release automation refuses to create even a draft
+release unless every approval/evidence item is present. Do not use these
+settings as a substitute for actual independent review.
 
 ## GitHub branch and release protection
 
