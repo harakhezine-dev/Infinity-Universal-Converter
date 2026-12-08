@@ -13,6 +13,7 @@ from app.jobs.errors import JobCancelledError
 from app.engines.base import ConversionRequest
 from app.engines.builtin import create_default_engine_registry
 from app.engines.office import OfficeConversionEngine
+from app.engines.office import conversion as office_conversion
 
 _PACKAGE_RELATIONSHIPS = """<?xml version="1.0" encoding="UTF-8"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
@@ -449,3 +450,74 @@ def test_office_engine_rejects_symlink_input(tmp_path):
     with pytest.raises(ConversionError, match="non-link"):
         _convert(link, tmp_path / "out.txt")
     assert original.is_file()
+
+
+
+def test_office_package_rejects_entry_count_over_limit(tmp_path, monkeypatch):
+    source = _docx(
+        tmp_path / "too-many-entries.docx",
+        extra_entries={"word/extra.bin": b"x"},
+    )
+    monkeypatch.setattr(office_conversion, "MAX_ZIP_ENTRIES", 3)
+
+    with pytest.raises(ConversionError, match="invalid number of ZIP entries"):
+        _convert(source, tmp_path / "out.txt")
+
+    assert not (tmp_path / "out.txt").exists()
+
+
+def test_office_package_rejects_oversized_member(tmp_path, monkeypatch):
+    source = _docx(
+        tmp_path / "oversized-member.docx",
+        extra_entries={"word/extra.bin": b"x" * 32},
+    )
+    monkeypatch.setattr(office_conversion, "MAX_MEMBER_BYTES", 16)
+
+    with pytest.raises(ConversionError, match="oversized entry"):
+        _convert(source, tmp_path / "out.txt")
+
+
+def test_office_package_rejects_combined_uncompressed_size_over_limit(
+    tmp_path, monkeypatch
+):
+    source = _docx(tmp_path / "expanded-package.docx")
+    monkeypatch.setattr(office_conversion, "MAX_TOTAL_UNCOMPRESSED_BYTES", 32)
+
+    with pytest.raises(ConversionError, match="expands beyond the safe size limit"):
+        _convert(source, tmp_path / "out.txt")
+
+
+def test_office_xml_part_limit_is_enforced_before_xml_parse(tmp_path, monkeypatch):
+    source = _docx(tmp_path / "oversized-xml.docx")
+    monkeypatch.setattr(office_conversion, "MAX_XML_BYTES", 8)
+
+    with pytest.raises(ConversionError, match="part exceeds its size limit"):
+        _convert(source, tmp_path / "out.txt")
+
+
+def test_office_conversion_output_limit_is_enforced(tmp_path, monkeypatch):
+    source = _docx(tmp_path / "output-limit.docx")
+    monkeypatch.setattr(office_conversion, "MAX_OUTPUT_BYTES", 8)
+
+    with pytest.raises(ConversionError, match="output exceeds"):
+        _convert(source, tmp_path / "out.txt")
+
+    assert not (tmp_path / "out.txt").exists()
+
+
+def test_office_rejects_corrupt_zip_container(tmp_path):
+    source = tmp_path / "corrupt.docx"
+    source.write_bytes(b"PK\\x03\\x04truncated-container")
+
+    with pytest.raises(ConversionError, match="valid, safe OOXML package"):
+        _convert(source, tmp_path / "out.txt")
+
+
+def test_office_rejects_malformed_xml_part(tmp_path):
+    source = _docx(
+        tmp_path / "malformed-xml.docx",
+        document_xml="<w:document><w:body><w:p></w:body></w:document>",
+    )
+
+    with pytest.raises(ConversionError, match="malformed or uses an unsupported encoding"):
+        _convert(source, tmp_path / "out.txt")
