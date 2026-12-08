@@ -28,6 +28,7 @@ New-Item -ItemType Directory -Path $temp -Force | Out-Null
 $pfxPath = Join-Path $temp "signing.pfx"
 $storePath = "Cert:\CurrentUser\My\$expectedThumbprint"
 $imported = $false
+$password = $null
 if (Test-Path -LiteralPath $storePath) {
     throw "The configured signing certificate is already present in the runner certificate store. Use a clean ephemeral runner/store; refusing to risk removing a pre-existing identity."
 }
