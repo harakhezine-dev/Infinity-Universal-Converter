@@ -42,8 +42,8 @@ def build_provenance(
     report_path = Path(report_path)
     if report_path.is_symlink() or not report_path.is_file():
         raise RuntimeError(f"pip install report is missing or unsafe: {report_path}")
-    if not re.fullmatch(r"[0-9a-f]{40}", source_commit):
-        raise ValueError("source_commit must be a full 40-character Git SHA")
+    if not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", source_commit):
+        raise ValueError("source_commit must be a full 40- or 64-character Git object ID")
 
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
