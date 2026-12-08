@@ -52,6 +52,9 @@ jobs:
       - name: Compile Python source
         run: python -m compileall -q app tests scripts
 
+      - name: Audit GitHub Actions references
+        run: python scripts/audit_workflow_action_pins.py
+
       - name: Check patch whitespace
         shell: bash
         env:
