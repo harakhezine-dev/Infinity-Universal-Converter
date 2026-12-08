@@ -603,7 +603,7 @@ def test_ocr_workspace_cleanup_failure_is_logged_without_false_failure(
     with caplog.at_level(logging.ERROR, logger="infinity_converter"):
         result = engine.convert(_request(source, output))
 
-    assert output.read_text(encoding="utf-8") == "OCR cleanup diagnostic\n"
+    assert output.read_text(encoding="utf-8") == "OCR cleanup diagnostic"
     assert result.bytes_written == output.stat().st_size
     assert "OCR temporary workspace cleanup failed" in caplog.text
     assert "iuc-ocr-retained" in caplog.text
