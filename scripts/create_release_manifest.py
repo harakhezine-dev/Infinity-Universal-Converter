@@ -146,7 +146,10 @@ def create_release_manifest(
     technical_release_clearance = (
         signing_status == "signed-and-verified"
         and defender_status == "completed-no-new-detections"
-        and native_dependency_status == "no-unresolved-imports-detected"
+        and native_dependency_status in {
+            "no-unresolved-imports-detected",
+            "manual-review-approved",
+        }
     )
     redistribution_cleared = legal_clearance and technical_release_clearance
 
