@@ -51,6 +51,18 @@ def test_defender_scan_waits_for_completed_event_and_checks_detections():
     assert 'Status "completed-no-new-detections"' in source
 
 
+def test_qt_replacement_smoke_waits_for_exit_and_preserves_backup():
+    script = ROOT / "scripts" / "test_qt_replacement_smoke.ps1"
+    source = script.read_text(encoding="utf-8")
+
+    assert "Wait-ForProcessExit" in source
+    assert "$Process.WaitForExit($TimeoutSeconds * 1000)" in source
+    assert "Restore-OriginalQtLibrary" in source
+    assert "FileShare]::None" in source
+    assert "original backup retained" in source
+    assert "Process cleanup could not confirm process exit" in source
+
+
 def test_signing_is_limited_to_tagged_release_environment():
     workflow = WORKFLOW_DIR / "windows-package.yml"
     source = workflow.read_text(encoding="utf-8")
