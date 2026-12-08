@@ -1,7 +1,7 @@
 # Myanmar / English OCR acceptance protocol
 
-**Protocol:** IUC-OCR-ACCEPT-3.0.0 / revision 1.0.0  
-**Status:** evaluation procedure; production thresholds are not yet approved  
+**Protocol:** IUC-OCR-ACCEPT-3.0.0 / revision 1.0.0
+**Status:** evaluation procedure; production thresholds are not yet approved
 **Scope:** locally evaluated image OCR and searchable-PDF OCR using the bundled Tesseract runtime
 
 ## 1. Privacy and data handling
