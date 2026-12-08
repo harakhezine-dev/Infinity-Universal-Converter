@@ -37,8 +37,7 @@ Example:
 New-Item -ItemType Directory -Force C:\IUC-Gate6-Evidence | Out-Null
 $installer = "C:\IUC-Candidate\IUC-Setup-3.0.0.exe"
 $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
-$publisherThumbprint = "<approved publisher certificate thumbprint from the release record>"
-.\scripts\prepare_gate6_evidence.ps1 -InstallerPath $installer -ExpectedInstallerSha256 $hash -ExpectedSignerThumbprint $publisherThumbprint -EvidenceDirectory C:\IUC-Gate6-Evidence
+.\scripts\prepare_gate6_evidence.ps1 -InstallerPath $installer -ExpectedInstallerSha256 $hash -EvidenceDirectory C:\IUC-Gate6-Evidence
 ~~~
 
 For Windows 10, supply a verified HTTPS evidence URL for the applicable servicing path. Do not assume that every Windows 10 edition/build remains supported.
