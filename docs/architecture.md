@@ -63,12 +63,38 @@ It is registered by `create_default_engine_registry()` and is invoked through
 - `JobManager` owns immutable job snapshots and thread-safe cancellation tokens.
 - `ImageConversionBatchWorker` executes queued jobs sequentially in
   `QThreadPool.globalInstance()`; it emits Qt signals that update the GUI thread.
-- `ConversionService` snapshots inputs, validates output paths, invokes the
-  registered engine and publishes only verified staging outputs.
+- `ConversionService` snapshots inputs and validates output paths. Built-in
+  Pillow, PDF/PDFium, OCR, OOXML and text engines execute through the fixed
+  allow-listed spawn worker described in
+  [native-worker-isolation.md](native-worker-isolation.md); the parent retains
+  staging, result verification and publication. Trusted registered plugin
+  engines retain their separate plugin execution contract.
 - `ConversionRequest.cancellation_check` provides cooperative cancellation
   checkpoints without coupling engine contracts to the Qt worker classes.
 - Batch progress counts completed files. It does not invent a percentage for
   internal image decode/encode work where the engine cannot report true progress.
+
+## Built-in native worker security boundary
+
+The parent `ConversionService` owns source validation/snapshots, private output
+staging, output verification and atomic publication. A fixed allow-list routes
+the built-in Pillow, PDF/PDFium, Tesseract OCR, OOXML and text engines to
+disposable multiprocessing `spawn` workers. Plugins are not selected by this
+worker entry point and retain the separately documented trusted-plugin
+contract.
+
+Worker options are bounded JSON-compatible data sent over IPC; passwords are
+not placed in process command lines or persistent job history. POSIX workers
+use a new process session and resource limits. Windows workers must be assigned
+to a Job Object enforcing per-process memory and CPU-time limits plus
+kill-on-close before a startup Event authorizes engine import/execution.
+Assignment/configuration failure is fail-closed. Parent-side wall-clock timeout
+and cancellation terminate the worker tree. These are per-worker limits, not
+a global memory quota for the complete application.
+
+The implementation and remaining platform-specific acceptance evidence are
+tracked in [native-worker-isolation.md](native-worker-isolation.md) and
+[gate-3-acceptance-matrix.md](gate-3-acceptance-matrix.md).
 
 
 ## Phase 5 — PDF engine
