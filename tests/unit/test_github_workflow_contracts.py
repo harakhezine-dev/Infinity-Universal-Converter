@@ -114,7 +114,20 @@ def test_defender_custom_scan_does_not_require_realtime_protection():
 def test_third_party_notice_matches_static_cryptography_openssl_runtime():
     notice = (ROOT / "docs" / "third-party-notices.md").read_text(encoding="utf-8")
 
-    assert "cryptography's OpenSSL 4.1.1" in notice
-    assert "statically links OpenSSL 4.1.1" in notice
+    assert "OpenSSL 4.1.1 runtime is statically linked" in notice
     assert "does not ship a separate libcrypto/libssl DLL pair" in notice
-    assert "cryptography's OpenSSL 3.5.9 DLL pair" not in notice
+    assert "cryptography OpenSSL 3.5.9 DLL pair" not in notice
+
+
+
+def test_code_signing_is_optional_for_tagged_windows_builds():
+    workflow = (WORKFLOW_DIR / "windows-package.yml").read_text(encoding="utf-8")
+    manifest = (ROOT / "scripts" / "create_release_manifest.py").read_text(encoding="utf-8")
+    draft_release = (WORKFLOW_DIR / "draft-release.yml").read_text(encoding="utf-8")
+
+    assert workflow.count("vars.IUC_ENABLE_CODE_SIGNING == 'true'") == 2
+    assert '"signing_required": False' in manifest
+    assert '"signing_policy": "optional"' in manifest
+    assert 'signing_status -notin @("unsigned", "signed-and-verified")' in draft_release
+    assert 'if ($manifest.signing_status -eq "signed-and-verified")' in draft_release
+    assert "This release is unsigned. Windows may show Unknown Publisher or SmartScreen reputation warnings." in draft_release
