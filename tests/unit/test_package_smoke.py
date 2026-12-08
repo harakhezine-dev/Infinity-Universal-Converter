@@ -38,33 +38,49 @@ def test_package_smoke_scan_fixture_is_a_real_two_page_image_pdf(tmp_path):
 
 def test_package_smoke_environment_reports_non_isolated_local_run(monkeypatch):
     monkeypatch.delenv("IUC_EXPECT_EMPTY_PATH", raising=False)
+    monkeypatch.delenv("IUC_EMPTY_PATH_VERIFIED", raising=False)
     monkeypatch.delenv("IUC_NETWORK_ISOLATION", raising=False)
     monkeypatch.setenv("PATH", "test-path")
     report = _validate_package_smoke_environment()
-    assert report["path_empty"] is False
+    assert report["path_empty_at_launch"] is False
+    assert report["path_empty_after_bootloader"] is False
     assert report["network_isolation"] == "not-enforced"
 
 
-def test_package_smoke_requires_empty_path_and_verified_firewall(monkeypatch):
+def test_package_smoke_accepts_harness_verified_empty_path_after_bootloader_mutation(
+    monkeypatch,
+):
+    monkeypatch.setenv("PATH", "C:/IUC/_internal")
+    monkeypatch.setenv("IUC_EXPECT_EMPTY_PATH", "1")
+    monkeypatch.setenv("IUC_EMPTY_PATH_VERIFIED", "1")
+    monkeypatch.setenv(
+        "IUC_NETWORK_ISOLATION",
+        "windows-firewall-outbound-block",
+    )
+
+    report = _validate_package_smoke_environment()
+
+    assert report["path_empty_at_launch"] is True
+    assert report["path_empty_after_bootloader"] is False
+    assert report["network_isolation"] == "windows-firewall-outbound-block"
+
+
+def test_package_smoke_rejects_missing_harness_path_attestation(monkeypatch):
     monkeypatch.setenv("PATH", "")
     monkeypatch.setenv("IUC_EXPECT_EMPTY_PATH", "1")
-    monkeypatch.setenv("IUC_NETWORK_ISOLATION", "windows-firewall-outbound-block")
-    report = _validate_package_smoke_environment()
-    assert report["path_empty"] is True
-    assert report["network_isolation"] == "windows-firewall-outbound-block"
+    monkeypatch.delenv("IUC_EMPTY_PATH_VERIFIED", raising=False)
+    monkeypatch.setenv(
+        "IUC_NETWORK_ISOLATION",
+        "windows-firewall-outbound-block",
+    )
+    with pytest.raises(RuntimeError, match="harness to verify"):
+        _validate_package_smoke_environment()
 
 
 def test_package_smoke_rejects_missing_network_isolation(monkeypatch):
     monkeypatch.setenv("PATH", "")
     monkeypatch.setenv("IUC_EXPECT_EMPTY_PATH", "1")
+    monkeypatch.setenv("IUC_EMPTY_PATH_VERIFIED", "1")
     monkeypatch.delenv("IUC_NETWORK_ISOLATION", raising=False)
     with pytest.raises(RuntimeError, match="firewall"):
-        _validate_package_smoke_environment()
-
-
-def test_package_smoke_rejects_nonempty_path_during_isolated_acceptance(monkeypatch):
-    monkeypatch.setenv("PATH", "C:/Python")
-    monkeypatch.setenv("IUC_EXPECT_EMPTY_PATH", "1")
-    monkeypatch.setenv("IUC_NETWORK_ISOLATION", "windows-firewall-outbound-block")
-    with pytest.raises(RuntimeError, match="empty PATH"):
         _validate_package_smoke_environment()
