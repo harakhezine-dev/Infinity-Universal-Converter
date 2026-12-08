@@ -49,7 +49,10 @@ jobs:
           python -m pip install -e ".[dev,desktop]" "pyinstaller==6.22.3" --report build/windows/python-install-report.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "build/windows/python-install-report.json" -PathType Leaf)) { throw "Resolved pip artifact report is missing." }
-          python scripts/create_dependency_provenance.py --report build/windows/python-install-report.json --lock build/windows/python-dependencies-hashed.lock --sbom build/windows/python-build-artifacts.cdx.json --provenance build/windows/python-build-provenance.json --source-commit $env:GITHUB_SHA
+          $sourceCommit = (git rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch "^[0-9a-f]{40}$") { throw "Could not resolve the exact checked-out Git commit." }
+          "IUC_SOURCE_COMMIT=$sourceCommit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          python scripts/create_dependency_provenance.py --report build/windows/python-install-report.json --lock build/windows/python-dependencies-hashed.lock --sbom build/windows/python-build-artifacts.cdx.json --provenance build/windows/python-build-provenance.json --source-commit $sourceCommit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compile source and run full Windows test suite
@@ -287,7 +290,7 @@ jobs:
           $releaseArgs = @(
             "--dist-dir", "dist",
             "--version", $version,
-            "--source-commit", $env:GITHUB_SHA,
+            "--source-commit", $env:IUC_SOURCE_COMMIT,
             "--defender-report", "build/windows/microsoft-defender-scan.json",
             "--native-dependency-report", "build/windows/native-dependencies.json"
           )
