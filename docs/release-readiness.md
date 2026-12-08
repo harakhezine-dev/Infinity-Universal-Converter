@@ -67,14 +67,28 @@ later gates rather than being implied by Gate 0.
 - [x] Windows CI regression coverage passes for staged-file substitution,
       staged-file reparse-point rejection and destination-parent reparse-point
       rejection on the hosted Windows runner.
-- [ ] Extend Windows race coverage to access-denied/locked paths, cleanup
-      failures and additional supported Windows client builds.
-- [ ] Add limits and adversarial tests for ZIP/XML package bombs, malformed
-      Office documents, oversized PDFs, image decompression bombs and OCR inputs.
-- [ ] Verify temporary files are private, uniquely named, cleaned after success,
-      and recoverable/diagnosed after failed cleanup.
-- [ ] Run a focused Windows security review of path handling, native API use,
-      DLL loading, process spawning and plugin loading.
+- [x] Extend hosted Windows CI coverage to access-denied/locked input
+      files and locked output directories; verify reparse-point substitution
+      during input open is rejected by a native no-reparse handle.
+- [x] Use native no-reparse Windows handles for input opens and existing-output
+      fingerprint reads; POSIX continues to use no-follow descriptor opens.
+- [x] Add explicit ZIP entry-count, member-size, total-expanded-size, XML-part,
+      output-size, malformed-ZIP and malformed-XML tests for Office containers.
+- [x] Add PDF page-count and pre-parser input-byte limit tests; add Pillow
+      decompression-bomb tests for Image and OCR plus an OCR input-byte limit test.
+- [x] Verify snapshot files are uniquely named and private on POSIX, and test
+      partial-snapshot cleanup diagnostics. Output/input workspace cleanup
+      failures are logged with their exact path and do not mask the original
+      conversion failure or misreport an already-published output as failed.
+- [x] Perform a focused source review of path handling, native Windows APIs,
+      process spawning and plugin lifecycle. OCR is the only built-in process
+      launcher; it uses the absolute bundled executable, shell=False, a
+      restricted environment, timeout and cooperative termination. Plugins
+      are explicitly registered trusted objects; no automatic plugin discovery
+      or arbitrary module loader is enabled.
+- [ ] Validate the native Windows paths/publication code on additional
+      supported Windows 10/11 client devices and filesystem providers. Hosted
+      Windows CI is not a substitute for that client matrix.
 
 **Acceptance:** every security-sensitive publication test passes on Windows and
 POSIX; failures leave source files and unrelated user data unchanged.
