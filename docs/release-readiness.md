@@ -411,9 +411,10 @@ or public distribution:
 - The generated third-party notices contained a stale “Qt license mode:
   UNSELECTED” statement alongside a later selected-LGPL section. The notice
   generation is now synchronized and idempotent.
-- The runtime included OpenSSL 3.0.16 DLLs without a dedicated OpenSSL license
-  notice and SQLite without a runtime version/public-domain record. Both are
-  now added to the packaging audit and notices.
+- The runtime included CPython OpenSSL 3.0.16 and cryptography OpenSSL 3.5.9
+  DLL pairs without a dedicated OpenSSL license notice, plus SQLite without a
+  runtime version/public-domain record. The new audit validates both embedded
+  OpenSSL versions and records the SQLite version.
 
 The Gate 5 source fixes require a fresh exact-head Windows package build and a
 new review of its reports. The previous artifact hashes do not identify the
