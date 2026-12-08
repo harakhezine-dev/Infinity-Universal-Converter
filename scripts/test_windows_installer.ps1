@@ -23,6 +23,7 @@ $shortcuts = $null
 $offlineFirewallRules = @()
 $originalPath = [Environment]::GetEnvironmentVariable('PATH', 'Process')
 $originalEmptyPathFlag = [Environment]::GetEnvironmentVariable('IUC_EXPECT_EMPTY_PATH', 'Process')
+$originalEmptyPathVerifiedFlag = [Environment]::GetEnvironmentVariable('IUC_EMPTY_PATH_VERIFIED', 'Process')
 $originalNetworkIsolation = [Environment]::GetEnvironmentVariable('IUC_NETWORK_ISOLATION', 'Process')
 
 function Assert-EqualPath([string]$Actual, [string]$Expected, [string]$Label) {
@@ -107,6 +108,7 @@ try {
     Remove-Item -LiteralPath $ocrReport -Force -ErrorAction SilentlyContinue
     $env:IUC_OCR_REPORT = $ocrReport
     $env:IUC_EXPECT_EMPTY_PATH = "1"
+    $env:IUC_EMPTY_PATH_VERIFIED = "1"
     $env:IUC_NETWORK_ISOLATION = "windows-firewall-outbound-block"
     $env:PATH = ""
     if ($env:PATH -ne "") { throw "The frozen application PATH was not emptied." }
@@ -120,6 +122,7 @@ try {
     }
     [Environment]::SetEnvironmentVariable("PATH", $originalPath, "Process")
     [Environment]::SetEnvironmentVariable("IUC_EXPECT_EMPTY_PATH", $originalEmptyPathFlag, "Process")
+    [Environment]::SetEnvironmentVariable("IUC_EMPTY_PATH_VERIFIED", $originalEmptyPathVerifiedFlag, "Process")
     [Environment]::SetEnvironmentVariable("IUC_NETWORK_ISOLATION", $originalNetworkIsolation, "Process")
 
     Write-Host "Uninstalling IUC silently..."
@@ -148,6 +151,7 @@ finally {
     }
     [Environment]::SetEnvironmentVariable("PATH", $originalPath, "Process")
     [Environment]::SetEnvironmentVariable("IUC_EXPECT_EMPTY_PATH", $originalEmptyPathFlag, "Process")
+    [Environment]::SetEnvironmentVariable("IUC_EMPTY_PATH_VERIFIED", $originalEmptyPathVerifiedFlag, "Process")
     [Environment]::SetEnvironmentVariable("IUC_NETWORK_ISOLATION", $originalNetworkIsolation, "Process")
     if (Test-Path -LiteralPath $marker) {
         Remove-Item -LiteralPath $marker -Force
