@@ -63,8 +63,10 @@ every recorded hash before launching Tesseract. Unexpected files, missing
 files, links/reparse points, special files and hash mismatches fail closed.
 
 The PyInstaller package maps the directory to `_MEIPASS/ocr_runtime`. The
-installer and portable bundle must include the complete directory, including
-configuration files, manifest and license notices.
+installer and portable bundle include the complete directory, including
+configuration files, integrity manifest and license notices. A second
+application-level `iuc-runtime-manifest.json` inventories every frozen
+runtime file, including native libraries, and is verified after installation.
 
 ## Myanmar font runtime
 
@@ -105,7 +107,8 @@ application's full dependency bundle.
   metadata-light PNG with a white background before OCR.
 - Tesseract is started by absolute executable path, without a shell, with a
   restricted environment and private working directory.
-- Cancellation terminates the OCR child process; timeout terminates/kills it.
+- Windows uses a kill-on-job-close Job Object; POSIX uses a dedicated process
+  session. Cancellation and timeout target the complete OCR process tree.
 - Output is created exclusively. Existing output files are never overwritten.
 - The runtime resolver never attempts an online download.
 
@@ -119,10 +122,14 @@ application's full dependency bundle.
 - [x] Verify that the installed application does not require a machine-wide
       Visual C++ Redistributable or Leptonica DLL.
 - [x] Compare PSM 3, 4, 6 and 11 across all five synthetic cases; record CER, WER and runtime.
-- [ ] Verify all three pinned Pyidaungsu font faces load and render Myanmar text,
-      English fallback and Myanmar numerals in the frozen Windows application.
-- [ ] Verify frozen multi-page PDF OCR with two or more scanned pages, including
-      page count/order and text-layer validation on every output page.
+- [x] Verify all three pinned Pyidaungsu font faces load and render Myanmar
+      Regular/Bold text, mixed Myanmar-English text and Myanmar numerals in
+      the frozen Windows application smoke test. This is a glyph-render
+      regression check, not a representative typography review.
+- [x] Verify frozen synthetic two-page image-only PDF OCR preserves page count
+      and exposes Myanmar Unicode text on each output page in the Windows
+      package smoke test. Representative real-document reading order,
+      alignment and text quality remain Gate 3/Gate 6 acceptance work.
 - [ ] Compare `tessdata_fast` and `tessdata_best` model quality using a controlled corpus.
 - [ ] Validate against a consented, representative office-document sample set.
 - [ ] Review redistributable licenses and select the Qt/PySide6 license path.

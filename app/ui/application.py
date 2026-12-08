@@ -1,93 +1,322 @@
-"""Desktop application composition and lifecycle."""
+# IUC release-readiness plan
 
-from __future__ import annotations
+## Release promise
 
-import logging
-import sys
-from PySide6.QtGui import QIcon
-from collections.abc import Sequence
+The public Windows release must be a self-contained, offline-first installation.
+A normal user must not have to find, install, configure, or add a converter engine
+to PATH manually. The installer must include the application runtime, supported
+engines, native libraries, language data, required fonts, and redistribution
+notices. No engine may download code, models, or language packs at first launch.
 
-from PySide6.QtWidgets import QApplication
+This plan is the release gate source of truth. A feature is not considered
+supported merely because its format appears in a picker or documentation.
+Every supported workflow must have engine-level tests, real-file integration
+tests, packaged-application tests, and Windows client acceptance evidence.
 
-from app.core.logging_config import configure_logging
-from app.core.paths import get_app_data_dir
-from app.jobs import JobManager, SQLiteJobRepository
-from app.core.settings import AppSettings, SettingsStore
-from app.core.identity import (
-    APP_DISPLAY_NAME,
-    APP_ORGANIZATION_NAME,
-    APP_SHORT_NAME,
-    APP_ICON_PATH,
-)
-from app.ui.main_window import MainWindow
-from app.ui.fonts import load_bundled_fonts
+## Gate 0 — scope, feature matrix and resource contract
+
+- [x] Version the 3.0.0 feature contract in
+      [support-matrix.md](support-matrix.md), including supported input/output
+      pairs, exact operations, detection-only formats and explicit exclusions.
+- [x] Separate implemented workflows from implemented-but-not-accepted OCR
+      workflows and features excluded from 3.0.0. Do not equate code presence
+      with production/release support.
+- [x] Record engine-level input, page, pixel, row, column, archive, output and
+      timeout ceilings, plus the 1 GiB per-job combined-input limit.
+- [x] Set one shared UI batch ceiling of 51 files across Image, PDF, Office and
+      OCR workspaces; enforce it in the Image workspace as well as the other
+      workspaces and cover the boundary with a GUI regression test.
+- [x] Document local/offline operation, one-slot conversion execution,
+      cancellation checkpoints, failure behavior, staged output publication,
+      collision-safe names and Windows no-overwrite behavior.
+- [x] Document crash recovery and History scope, retention bounds, sensitive
+      metadata fields and features intentionally excluded from 3.0.0.
+- [x] Maintain a deterministic, versioned OCR regression fixture at
+      tests/assets/ocr/corpus.json with pinned Pyidaungsu Regular, Bold and
+      Numbers assets; explicitly state that the synthetic fixture is not
+      real-document accuracy acceptance.
+- [x] Add tests/unit/test_support_matrix.py to compare the published
+      resource ceilings with implementation constants and guard explicit
+      format exclusions and pending-acceptance wording against documentation drift.
+
+**Acceptance:** the versioned matrix agrees with the engine/UI implementation;
+batch, format and resource boundaries have regression coverage; no unsupported
+format/operation is advertised. Production acceptance of representative OCR,
+Windows clients, security, redistribution and signing remains assigned to the
+later gates rather than being implied by Gate 0.
+
+## Gate 1 — filesystem and document security
+
+- [x] Source inputs are validated and copied into per-job snapshots.
+- [x] Symlink, reparse-point, special-file, duplicate/hard-link and input/output
+      alias checks exist in the current architecture.
+- [x] POSIX publication uses pinned directory descriptors and atomic rename
+      primitives.
+- [x] Windows publication uses pinned file/directory handles, native file
+      identities, reparse-point rejection and no-replace rename semantics. The
+      rename is issued through `ntdll!NtSetInformationFile` with
+      `FileRenameInformation` (information class 10), because the Win32
+      `SetFileInformationByHandle` wrapper returned `ERROR_INVALID_PARAMETER`
+      for a non-NULL `RootDirectory` on the tested Windows runner. The NT API
+      dependency is intentionally fail-closed and requires continued OS-version
+      regression testing; it is not a promise of compatibility with every
+      Windows filesystem/provider.
+- [x] Windows CI regression tests pass for pinned-directory publication,
+      existing-destination preservation, parent-directory replacement and
+      parent-identity mismatch on the hosted Windows runner.
+- [x] Windows CI regression coverage passes for staged-file substitution,
+      staged-file reparse-point rejection and destination-parent reparse-point
+      rejection on the hosted Windows runner.
+- [x] Extend hosted Windows CI coverage to access-denied/locked input
+      files and locked output directories; verify reparse-point substitution
+      during input open is rejected by a native no-reparse handle.
+- [x] Use native no-reparse Windows handles for input opens and existing-output
+      fingerprint reads; POSIX continues to use no-follow descriptor opens.
+- [x] Add explicit ZIP entry-count, member-size, total-expanded-size, XML-part,
+      output-size, malformed-ZIP and malformed-XML tests for Office containers.
+- [x] Add PDF page-count and pre-parser input-byte limit tests; add Pillow
+      decompression-bomb tests for Image and OCR plus an OCR input-byte limit test.
+- [x] Verify snapshot files are uniquely named and private on POSIX, and test
+      partial-snapshot cleanup diagnostics. Output/input workspace cleanup
+      failures are logged with their exact path and do not mask the original
+      conversion failure or misreport an already-published output as failed.
+- [x] Perform a focused source review of path handling, native Windows APIs,
+      process spawning and plugin lifecycle. OCR is the only built-in process
+      launcher; it uses the absolute bundled executable, shell=False, a
+      restricted environment, timeout and cooperative termination. Plugins
+      are explicitly registered trusted objects; no automatic plugin discovery
+      or arbitrary module loader is enabled.
+- [ ] Validate the native Windows paths/publication code on additional
+      supported Windows 10/11 client devices and filesystem providers. Hosted
+      Windows CI is not a substitute for that client matrix.
+
+**Acceptance:** every security-sensitive publication test passes on Windows and
+POSIX; failures leave source files and unrelated user data unchanged.
+
+## Gate 2 — bundled engine and runtime completeness
+
+### Current baseline
+
+The existing Windows bundle already includes Python/PyInstaller runtime,
+PySide6 Essentials and its Qt runtime, Pillow, pypdf, cryptography, cffi,
+pycparser, pypdfium2 and PDFium. It has packaged smoke tests for raster
+conversion and selected PDF operations.
+
+### Required engine plan
+
+| Engine area | Target implementation | Bundled runtime requirement |
+|---|---|---|
+| Raster images | Pillow | Python wheel, image codecs/plugins, native DLLs |
+| PDF structure | pypdf | Python wheel and dependencies |
+| PDF rendering | pypdfium2 | PDFium DLL, bindings and notices |
+| DOCX | Built-in bounded OOXML structural text extraction | Python standard library only; no extra Office engine payload |
+| XLSX | Built-in bounded worksheet/shared-string extraction to CSV/TSV/Markdown/ZIP | Python standard library only; no extra Office engine payload |
+| PPTX | Built-in presentation-order slide text extraction | Python standard library only; no extra Office engine payload |
+| Office fidelity / Office-to-PDF | Excluded from 3.0.0; deferred to Gate 3 | No LibreOffice payload is required or advertised in this release scope |
+| TXT / CSV / Markdown | Built-in Python codecs and parsers | No external converter process |
+| OCR English | Tesseract LSTM | Tesseract, Leptonica/native DLLs, eng model |
+| OCR Myanmar | Tesseract LSTM | Tesseract, Leptonica/native DLLs, mya model and Myanmar font coverage |
+| Searchable PDF | Local PDF render + OCR text layer | OCR engine, shaping/font support, PDF writer and language data |
+
+Tesseract's official model repositories provide mya.traineddata and
+eng.traineddata; the model and engine versions must be pinned together and
+validated against a Myanmar/English golden corpus. Model availability does
+not prove satisfactory recognition quality.
+
+Layout-preserving Office conversion and Office-to-PDF are explicitly excluded
+from 3.0.0. The bounded OOXML engine extracts document/slide text and worksheet
+data; it does not reproduce Office layout or render pages. LibreOffice is not
+a current runtime dependency. Any future rendering-engine selection, including
+LibreOffice, belongs to the separately scoped Gate 3 work and must not be
+silently implied by the current support matrix.
+
+### Packaging requirements
+
+- [x] Pin the current runtime engine packages by exact versions in
+      `pyproject.toml`, pin the PyInstaller build version in the Windows
+      workflow, and pin Tesseract, vcpkg, traineddata source commits and
+      Pyidaungsu font Git blob IDs.
+- [x] Fetch native/model/font payloads during CI packaging only; verify the
+      pinned upstream source/blob identifiers before bundling and never fetch
+      runtime payloads on first launch. PyPI wheels are version-pinned; a
+      package-lock file with upstream wheel SHA-256 hashes remains a supply-chain
+      hardening item for Gate 5.
+- [x] Embed runtime dependencies in the frozen application and place OCR
+      executables/models/configuration under the app-owned `_MEIPASS/ocr_runtime`
+      directory. Tesseract is resolved by absolute app-relative path; the
+      application does not search ambient PATH or download a replacement.
+- [x] Use `shell=False`, an allowlisted child environment, private temporary
+      workspace, bounded timeout/output and process-tree cancellation. Windows
+      uses a kill-on-job-close Job Object; POSIX uses a dedicated process group.
+- [x] The supported Office engine is an in-process, standard-library OOXML
+      extractor; it does not launch Office/LibreOffice or fetch remote content.
+      It rejects macros, ActiveX/OLE embeddings, external relationships, unsafe
+      XML declarations and unsafe ZIP entries. Layout-preserving rendering is
+      out of 3.0.0 scope.
+- [x] Bundle the pinned `eng`, `mya` and `osd` data, PDF/TXT configs and
+      Pyidaungsu 2.5.3 Regular/Bold/Numbers runtime fonts. The package OCR report
+      records the Tesseract/model variants and font version/faces.
+- [x] Load all three Pyidaungsu faces inside the Qt process with integrity
+      checks and no Windows system-font installation; the frozen smoke test
+      renders Myanmar Regular/Bold text, mixed English/Myanmar text and Myanmar
+      numerals.
+- [x] Missing/corrupt font data is logged and a visible MainWindow status
+      diagnostic instructs the user to repair/reinstall IUC. A missing/corrupt
+      Tesseract runtime fails closed with an actionable conversion error.
+- [x] Inventory every frozen runtime file, native `.dll/.exe/.pyd` binary and
+      packaged license notice in `iuc-runtime-manifest.json`; verify the exact
+      installed file set and SHA-256 digests after installation.
+- [x] Run frozen-package conversion smoke tests with empty PATH and verified
+      Windows Firewall outbound BLOCK rules applied to both `IUC.exe` and its
+      bundled `tesseract.exe`. Coverage includes the five raster codecs,
+      PDFium/pypdf operations, DOCX/XLSX/PPTX extraction, TXT/CSV/Markdown,
+      English/Myanmar OCR and two-page searchable-PDF OCR. The Windows runner
+      itself has Python installed for building and verification, so this does
+      not replace Gate 6 testing on a clean machine where Python/Office/
+      Tesseract/Ghostscript are absent.
+
+**Acceptance:** hosted Windows packaging must produce a self-contained runtime,
+verify its exact file set/digests, and execute every current engine family with
+empty PATH and the app/Tesseract network egress blocked. Clean-machine Windows
+10/11 confirmation that no Python, Qt, Office, LibreOffice, Tesseract,
+Ghostscript, models or fonts are separately required remains Gate 6 evidence.
 
 
-def create_application(argv: Sequence[str] | None = None) -> QApplication:
-    """Create or reuse the Qt application object."""
-    application = QApplication.instance()
-    if application is None:
-        application = QApplication(list(argv) if argv is not None else sys.argv)
-    application.setApplicationName(APP_SHORT_NAME)
-    application.setApplicationDisplayName(APP_DISPLAY_NAME)
-    application.setOrganizationName(APP_ORGANIZATION_NAME)
-    if APP_ICON_PATH.is_file():
-        application.setWindowIcon(QIcon(str(APP_ICON_PATH)))
-    try:
-        load_bundled_fonts(application)
-    except Exception as exc:
-        application.setProperty(
-            "iucBundledFontLoadError",
-            "The packaged Pyidaungsu font set could not be loaded.",
-        )
-        logging.getLogger("infinity_converter").exception(
-            "The bundled Pyidaungsu font family could not be loaded; "
-            "Myanmar glyph rendering may be incomplete"
-        )
-    return application
+## Gate 3 — complete conversion workflows and persistence
 
+- [x] Implement bounded offline text operations with Python standard library:
+      TXT-to-Markdown, TXT-to-CSV, Markdown-to-TXT, CSV-to-TXT (tab-separated)
+      and CSV-to-Markdown. These operations use UTF-8, input/row/column/output
+      limits and cooperative cancellation; arbitrary round-trip conversion is
+      not claimed.
+- [x] Implement and test bounded DOCX/PPTX text extraction and XLSX
+      worksheet extraction to TXT/Markdown/CSV/TSV/CSV-ZIP using Python's
+      standard library. ZIP/XML paths, macros/embedded objects, DTD/entities,
+      expansion size, cell counts, duplicate references, output overwrite,
+      CSV formula injection and cancellation are covered by tests.
+- [ ] Implement layout-preserving DOCX/XLSX/PPTX conversion and Office-to-PDF
+      using a separately selected and bundled rendering engine; preserve or
+      explicitly warn about images, charts, fonts, formulas, animations and
+      unsupported document structures.
+- [x] Implement PDF merge, split, page extraction, image conversion,
+      lossless structural optimization and encrypted PDF input with explicit
+      resource limits. PDF rewrite limitations are documented.
+- [x] Build the pinned Tesseract 5.5.5 x64 runtime using static Leptonica and
+      the static MSVC CRT on the hosted Windows runner; verify eng/mya/osd
+      traineddata hashes, PDF/TXT configs, native imports, OCR runtime manifest,
+      notices and frozen OCR tests. The frozen package run also verifies the
+      app-wide runtime file SHA-256 manifest and exact post-install file set.
+- [x] Run the Pyidaungsu synthetic regression benchmark across PSM 3/4/6/11
+      with CER/WER/runtime evidence; PSM 11 is the provisional starting
+      selection for this fixed corpus.
+- [ ] Set release acceptance thresholds and review human-validated,
+      representative railway/business scans. Record CER/WER, image-quality
+      conditions, font coverage and known failure modes. Synthetic tests do not
+      establish production recognition accuracy.
+- [x] Implement bounded OCR of existing multi-page PDF files with page/DPI/
+      pixel limits, per-page rendering, searchable-PDF page merging and source
+      preservation. Unit tests exercise a two-page input and verify page count.
+- [ ] Verify frozen Windows multi-page PDF OCR using a real two-or-more-page
+      scanned PDF, including output page count/order, each page's Myanmar/English
+      text layer and alignment/integrity on representative documents.
+- [x] Add persistent job metadata history using a versioned local SQLite schema.
+      Conversion options and passwords are intentionally excluded; interrupted
+      running jobs are marked failed on next startup.
+- [x] Add History UI browsing, terminal-record clearing, configurable
+      record-count retention, individual terminal-record deletion and
+      metadata-only CSV export. Active pending/running records cannot be deleted;
+      export does not include document contents, OCR text or conversion options.
+- [ ] Add age-based retention, filtering/search and expanded export/recovery
+      validation.
+- [x] Add OCR child-process cancellation and timeout termination with no
+      partial output publication, covered by engine unit tests.
+- [ ] Extend cancellation, crash recovery and large-batch stress testing across
+      every converter and supported Windows client build.
+- [x] Provide image/PDF batch processing, per-file queue status, progress and
+      cooperative cancellation. Output opening/location actions and broader
+      accessible error reporting remain to be completed.
+- [ ] Complete end-to-end Myanmar Unicode/English UI validation and test
+      Zawgyi/legacy encoding detection without silently rewriting user documents.
 
-def run(argv: Sequence[str] | None = None) -> int:
-    """Load preferences and run the desktop event loop."""
-    logger = configure_logging()
-    store = SettingsStore()
-    try:
-        settings = store.load()
-    except Exception:
-        logger.exception("Settings could not be loaded; using safe defaults")
-        settings = AppSettings()
+**Acceptance:** each supported operation has unit, integration, regression and
+frozen-bundle tests. Known lossy behavior is disclosed before conversion.
 
-    application = create_application(argv)
-    try:
-        history_repository = SQLiteJobRepository(
-            get_app_data_dir() / "job-history.sqlite3",
-            max_history_entries=settings.job_history_limit,
-        )
-        job_manager = JobManager(repository=history_repository)
-        history_warning = None
-    except Exception:
-        logger.exception(
-            "Persistent job history is unavailable; using session-only history"
-        )
-        job_manager = JobManager()
-        history_warning = (
-            "Persistent job history is unavailable. Conversion will continue "
-            "with session-only history; check the application log."
-        )
+## Gate 4 — licensing and redistribution
 
-    window = MainWindow(settings, job_manager=job_manager)
-    if history_warning:
-        window.statusBar().showMessage(history_warning, 15000)
+- [ ] The project owner selects and adds the root application LICENSE.
+- [ ] Select the Qt/PySide6 distribution path (LGPLv3/GPLv3 compliance or
+      commercial license) and document the evidence for that choice.
+- [ ] Review the exact Qt modules, DLLs, plugins, PySide/Shiboken components,
+      PDFium, Python wheels, LibreOffice, Tesseract, Leptonica, traineddata,
+      fonts, icons and all transitive native components in the final bundle.
+- [ ] Include required license texts, copyright notices, source-offer or
+      relinking materials where required, and any additional redistribution
+      conditions.
+- [ ] Verify that bundled fonts and OCR models permit the intended redistribution.
+- [ ] Have the final redistribution inventory reviewed by a qualified legal
+      reviewer before public binary distribution.
 
-    def save_settings() -> None:
-        try:
-            store.save(settings)
-        except Exception:
-            logging.getLogger("infinity_converter").exception(
-                "Settings could not be saved"
-            )
+**Acceptance:** the release has a chosen application license and a reviewed,
+version-specific third-party compliance package. An SBOM or copied notice
+file alone is not legal clearance.
 
-    application.aboutToQuit.connect(save_settings)
-    window.show()
-    logger.info("Application started")
-    return application.exec()
+## Gate 5 — supply chain, signing and release integrity
+
+- [ ] Pin GitHub Actions by immutable commit SHA and review Dependabot updates.
+- [ ] Build Windows artifacts only on supported Windows runners.
+- [ ] Audit Python and native dependencies; generate runtime and build SBOMs.
+- [ ] Verify all downloaded engine artifacts against pinned hashes and verify
+      the final installation tree after packaging.
+- [ ] Scan the complete installer and unpacked runtime with supported malware
+      and native-binary analysis tools; review PyInstaller warnings.
+- [ ] Obtain an approved Authenticode code-signing identity and protect the
+      signing key in a managed secret/HSM service. Never put certificates or
+      passwords in the repository.
+- [ ] Sign the EXE, installer and relevant binaries; verify signatures and
+      timestamping in CI.
+- [ ] Generate SHA-256 checksums and a release manifest tied to the exact commit.
+- [ ] Enable main-branch rules requiring pull requests, required CI checks and
+      review; prohibit direct release from unreviewed feature branches.
+- [ ] Prepare source ZIP, installer, portable ZIP, SBOM, notices, user guide,
+      release notes and recovery/uninstall instructions.
+
+**Acceptance:** every public binary is traceable to the reviewed commit, carries
+a valid verified signature, and has a complete integrity/compliance manifest.
+
+## Gate 6 — clean-machine and offline acceptance
+
+- [ ] Windows 11 x64 clean VM/client: install, launch, update, repair, uninstall.
+- [ ] Windows 10 x64 supported-build test environment: install and test only
+      where the device/edition has an applicable supported security-update path.
+- [ ] Confirm no Python, Microsoft Office, LibreOffice, Tesseract, Ghostscript
+      or third-party converter is pre-installed on test machines.
+- [ ] Disconnect networking before first launch and run every advertised
+      conversion operation.
+- [ ] Validate Unicode/Myanmar fonts, keyboard input, OCR output, searchable
+      PDF text extraction and rendered glyphs.
+- [ ] Test normal, encrypted, malformed, corrupt and large representative files.
+- [ ] Test low disk space, low memory, read-only folders, long paths, non-ASCII
+      paths, reparse points, locked files and concurrent output changes.
+- [ ] Test repeated batches, cancellation, application crash/restart and
+      persistent history recovery.
+- [ ] Confirm install/upgrade/uninstall never deletes user documents,
+      conversion outputs or retained application data.
+- [ ] Record OS build, artifact SHA-256, test corpus versions, results and defects.
+
+**Acceptance:** signed artifacts pass a documented Windows 11 clean-machine
+and offline test suite. Windows 10 is an additional compatibility target only
+while a tested and maintained OS security-update path exists.
+
+## Gate 7 — release authorization
+
+- [ ] All previous gates are closed or explicitly excluded from the release
+      scope with owner approval.
+- [ ] No critical/high security defect remains open.
+- [ ] No unresolved licensing, source-license or binary-signing blocker remains.
+- [ ] CI and Windows client evidence correspond to the exact release commit.
+- [ ] Release notes list supported formats, known limitations and minimum OS.
+- [ ] Owner approves merge, version tag and public release as separate actions.
+
+**Release rule:** do not merge the stacked implementation PRs, create a release
+tag, or ask the owner to install the application until the agreed release gates
+are complete. Current Actions artifacts remain internal validation candidates.

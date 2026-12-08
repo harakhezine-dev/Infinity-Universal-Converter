@@ -12,7 +12,10 @@ pytest.importorskip("pypdf")
 from PIL import Image
 from pypdf import PdfReader
 
-from app.diagnostics.package_smoke import _create_two_page_scan_pdf
+from app.diagnostics.package_smoke import (
+    _create_two_page_scan_pdf,
+    _validate_package_smoke_environment,
+)
 
 
 def test_package_smoke_scan_fixture_is_a_real_two_page_image_pdf(tmp_path):
@@ -31,3 +34,37 @@ def test_package_smoke_scan_fixture_is_a_real_two_page_image_pdf(tmp_path):
         assert all("/Resources" in page for page in reader.pages)
     finally:
         reader.close()
+
+
+def test_package_smoke_environment_reports_non_isolated_local_run(monkeypatch):
+    monkeypatch.delenv("IUC_EXPECT_EMPTY_PATH", raising=False)
+    monkeypatch.delenv("IUC_NETWORK_ISOLATION", raising=False)
+    monkeypatch.setenv("PATH", "test-path")
+    report = _validate_package_smoke_environment()
+    assert report["path_empty"] is False
+    assert report["network_isolation"] == "not-enforced"
+
+
+def test_package_smoke_requires_empty_path_and_verified_firewall(monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("IUC_EXPECT_EMPTY_PATH", "1")
+    monkeypatch.setenv("IUC_NETWORK_ISOLATION", "windows-firewall-outbound-block")
+    report = _validate_package_smoke_environment()
+    assert report["path_empty"] is True
+    assert report["network_isolation"] == "windows-firewall-outbound-block"
+
+
+def test_package_smoke_rejects_missing_network_isolation(monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setenv("IUC_EXPECT_EMPTY_PATH", "1")
+    monkeypatch.delenv("IUC_NETWORK_ISOLATION", raising=False)
+    with pytest.raises(RuntimeError, match="firewall"):
+        _validate_package_smoke_environment()
+
+
+def test_package_smoke_rejects_nonempty_path_during_isolated_acceptance(monkeypatch):
+    monkeypatch.setenv("PATH", "C:/Python")
+    monkeypatch.setenv("IUC_EXPECT_EMPTY_PATH", "1")
+    monkeypatch.setenv("IUC_NETWORK_ISOLATION", "windows-firewall-outbound-block")
+    with pytest.raises(RuntimeError, match="empty PATH"):
+        _validate_package_smoke_environment()

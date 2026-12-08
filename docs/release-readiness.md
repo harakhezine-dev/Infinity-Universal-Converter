@@ -1,305 +1,243 @@
-# IUC release-readiness plan
+"""Load the application-bundled Myanmar font family into Qt without system installation."""
+from __future__ import annotations
 
-## Release promise
+import hashlib
+import json
+import logging
+import os
+import stat
+import sys
+from pathlib import Path
 
-The public Windows release must be a self-contained, offline-first installation.
-A normal user must not have to find, install, configure, or add a converter engine
-to PATH manually. The installer must include the application runtime, supported
-engines, native libraries, language data, required fonts, and redistribution
-notices. No engine may download code, models, or language packs at first launch.
+from PySide6.QtGui import QFontDatabase
 
-This plan is the release gate source of truth. A feature is not considered
-supported merely because its format appears in a picker or documentation.
-Every supported workflow must have engine-level tests, real-file integration
-tests, packaged-application tests, and Windows client acceptance evidence.
+# SHA-256 pins for the unmodified Pyidaungsu 2.5.3 fonts used by the OCR
+# reference corpus. The package builder verifies Git blob IDs as well.
+BUNDLED_FONT_FILES = {
+    "regular": (
+        "Pyidaungsu-2.5.3_Regular.ttf",
+        "df7106c15da76f6a24c10821b43da51f54961f6bc6791fb1fcf21c6c60bb2e10",
+        "Pyidaungsu",
+    ),
+    "bold": (
+        "Pyidaungsu-2.5.3_Bold.ttf",
+        "6fd7f1d3f70c5cb9f663d46d7a940e18c2e9247acbed70ac8612239621586d8b",
+        "Pyidaungsu",
+    ),
+    "numbers": (
+        "Pyidaungsu-2.5.3_Numbers.ttf",
+        "164c856f4a0637d51344b900d973de634a7e2e730734b131d2a9757a9ab6aeac",
+        "Pyidaungsu Numbers",
+    ),
+}
+_MAX_FONT_BYTES = 5 * 1024 * 1024
+_LOGGER = logging.getLogger("infinity_converter")
+_REPARSE_FLAG = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
-## Gate 0 — scope, feature matrix and resource contract
 
-- [x] Version the 3.0.0 feature contract in
-      [support-matrix.md](support-matrix.md), including supported input/output
-      pairs, exact operations, detection-only formats and explicit exclusions.
-- [x] Separate implemented workflows from implemented-but-not-accepted OCR
-      workflows and features excluded from 3.0.0. Do not equate code presence
-      with production/release support.
-- [x] Record engine-level input, page, pixel, row, column, archive, output and
-      timeout ceilings, plus the 1 GiB per-job combined-input limit.
-- [x] Set one shared UI batch ceiling of 51 files across Image, PDF, Office and
-      OCR workspaces; enforce it in the Image workspace as well as the other
-      workspaces and cover the boundary with a GUI regression test.
-- [x] Document local/offline operation, one-slot conversion execution,
-      cancellation checkpoints, failure behavior, staged output publication,
-      collision-safe names and Windows no-overwrite behavior.
-- [x] Document crash recovery and History scope, retention bounds, sensitive
-      metadata fields and features intentionally excluded from 3.0.0.
-- [x] Maintain a deterministic, versioned OCR regression fixture at
-      tests/assets/ocr/corpus.json with pinned Pyidaungsu Regular, Bold and
-      Numbers assets; explicitly state that the synthetic fixture is not
-      real-document accuracy acceptance.
-- [x] Add tests/unit/test_support_matrix.py to compare the published
-      resource ceilings with implementation constants and guard explicit
-      format exclusions and pending-acceptance wording against documentation drift.
+def resolve_bundled_font_directory() -> Path:
+    """Resolve only an application-owned bundled font directory."""
+    frozen_root = getattr(sys, "_MEIPASS", None)
+    if frozen_root:
+        candidates = (Path(frozen_root) / "fonts",)
+    else:
+        root = Path(__file__).resolve().parents[2]
+        candidates = (
+            root / "build" / "windows" / "runtime-fonts",
+            root / "tests" / "assets" / "ocr" / "fonts",
+        )
+    for candidate in candidates:
+        try:
+            info = candidate.lstat()
+        except FileNotFoundError:
+            continue
+        if (
+            stat.S_ISDIR(info.st_mode)
+            and not getattr(info, "st_file_attributes", 0) & _REPARSE_FLAG
+        ):
+            return candidate
+    raise RuntimeError("The bundled Pyidaungsu font directory is missing or unsafe")
 
-**Acceptance:** the versioned matrix agrees with the engine/UI implementation;
-batch, format and resource boundaries have regression coverage; no unsupported
-format/operation is advertised. Production acceptance of representative OCR,
-Windows clients, security, redistribution and signing remains assigned to the
-later gates rather than being implied by Gate 0.
 
-## Gate 1 — filesystem and document security
+def _sha256_regular_file(path: Path) -> str:
+    """Hash one pinned regular font file through a no-follow file descriptor."""
+    try:
+        before = path.lstat()
+        if (
+            not stat.S_ISREG(before.st_mode)
+            or getattr(before, "st_file_attributes", 0) & _REPARSE_FLAG
+            or not before.st_ino
+            or not 0 < before.st_size <= _MAX_FONT_BYTES
+        ):
+            raise RuntimeError(f"Bundled font is not a safe regular file: {path}")
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(path, flags)
+        with os.fdopen(descriptor, "rb") as stream:
+            opened = os.fstat(stream.fileno())
+            if (
+                not stat.S_ISREG(opened.st_mode)
+                or not opened.st_ino
+                or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino)
+                or before.st_size != opened.st_size
+                or before.st_mtime_ns != opened.st_mtime_ns
+            ):
+                raise RuntimeError(f"Bundled font changed while opening: {path}")
+            digest = hashlib.sha256()
+            total = 0
+            while True:
+                chunk = stream.read(256 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > _MAX_FONT_BYTES:
+                    raise RuntimeError(f"Bundled font exceeds its size limit: {path}")
+                digest.update(chunk)
+            after = os.fstat(stream.fileno())
+            if (
+                (opened.st_dev, opened.st_ino) != (after.st_dev, after.st_ino)
+                or opened.st_size != after.st_size
+                or opened.st_mtime_ns != after.st_mtime_ns
+                or total != after.st_size
+            ):
+                raise RuntimeError(f"Bundled font changed while hashing: {path}")
+        return digest.hexdigest()
+    except RuntimeError:
+        raise
+    except OSError as exc:
+        raise RuntimeError(f"Could not safely read bundled font: {path}") from exc
 
-- [x] Source inputs are validated and copied into per-job snapshots.
-- [x] Symlink, reparse-point, special-file, duplicate/hard-link and input/output
-      alias checks exist in the current architecture.
-- [x] POSIX publication uses pinned directory descriptors and atomic rename
-      primitives.
-- [x] Windows publication uses pinned file/directory handles, native file
-      identities, reparse-point rejection and no-replace rename semantics. The
-      rename is issued through `ntdll!NtSetInformationFile` with
-      `FileRenameInformation` (information class 10), because the Win32
-      `SetFileInformationByHandle` wrapper returned `ERROR_INVALID_PARAMETER`
-      for a non-NULL `RootDirectory` on the tested Windows runner. The NT API
-      dependency is intentionally fail-closed and requires continued OS-version
-      regression testing; it is not a promise of compatibility with every
-      Windows filesystem/provider.
-- [x] Windows CI regression tests pass for pinned-directory publication,
-      existing-destination preservation, parent-directory replacement and
-      parent-identity mismatch on the hosted Windows runner.
-- [x] Windows CI regression coverage passes for staged-file substitution,
-      staged-file reparse-point rejection and destination-parent reparse-point
-      rejection on the hosted Windows runner.
-- [x] Extend hosted Windows CI coverage to access-denied/locked input
-      files and locked output directories; verify reparse-point substitution
-      during input open is rejected by a native no-reparse handle.
-- [x] Use native no-reparse Windows handles for input opens and existing-output
-      fingerprint reads; POSIX continues to use no-follow descriptor opens.
-- [x] Add explicit ZIP entry-count, member-size, total-expanded-size, XML-part,
-      output-size, malformed-ZIP and malformed-XML tests for Office containers.
-- [x] Add PDF page-count and pre-parser input-byte limit tests; add Pillow
-      decompression-bomb tests for Image and OCR plus an OCR input-byte limit test.
-- [x] Verify snapshot files are uniquely named and private on POSIX, and test
-      partial-snapshot cleanup diagnostics. Output/input workspace cleanup
-      failures are logged with their exact path and do not mask the original
-      conversion failure or misreport an already-published output as failed.
-- [x] Perform a focused source review of path handling, native Windows APIs,
-      process spawning and plugin lifecycle. OCR is the only built-in process
-      launcher; it uses the absolute bundled executable, shell=False, a
-      restricted environment, timeout and cooperative termination. Plugins
-      are explicitly registered trusted objects; no automatic plugin discovery
-      or arbitrary module loader is enabled.
-- [ ] Validate the native Windows paths/publication code on additional
-      supported Windows 10/11 client devices and filesystem providers. Hosted
-      Windows CI is not a substitute for that client matrix.
 
-**Acceptance:** every security-sensitive publication test passes on Windows and
-POSIX; failures leave source files and unrelated user data unchanged.
+def _verify_runtime_font_manifest(font_directory: Path) -> None:
+    """Verify the generated runtime manifest and reject unexpected font files."""
+    manifest_path = font_directory / "runtime-font-manifest.json"
+    try:
+        before = manifest_path.lstat()
+    except FileNotFoundError:
+        if getattr(sys, "_MEIPASS", None):
+            raise RuntimeError("The packaged Pyidaungsu runtime manifest is missing")
+        # A source checkout may load the pinned OCR fixture fonts directly.
+        return
 
-## Gate 2 — bundled engine and runtime completeness
+    if (
+        not stat.S_ISREG(before.st_mode)
+        or getattr(before, "st_file_attributes", 0) & _REPARSE_FLAG
+        or before.st_size <= 0
+        or before.st_size > 64 * 1024
+    ):
+        raise RuntimeError("The bundled font manifest is not a safe regular file")
 
-### Current baseline
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(manifest_path, flags)
+        with os.fdopen(descriptor, "rb") as stream:
+            opened = os.fstat(stream.fileno())
+            if (
+                not stat.S_ISREG(opened.st_mode)
+                or (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino)
+                or before.st_size != opened.st_size
+            ):
+                raise RuntimeError("The bundled font manifest changed while opening")
+            payload = stream.read(64 * 1024 + 1)
+            after = os.fstat(stream.fileno())
+            if (
+                len(payload) > 64 * 1024
+                or (opened.st_dev, opened.st_ino) != (after.st_dev, after.st_ino)
+                or opened.st_size != after.st_size
+                or len(payload) != after.st_size
+            ):
+                raise RuntimeError("The bundled font manifest changed while reading")
+    except OSError as exc:
+        raise RuntimeError("Could not safely read the bundled font manifest") from exc
 
-The existing Windows bundle already includes Python/PyInstaller runtime,
-PySide6 Essentials and its Qt runtime, Pillow, pypdf, cryptography, cffi,
-pycparser, pypdfium2 and PDFium. It has packaged smoke tests for raster
-conversion and selected PDF operations.
+    try:
+        manifest = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise RuntimeError("The bundled font manifest is invalid") from exc
+    if (
+        not isinstance(manifest, dict)
+        or manifest.get("runtime") != "pyidaungsu-fonts"
+        or manifest.get("version") != "2.5.3"
+        or manifest.get("license") != "OFL-1.1"
+        or manifest.get("system_installation") is not False
+        or not isinstance(manifest.get("fonts"), list)
+    ):
+        raise RuntimeError("The bundled font manifest metadata is unsupported")
 
-### Required engine plan
+    records = manifest["fonts"]
+    expected_files = {item[0] for item in BUNDLED_FONT_FILES.values()}
+    if len(records) != len(expected_files):
+        raise RuntimeError("The bundled font manifest does not contain all required faces")
+    by_name = {}
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("file"), str):
+            raise RuntimeError("The bundled font manifest contains an invalid entry")
+        name = record["file"]
+        if name in by_name:
+            raise RuntimeError("The bundled font manifest contains duplicate file entries")
+        by_name[name] = record
+    if set(by_name) != expected_files:
+        raise RuntimeError("The bundled font manifest contains unexpected font files")
 
-| Engine area | Target implementation | Bundled runtime requirement |
-|---|---|---|
-| Raster images | Pillow | Python wheel, image codecs/plugins, native DLLs |
-| PDF structure | pypdf | Python wheel and dependencies |
-| PDF rendering | pypdfium2 | PDFium DLL, bindings and notices |
-| DOCX | Built-in bounded OOXML structural text extraction | Python standard library only; no extra Office engine payload |
-| XLSX | Built-in bounded worksheet/shared-string extraction to CSV/TSV/Markdown/ZIP | Python standard library only; no extra Office engine payload |
-| PPTX | Built-in presentation-order slide text extraction | Python standard library only; no extra Office engine payload |
-| Office fidelity / Office-to-PDF | Isolated LibreOffice headless engine | Pinned Windows distribution, all runtime DLLs, fonts and notices |
-| TXT / CSV / Markdown | Built-in Python codecs and parsers | No external converter process |
-| OCR English | Tesseract LSTM | Tesseract, Leptonica/native DLLs, eng model |
-| OCR Myanmar | Tesseract LSTM | Tesseract, Leptonica/native DLLs, mya model and Myanmar font coverage |
-| Searchable PDF | Local PDF render + OCR text layer | OCR engine, shaping/font support, PDF writer and language data |
+    directory_entries = {entry.name for entry in font_directory.iterdir()}
+    if directory_entries != expected_files | {"runtime-font-manifest.json"}:
+        raise RuntimeError("The bundled font directory contains unexpected files")
 
-Tesseract's official model repositories provide mya.traineddata and
-eng.traineddata; the model and engine versions must be pinned together and
-validated against a Myanmar/English golden corpus. Model availability does
-not prove satisfactory recognition quality.
+    for role, (filename, expected_sha256, expected_family) in BUNDLED_FONT_FILES.items():
+        record = by_name[filename]
+        if (
+            record.get("family") != expected_family
+            or record.get("sha256") != expected_sha256
+            or not isinstance(record.get("size_bytes"), int)
+            or record.get("size_bytes") <= 0
+        ):
+            raise RuntimeError(f"The bundled font manifest entry is invalid: {filename}")
 
-LibreOffice is a candidate for layout-preserving Office conversion, not yet an
-approved dependency. Its Windows distribution size, startup latency, profile
-isolation, macro/link security, licensing obligations and unattended process
-lifecycle must be tested before selection. The Python OOXML libraries provide
-structural read/write operations, not a replacement for Microsoft Office's
-layout/rendering engine.
 
-### Packaging requirements
+def load_bundled_fonts(application=None) -> dict[str, str]:
+    """Load and integrity-check Regular, Bold and Myanmar Numbers font faces.
 
-- [ ] Pin every engine and native component to an exact version and source.
-- [ ] Build/download engine payloads only in CI; verify upstream SHA-256 before
-      packaging; do not fetch payloads on the user's first run.
-- [ ] Place engines under an application-owned runtime directory. Resolve
-      executables and DLLs by absolute app-relative paths, never by ambient PATH.
-- [ ] Use least-privilege subprocess options, timeouts, sanitized environment,
-      private profiles/temp folders, process-tree cancellation and bounded logs.
-- [ ] Disable macros, external links, remote templates, external entities and
-      network access in document-processing subprocesses.
-- [ ] Bundle eng and mya models plus Myanmar font assets and configuration
-      data; display model/font versions in diagnostics. The packaging branch now
-      prepares a pinned Pyidaungsu runtime font directory and integrity manifest;
-      verify the produced frozen artifact and clean-machine behavior before
-      closing this gate.
-- [ ] Include Pyidaungsu 2.5.3 Regular, Bold and Numbers as the first-priority
-      Myanmar font family, load them inside the Qt application without installing
-      system fonts, and verify number glyph rendering. The implementation now
-      registers the three pinned font faces in the Qt process and copies OFL 1.1
-      and attribution notices. Windows packaged rendering, fallback behavior,
-      and redistribution review remain required.
-- [ ] Do not silently fall back to a system-installed engine. If a required
-      bundled payload is missing or corrupt, fail with a repairable diagnostic.
-- [ ] Include native dependency inventory, SHA-256 manifest and notices for
-      every bundled engine.
-- [ ] Add frozen-application tests proving each engine works with an empty PATH,
-      no Python/Office/Tesseract installed, and network disconnected.
+    Fonts are registered with the running Qt process only. They are never
+    installed into the Windows system font directory or written to the registry.
+    """
+    if application is None:
+        from PySide6.QtWidgets import QApplication
 
-**Acceptance:** install on a clean machine and run all advertised operations
-without separately installing Python, Qt, Office, LibreOffice, Tesseract,
-Ghostscript, language models, fonts or other engine prerequisites. If the
-chosen architecture still requires any of these separately, the gate remains
-open.
+        application = QApplication.instance()
+    if application is None:
+        raise RuntimeError("A QApplication is required before loading bundled fonts")
 
-## Gate 3 — complete conversion workflows and persistence
+    if application.property("iucBundledFontsLoaded") is True:
+        stored = str(application.property("iucBundledFontFamilies") or "")
+        return dict(
+            item.split("=", 1) for item in stored.split(";") if "=" in item
+        )
 
-- [x] Implement bounded offline text operations with Python standard library:
-      TXT-to-Markdown, TXT-to-CSV, Markdown-to-TXT, CSV-to-TXT (tab-separated)
-      and CSV-to-Markdown. These operations use UTF-8, input/row/column/output
-      limits and cooperative cancellation; arbitrary round-trip conversion is
-      not claimed.
-- [x] Implement and test bounded DOCX/PPTX text extraction and XLSX
-      worksheet extraction to TXT/Markdown/CSV/TSV/CSV-ZIP using Python's
-      standard library. ZIP/XML paths, macros/embedded objects, DTD/entities,
-      expansion size, cell counts, duplicate references, output overwrite,
-      CSV formula injection and cancellation are covered by tests.
-- [ ] Implement layout-preserving DOCX/XLSX/PPTX conversion and Office-to-PDF
-      using a separately selected and bundled rendering engine; preserve or
-      explicitly warn about images, charts, fonts, formulas, animations and
-      unsupported document structures.
-- [x] Implement PDF merge, split, page extraction, image conversion,
-      lossless structural optimization and encrypted PDF input with explicit
-      resource limits. PDF rewrite limitations are documented.
-- [x] Build the pinned Tesseract 5.5.5 x64 runtime using static Leptonica and
-      the static MSVC CRT on the hosted Windows runner; verify both eng/mya
-      traineddata hashes, the PDF/TXT config files, native import requirements,
-      the runtime manifest, notices and frozen OCR smoke-test startup. Repeat
-      this check for each release candidate.
-- [x] Run the Pyidaungsu synthetic regression benchmark across PSM 3/4/6/11
-      with CER/WER/runtime evidence; PSM 11 is the provisional starting
-      selection for this fixed corpus.
-- [ ] Set release acceptance thresholds and review human-validated,
-      representative railway/business scans. Record CER/WER, image-quality
-      conditions, font coverage and known failure modes. Synthetic tests do not
-      establish production recognition accuracy.
-- [x] Implement bounded OCR of existing multi-page PDF files with page/DPI/
-      pixel limits, per-page rendering, searchable-PDF page merging and source
-      preservation. Unit tests exercise a two-page input and verify page count.
-- [ ] Verify frozen Windows multi-page PDF OCR using a real two-or-more-page
-      scanned PDF, including output page count/order, each page's Myanmar/English
-      text layer and alignment/integrity on representative documents.
-- [x] Add persistent job metadata history using a versioned local SQLite schema.
-      Conversion options and passwords are intentionally excluded; interrupted
-      running jobs are marked failed on next startup.
-- [x] Add History UI browsing, terminal-record clearing, configurable
-      record-count retention, individual terminal-record deletion and
-      metadata-only CSV export. Active pending/running records cannot be deleted;
-      export does not include document contents, OCR text or conversion options.
-- [ ] Add age-based retention, filtering/search and expanded export/recovery
-      validation.
-- [x] Add OCR child-process cancellation and timeout termination with no
-      partial output publication, covered by engine unit tests.
-- [ ] Extend cancellation, crash recovery and large-batch stress testing across
-      every converter and supported Windows client build.
-- [x] Provide image/PDF batch processing, per-file queue status, progress and
-      cooperative cancellation. Output opening/location actions and broader
-      accessible error reporting remain to be completed.
-- [ ] Complete end-to-end Myanmar Unicode/English UI validation and test
-      Zawgyi/legacy encoding detection without silently rewriting user documents.
+    font_directory = resolve_bundled_font_directory()
+    _verify_runtime_font_manifest(font_directory)
+    loaded: dict[str, str] = {}
+    for role, (filename, expected_sha256, expected_family) in BUNDLED_FONT_FILES.items():
+        font_path = font_directory / filename
+        if _sha256_regular_file(font_path) != expected_sha256:
+            raise RuntimeError(f"Bundled font integrity check failed: {filename}")
+        font_id = QFontDatabase.addApplicationFont(str(font_path))
+        if font_id < 0:
+            raise RuntimeError(f"Qt could not load bundled font: {filename}")
+        families = QFontDatabase.applicationFontFamilies(font_id)
+        if not families or expected_family.casefold() not in {
+            family.casefold() for family in families
+        }:
+            raise RuntimeError(f"Bundled font family metadata is unexpected: {filename}")
+        if _sha256_regular_file(font_path) != expected_sha256:
+            raise RuntimeError(f"Bundled font changed while Qt was loading it: {filename}")
+        loaded[role] = expected_family
 
-**Acceptance:** each supported operation has unit, integration, regression and
-frozen-bundle tests. Known lossy behavior is disclosed before conversion.
-
-## Gate 4 — licensing and redistribution
-
-- [ ] The project owner selects and adds the root application LICENSE.
-- [ ] Select the Qt/PySide6 distribution path (LGPLv3/GPLv3 compliance or
-      commercial license) and document the evidence for that choice.
-- [ ] Review the exact Qt modules, DLLs, plugins, PySide/Shiboken components,
-      PDFium, Python wheels, LibreOffice, Tesseract, Leptonica, traineddata,
-      fonts, icons and all transitive native components in the final bundle.
-- [ ] Include required license texts, copyright notices, source-offer or
-      relinking materials where required, and any additional redistribution
-      conditions.
-- [ ] Verify that bundled fonts and OCR models permit the intended redistribution.
-- [ ] Have the final redistribution inventory reviewed by a qualified legal
-      reviewer before public binary distribution.
-
-**Acceptance:** the release has a chosen application license and a reviewed,
-version-specific third-party compliance package. An SBOM or copied notice
-file alone is not legal clearance.
-
-## Gate 5 — supply chain, signing and release integrity
-
-- [ ] Pin GitHub Actions by immutable commit SHA and review Dependabot updates.
-- [ ] Build Windows artifacts only on supported Windows runners.
-- [ ] Audit Python and native dependencies; generate runtime and build SBOMs.
-- [ ] Verify all downloaded engine artifacts against pinned hashes and verify
-      the final installation tree after packaging.
-- [ ] Scan the complete installer and unpacked runtime with supported malware
-      and native-binary analysis tools; review PyInstaller warnings.
-- [ ] Obtain an approved Authenticode code-signing identity and protect the
-      signing key in a managed secret/HSM service. Never put certificates or
-      passwords in the repository.
-- [ ] Sign the EXE, installer and relevant binaries; verify signatures and
-      timestamping in CI.
-- [ ] Generate SHA-256 checksums and a release manifest tied to the exact commit.
-- [ ] Enable main-branch rules requiring pull requests, required CI checks and
-      review; prohibit direct release from unreviewed feature branches.
-- [ ] Prepare source ZIP, installer, portable ZIP, SBOM, notices, user guide,
-      release notes and recovery/uninstall instructions.
-
-**Acceptance:** every public binary is traceable to the reviewed commit, carries
-a valid verified signature, and has a complete integrity/compliance manifest.
-
-## Gate 6 — clean-machine and offline acceptance
-
-- [ ] Windows 11 x64 clean VM/client: install, launch, update, repair, uninstall.
-- [ ] Windows 10 x64 supported-build test environment: install and test only
-      where the device/edition has an applicable supported security-update path.
-- [ ] Confirm no Python, Microsoft Office, LibreOffice, Tesseract, Ghostscript
-      or third-party converter is pre-installed on test machines.
-- [ ] Disconnect networking before first launch and run every advertised
-      conversion operation.
-- [ ] Validate Unicode/Myanmar fonts, keyboard input, OCR output, searchable
-      PDF text extraction and rendered glyphs.
-- [ ] Test normal, encrypted, malformed, corrupt and large representative files.
-- [ ] Test low disk space, low memory, read-only folders, long paths, non-ASCII
-      paths, reparse points, locked files and concurrent output changes.
-- [ ] Test repeated batches, cancellation, application crash/restart and
-      persistent history recovery.
-- [ ] Confirm install/upgrade/uninstall never deletes user documents,
-      conversion outputs or retained application data.
-- [ ] Record OS build, artifact SHA-256, test corpus versions, results and defects.
-
-**Acceptance:** signed artifacts pass a documented Windows 11 clean-machine
-and offline test suite. Windows 10 is an additional compatibility target only
-while a tested and maintained OS security-update path exists.
-
-## Gate 7 — release authorization
-
-- [ ] All previous gates are closed or explicitly excluded from the release
-      scope with owner approval.
-- [ ] No critical/high security defect remains open.
-- [ ] No unresolved licensing, source-license or binary-signing blocker remains.
-- [ ] CI and Windows client evidence correspond to the exact release commit.
-- [ ] Release notes list supported formats, known limitations and minimum OS.
-- [ ] Owner approves merge, version tag and public release as separate actions.
-
-**Release rule:** do not merge the stacked implementation PRs, create a release
-tag, or ask the owner to install the application until the agreed release gates
-are complete. Current Actions artifacts remain internal validation candidates.
+    application.setProperty("iucBundledFontFamilies", ";".join(
+        f"{role}={family}" for role, family in loaded.items()
+    ))
+    _LOGGER.info(
+        "Loaded bundled Pyidaungsu 2.5.3 runtime fonts: %s",
+        ", ".join(sorted(loaded.values())),
+    )
+    application.setProperty("iucBundledFontsLoaded", True)
+    return loaded

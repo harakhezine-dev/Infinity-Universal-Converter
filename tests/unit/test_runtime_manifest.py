@@ -1,0 +1,80 @@
+"""Tests for the installed frozen-runtime SHA-256 inventory."""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from scripts.runtime_manifest import (
+    MANIFEST_NAME,
+    create_manifest,
+    verify_manifest,
+)
+
+
+def _runtime_tree(root):
+    (root / "native").mkdir(parents=True)
+    (root / "_licenses").mkdir()
+    (root / "native" / "IUC.exe").write_bytes(b"exe payload")
+    (root / "native" / "Qt6Core.dll").write_bytes(b"native payload")
+    (root / "_licenses" / "NOTICE.txt").write_text("third-party notice", encoding="utf-8")
+    return root
+
+
+def test_runtime_manifest_inventories_native_files_and_licenses(tmp_path, monkeypatch):
+    root = _runtime_tree(tmp_path / "IUC")
+    monkeypatch.setenv("GITHUB_SHA", "0123456789abcdef")
+
+    manifest_path = create_manifest(root)
+    manifest = verify_manifest(root)
+
+    assert manifest_path.name == MANIFEST_NAME
+    assert manifest["architecture"] == "windows-x64"
+    assert manifest["source_commit"] == "0123456789abcdef"
+    assert manifest["file_count"] == 3
+    assert manifest["native_file_count"] == 2
+    assert set(manifest["native_files"]) == {
+        "native/IUC.exe",
+        "native/Qt6Core.dll",
+    }
+    assert manifest["license_notice_files"] == ["_licenses/NOTICE.txt"]
+
+
+def test_runtime_manifest_rejects_modified_native_binary(tmp_path):
+    root = _runtime_tree(tmp_path / "IUC")
+    create_manifest(root)
+    (root / "native" / "Qt6Core.dll").write_bytes(b"modified native payload")
+
+    with pytest.raises(RuntimeError, match="integrity check failed"):
+        verify_manifest(root)
+
+
+def test_runtime_manifest_rejects_unexpected_installed_file(tmp_path):
+    root = _runtime_tree(tmp_path / "IUC")
+    create_manifest(root)
+    (root / "native" / "unexpected.dll").write_bytes(b"not in manifest")
+
+    with pytest.raises(RuntimeError, match="file set differs"):
+        verify_manifest(root)
+
+
+def test_runtime_manifest_rejects_unsafe_manifest_path(tmp_path):
+    root = _runtime_tree(tmp_path / "IUC")
+    manifest_path = create_manifest(root)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["files"][0]["path"] = "../escape.exe"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="unsafe or duplicate"):
+        verify_manifest(root)
+
+
+def test_runtime_manifest_rejects_root_symlink(tmp_path):
+    root = _runtime_tree(tmp_path / "IUC")
+    link = tmp_path / "IUC-link"
+    try:
+        link.symlink_to(root, target_is_directory=True)
+    except OSError:
+        pytest.skip("Symlink creation is unavailable")
+    with pytest.raises(RuntimeError, match="real directory"):
+        create_manifest(link)

@@ -120,6 +120,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/IUC/IUC.exe")) { throw "PyInstaller did not create dist/IUC/IUC.exe." }
 
+      - name: Create complete runtime SHA-256 manifest
+        shell: pwsh
+        run: |
+          python scripts/runtime_manifest.py --create --root dist/IUC
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "dist/IUC/iuc-runtime-manifest.json" -PathType Leaf)) { throw "Complete runtime manifest is missing." }
+
       - name: Inspect PyInstaller analysis warnings
         shell: pwsh
         run: |
@@ -182,6 +189,7 @@ jobs:
           name: IUC-Windows-x64-${{ github.sha }}
           path: |
             dist/IUC-Setup-*.exe
+            dist/IUC/iuc-runtime-manifest.json
             dist/IUC-Portable-*.zip
             dist/IUC-Source-*.zip
             dist/SHA256SUMS.txt

@@ -20,6 +20,10 @@ from app.engines.base import (
     ConversionResult,
 )
 from app.engines.ocr.runtime import TesseractRuntime
+from app.engines.ocr.process_control import (
+    attach_process_guard,
+    process_creation_options,
+)
 from app.jobs.errors import JobCancelledError
 
 _LOGGER = logging.getLogger("infinity_converter")
@@ -167,6 +171,11 @@ class OCRConversionEngine(BaseConversionEngine):
             raise ConversionError("The bundled OCR executable is missing")
         if not runtime.tessdata.is_dir():
             raise ConversionError("The bundled OCR language data is missing")
+        _LOGGER.info(
+            "Using bundled Tesseract %s; traineddata variants: %s",
+            runtime.manifest.get("version", "unknown"),
+            runtime.manifest.get("model_variants", {}),
+        )
         return runtime
 
     def _copy_private_input(
@@ -451,7 +460,6 @@ class OCRConversionEngine(BaseConversionEngine):
         # only for searchable PDF output; "txt" is not a valid config file.
         if output_format == "pdf":
             args.append("pdf")
-        creation_flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         try:
             process = self._popen(
                 args,
@@ -462,10 +470,20 @@ class OCRConversionEngine(BaseConversionEngine):
                 stderr=subprocess.DEVNULL,
                 shell=False,
                 close_fds=True,
-                creationflags=creation_flags,
+                **process_creation_options(),
             )
         except OSError as exc:
             raise ConversionError("Could not start the bundled OCR process") from exc
+
+        try:
+            process_guard = attach_process_guard(process)
+        except OSError as exc:
+            # Fail closed: do not run OCR when the Windows process tree cannot
+            # be assigned to its kill-on-close job object.
+            self._stop_process(process)
+            raise ConversionError(
+                "Could not establish safe OCR process-tree containment"
+            ) from exc
 
         started = time.monotonic()
         try:
@@ -474,7 +492,7 @@ class OCRConversionEngine(BaseConversionEngine):
                     try:
                         cancellation_check()
                     except BaseException:
-                        self._stop_process(process)
+                        self._stop_process(process, process_guard)
                         raise
                 return_code = process.poll()
                 if return_code is not None:
@@ -484,19 +502,39 @@ class OCRConversionEngine(BaseConversionEngine):
                         )
                     return
                 if time.monotonic() - started > timeout_seconds:
-                    self._stop_process(process)
+                    self._stop_process(process, process_guard)
                     raise ConversionError(
                         f"OCR exceeded its {timeout_seconds}-second time limit"
                     )
                 time.sleep(0.1)
         finally:
             if process.poll() is None:
-                self._stop_process(process)
+                self._stop_process(process, process_guard)
+            if process_guard is not None:
+                try:
+                    process_guard.close()
+                except OSError:
+                    _LOGGER.exception("Could not close the OCR process-tree guard")
 
     @staticmethod
-    def _stop_process(process: Any) -> None:
+    def _stop_process(process: Any, process_guard: Any | None = None) -> None:
         if process.poll() is not None:
             return
+
+        if process_guard is not None:
+            try:
+                process_guard.terminate()
+                process.wait(timeout=2)
+                return
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    process_guard.kill()
+                    process.wait(timeout=2)
+                    return
+                except (OSError, subprocess.TimeoutExpired):
+                    _LOGGER.error("Could not terminate the complete OCR process tree")
+
+        # Test doubles and unsupported hosts retain a direct-child fallback.
         try:
             process.terminate()
         except OSError:
