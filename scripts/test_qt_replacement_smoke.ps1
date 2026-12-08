@@ -121,13 +121,39 @@ try {
     Write-Host "Modified Qt DLL was loaded successfully from the writable application directory."
 }
 finally {
+    $processCleanupError = $null
+    $restoreSucceeded = $false
+
     if ($null -ne $process) {
-        Wait-ForProcessExit -Process $process -TimeoutSeconds 30
+        try {
+            Wait-ForProcessExit -Process $process -TimeoutSeconds 30
+        }
+        catch {
+            $processCleanupError = $_.Exception.Message
+        }
     }
+
     if ($null -ne $originalHash -and (Test-Path -LiteralPath $backup -PathType Leaf)) {
-        Restore-OriginalQtLibrary -BackupPath $backup -TargetPath $target
+        try {
+            Restore-OriginalQtLibrary -BackupPath $backup -TargetPath $target
+            $restoreSucceeded = $true
+        }
+        catch {
+            $restoreMessage = $_.Exception.Message
+            # Preserve the backup directory for recovery if restoration fails.
+            throw "Qt replacement cleanup failed. Process cleanup='$processCleanupError'; restore='$restoreMessage'; original backup retained at '$backup'."
+        }
     }
-    Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+    else {
+        $restoreSucceeded = $true
+    }
+
+    if ($restoreSucceeded) {
+        Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (-not [string]::IsNullOrWhiteSpace($processCleanupError)) {
+        throw "Qt replacement cleanup could not confirm process exit: $processCleanupError"
+    }
 }
 
 if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant() -ne $originalHash) {
