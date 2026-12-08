@@ -193,6 +193,62 @@ def get_windows_file_identity(
         kernel32.CloseHandle(handle)
 
 
+def open_windows_regular_file(path: Path | str):
+    """Open a regular Windows file without following reparse points.
+
+    O_NOFOLLOW is not a reliable Windows no-follow primitive. Open the file
+    with FILE_FLAG_OPEN_REPARSE_POINT, inspect the object through that handle,
+    convert the handle to a Python descriptor, then compare the path's native
+    identity again before returning the live stream to the caller.
+    """
+    if os.name != "nt":
+        raise OSError("Windows no-reparse input opening is only available on Windows")
+
+    import msvcrt
+
+    target = Path(path)
+    kernel32 = _load_kernel32()
+    handle: int | None = _open_handle(
+        kernel32,
+        target,
+        access=_GENERIC_READ | _FILE_READ_ATTRIBUTES,
+        flags=_FILE_FLAG_OPEN_REPARSE_POINT,
+        share=_FILE_SHARE_READ | _FILE_SHARE_WRITE | _FILE_SHARE_DELETE,
+    )
+    try:
+        information = _file_information(kernel32, handle, target)
+        attributes = int(information.dwFileAttributes)
+        if attributes & _FILE_ATTRIBUTE_REPARSE_POINT:
+            raise OSError(f"Input reparse points are not permitted: {target}")
+        if attributes & (_FILE_ATTRIBUTE_DIRECTORY | 0x00000040):
+            raise OSError(f"Input must be a regular file, not a directory or device: {target}")
+
+        expected_identity = _identity(information)
+        if not expected_identity[1]:
+            raise OSError(f"Input file identity is unavailable: {target}")
+        expected_size = (int(information.nFileSizeHigh) << 32) | int(information.nFileSizeLow)
+
+        descriptor = msvcrt.open_osfhandle(
+            handle,
+            os.O_RDONLY | getattr(os, "O_BINARY", 0),
+        )
+        handle = None  # The CRT descriptor now owns the native handle.
+        stream = os.fdopen(descriptor, "rb")
+        try:
+            opened = os.fstat(stream.fileno())
+            if not stat.S_ISREG(opened.st_mode) or opened.st_size != expected_size:
+                raise OSError(f"Opened input file metadata is inconsistent: {target}")
+            if get_windows_file_identity(target, expect_directory=False) != expected_identity:
+                raise OSError(f"Input path changed or became a reparse point while opening: {target}")
+            return stream
+        except BaseException:
+            stream.close()
+            raise
+    finally:
+        if handle is not None:
+            kernel32.CloseHandle(handle)
+
+
 def _build_rename_information_buffer(
     destination_directory_handle: int,
     destination_name: str,
