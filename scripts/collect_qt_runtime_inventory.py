@@ -25,6 +25,26 @@ QT_PLUGIN_DIR_NAMES = {
 }
 REPARSE_FLAG = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
+# Qt 6.12 licensing reference lists these Qt modules as GPLv3-only for
+# open-source distribution. Detect their conventional shared-library names
+# as an early fail-closed guard; this is a denylist, not a replacement for
+# complete binary-to-module/license review.
+GPL_ONLY_QT_DLL_PREFIXES = (
+    "qt6canvaspainter",
+    "qt6coap",
+    "qt6graphs",
+    "qt6grpc",
+    "qt6httpserver",
+    "qt6lottieanimation",
+    "qt6mqtt",
+    "qt6networkauthorization",
+    "qt6qmlcompiler",
+    "qt6quick3d",
+    "qt6quicktimeline",
+    "qt6virtualkeyboard",
+    "qt6waylandcompositor",
+)
+
 
 def _sha256(path: Path) -> tuple[int, str]:
     digest = hashlib.sha256()
@@ -66,7 +86,16 @@ def collect_inventory(runtime_root: Path) -> dict[str, Any]:
         raise RuntimeError("Frozen runtime root must be a real directory")
 
     records: list[dict[str, Any]] = []
+    detected_gpl_only_modules: list[str] = []
     for path in runtime_root.rglob("*"):
+        folded_name = path.name.casefold()
+        if (
+            path.suffix.casefold() in {".dll", ".pyd"}
+            and any(folded_name.startswith(prefix) for prefix in GPL_ONLY_QT_DLL_PREFIXES)
+        ):
+            detected_gpl_only_modules.append(
+                path.relative_to(runtime_root).as_posix()
+            )
         relative = PurePosixPath(path.relative_to(runtime_root).as_posix())
         category = _classify(relative)
         if category is None:
@@ -110,8 +139,14 @@ def collect_inventory(runtime_root: Path) -> dict[str, Any]:
             for category in sorted({record["category"] for record in records})
         },
         "files": sorted(records, key=lambda record: record["path"].casefold()),
+        "detected_gpl_only_modules": sorted(
+            detected_gpl_only_modules, key=str.casefold
+        ),
         "license_mapping_verified": False,
-        "gpl_only_module_presence": "not_yet_determined",
+        "gpl_only_module_presence": (
+            "detected" if detected_gpl_only_modules
+            else "not_detected_by_known_qt_6_12_gpl_dll_denylist"
+        ),
         "redistribution_cleared": False,
         "legal_review_required": True,
     }
@@ -146,7 +181,8 @@ def write_inventory(runtime_root: Path, output_path: Path) -> dict[str, Any]:
         audit["qt_runtime_inventory_file"] = output_path.name
         audit["qt_runtime_file_count"] = inventory["file_count"]
         audit["qt_license_mapping_verified"] = False
-        audit["gpl_only_module_presence"] = "not_yet_determined"
+        audit["gpl_only_module_presence"] = inventory["gpl_only_module_presence"]
+        audit["detected_gpl_only_modules"] = inventory["detected_gpl_only_modules"]
         audit["redistribution_cleared"] = False
         audit["legal_review_required"] = True
         audit_path.write_text(
