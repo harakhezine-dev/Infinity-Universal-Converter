@@ -53,13 +53,22 @@ def test_windows_job_object_terminates_owned_process_tree(tmp_path):
         process.stdin.write(b"start\n")
         process.stdin.flush()
 
+        # File creation can become visible before the buffered PID write is
+        # readable. Wait for a complete decimal PID, not just path existence.
         deadline = time.monotonic() + 10
-        while not child_pid_file.exists() and __import__("time").monotonic() < deadline:
+        while time.monotonic() < deadline:
             if process.poll() is not None:
                 raise AssertionError("The OCR launcher exited before spawning its child")
+            try:
+                pid_text = child_pid_file.read_text(encoding="ascii").strip()
+            except (OSError, UnicodeError):
+                pid_text = ""
+            if pid_text.isdecimal():
+                child_pid = int(pid_text)
+                break
             time.sleep(0.05)
-        assert child_pid_file.is_file()
-        child_pid = int(child_pid_file.read_text(encoding="ascii"))
+        if child_pid is None:
+            raise AssertionError("The OCR launcher did not publish a readable descendant PID")
 
         guard.terminate()
         process.wait(timeout=10)
