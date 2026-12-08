@@ -3,8 +3,9 @@ name: IUC Windows Packaging Validation
 on:
   push:
     branches: [main, feature/windows-packaging]
+    tags: ["v*"]
   pull_request:
-    branches: [main, feature/architecture-extension, feature/windows-packaging, feature/ui-workspace-experience, feature/gate-3-conversion-workflows, feature/gate-4-licensing]
+    branches: [main, feature/architecture-extension, feature/windows-packaging, feature/ui-workspace-experience, feature/gate-3-conversion-workflows, feature/gate-4-licensing, feature/gate-5-release-integrity]
   workflow_dispatch:
 
 permissions:
@@ -18,10 +19,13 @@ jobs:
   windows-package:
     name: Build and test Windows x64 installer
     runs-on: windows-2022
+    environment:
+      name: ${{ startsWith(github.ref, 'refs/tags/v') && 'production-release' || 'validation' }}
     timeout-minutes: 90
     env:
       QT_QPA_PLATFORM: offscreen
       PYTHONUTF8: "1"
+      IUC_SOURCE_COMMIT: ${{ github.sha }}
 
     steps:
       - name: Checkout source
@@ -39,12 +43,19 @@ jobs:
 
       - name: Install application and test dependencies
         shell: pwsh
+        env:
+          IUC_GIT_SHA: ${{ github.sha }}
         run: |
+          New-Item -ItemType Directory -Force -Path build/windows | Out-Null
           python -m pip install --upgrade pip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install -e ".[dev,desktop]"
+          python -m pip install -e ".[dev,desktop]" "pyinstaller==6.22.3" --report build/windows/python-install-report.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install "pyinstaller==6.22.3"
+          if (-not (Test-Path "build/windows/python-install-report.json" -PathType Leaf)) { throw "Resolved pip artifact report is missing." }
+          $sourceCommit = [string]$env:IUC_GIT_SHA
+          if ($sourceCommit -notmatch "^(?:[0-9a-f]{40}|[0-9a-f]{64})$") { throw "GitHub Actions did not provide a valid commit SHA for this build." }
+          "IUC_SOURCE_COMMIT=$sourceCommit" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          python scripts/create_dependency_provenance.py --report build/windows/python-install-report.json --lock build/windows/python-dependencies-hashed.lock --sbom build/windows/python-build-artifacts.cdx.json --provenance build/windows/python-build-provenance.json --source-commit $sourceCommit
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compile source and run full Windows test suite
@@ -69,6 +80,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate PowerShell deployment and security scripts
+        shell: pwsh
+        run: |
+          $scripts = @(Get-ChildItem -LiteralPath "scripts" -Filter "*.ps1" -File -Recurse | ForEach-Object { $_.FullName })
+          if ($scripts.Count -eq 0) { throw "No PowerShell deployment scripts were discovered." }
+          foreach ($scriptPath in $scripts) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($scriptPath, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "$scriptPath : $($_.Message) at line $($_.Extent.StartLineNumber)" }
+              throw "PowerShell syntax validation failed: $scriptPath"
+            }
+          }
 
       - name: Build pinned offline Tesseract runtime
         shell: pwsh
@@ -131,6 +157,21 @@ jobs:
           python -m PyInstaller --noconfirm --clean packaging/windows/IUC.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/IUC/IUC.exe")) { throw "PyInstaller did not create dist/IUC/IUC.exe." }
+      - name: Sign frozen native runtime for tagged release builds
+        if: startsWith(github.ref, 'refs/tags/v') && vars.IUC_ENABLE_CODE_SIGNING == 'true'
+        shell: pwsh
+        env:
+          IUC_SIGNING_CERT_PFX_BASE64: ${{ secrets.IUC_SIGNING_CERT_PFX_BASE64 }}
+          IUC_SIGNING_CERT_PASSWORD: ${{ secrets.IUC_SIGNING_CERT_PASSWORD }}
+          IUC_SIGNING_CERT_THUMBPRINT: ${{ vars.IUC_SIGNING_CERT_THUMBPRINT }}
+          IUC_TIMESTAMP_SERVER: ${{ vars.IUC_TIMESTAMP_SERVER }}
+        run: |
+          ./scripts/sign_windows_release.ps1 -RuntimeDirectory "dist/IUC" -AttestationPath "build/windows/signing-attestation.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate Qt runtime inventory after signing
+        shell: pwsh
+        run: |
           python scripts/collect_qt_runtime_inventory.py --runtime-root dist/IUC --output build/windows/qt-runtime-inventory.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "build/windows/qt-runtime-inventory.json" -PathType Leaf)) { throw "Qt runtime inventory was not generated." }
@@ -145,6 +186,10 @@ jobs:
           python scripts/runtime_manifest.py --create --root dist/IUC
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/IUC/iuc-runtime-manifest.json" -PathType Leaf)) { throw "Complete runtime manifest is missing." }
+          python scripts/create_native_runtime_sbom.py --manifest dist/IUC/iuc-runtime-manifest.json --runtime-root dist/IUC --sbom build/windows/native-runtime.cdx.json --review-csv build/windows/native-license-review.csv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/inspect_native_dependencies.ps1 -RuntimeDirectory "dist/IUC" -ReportPath "build/windows/native-dependencies.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Inspect PyInstaller analysis warnings
         shell: pwsh
@@ -173,6 +218,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "dist/IUC-Setup-$version.exe")) { throw "NSIS installer was not generated." }
 
+      - name: Sign installer for tagged release builds
+        if: startsWith(github.ref, 'refs/tags/v') && vars.IUC_ENABLE_CODE_SIGNING == 'true'
+        shell: pwsh
+        env:
+          IUC_SIGNING_CERT_PFX_BASE64: ${{ secrets.IUC_SIGNING_CERT_PFX_BASE64 }}
+          IUC_SIGNING_CERT_PASSWORD: ${{ secrets.IUC_SIGNING_CERT_PASSWORD }}
+          IUC_SIGNING_CERT_THUMBPRINT: ${{ vars.IUC_SIGNING_CERT_THUMBPRINT }}
+          IUC_TIMESTAMP_SERVER: ${{ vars.IUC_TIMESTAMP_SERVER }}
+        run: |
+          ./scripts/sign_windows_release.ps1 -RuntimeDirectory "dist/IUC" -InstallerPath "dist/IUC-Setup-$version.exe" -InstallerOnly -AttestationPath "build/windows/signing-attestation.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Install, launch, convert, uninstall and preserve user data
         shell: pwsh
         run: |
@@ -191,10 +248,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git archive --format=zip --output="dist/IUC-Source-$version.zip" HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath "build/windows/qt-lgplv3-sources/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip" -Destination "dist/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $files = @(
             "dist/IUC-Setup-$version.exe",
             "dist/IUC-Portable-$version.zip",
-            "dist/IUC-Source-$version.zip"
+            "dist/IUC-Source-$version.zip",
+            "dist/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip"
           )
           $lines = foreach ($file in $files) {
             if (-not (Test-Path $file -PathType Leaf)) { throw "Required archive is missing: $file" }
@@ -202,6 +262,72 @@ jobs:
             "$hash  $(Split-Path $file -Leaf)"
           }
           $lines | Set-Content -LiteralPath "dist/SHA256SUMS.txt" -Encoding ascii
+
+      - name: Scan application and release packages with Microsoft Defender
+        shell: pwsh
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # A single custom scan of dist covers the one-folder runtime,
+          # installer, portable ZIP, project source ZIP and Qt source ZIP.
+          $scanTargets = @("dist")
+          if ($env:GITHUB_REF.StartsWith("refs/tags/v")) {
+            ./scripts/scan_windows_package.ps1 -ScanPath $scanTargets -ReportPath "build/windows/microsoft-defender-scan.json" -RequireAvailable
+          } else {
+            ./scripts/scan_windows_package.ps1 -ScanPath $scanTargets -ReportPath "build/windows/microsoft-defender-scan.json"
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+
+      - name: Create commit-bound release integrity manifest
+        shell: pwsh
+        env:
+          IUC_LEGAL_REVIEW_APPROVED: ${{ vars.IUC_LEGAL_REVIEW_APPROVED }}
+          IUC_LEGAL_REVIEW_RECORD_URL: ${{ vars.IUC_LEGAL_REVIEW_RECORD_URL }}
+          IUC_NATIVE_LICENSE_MAPPING_VERIFIED: ${{ vars.IUC_NATIVE_LICENSE_MAPPING_VERIFIED }}
+          IUC_NATIVE_LICENSE_MAPPING_RECORD_URL: ${{ vars.IUC_NATIVE_LICENSE_MAPPING_RECORD_URL }}
+          IUC_QT_RELINK_TEST_APPROVED: ${{ vars.IUC_QT_RELINK_TEST_APPROVED }}
+          IUC_QT_RELINK_TEST_RECORD_URL: ${{ vars.IUC_QT_RELINK_TEST_RECORD_URL }}
+          IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED: ${{ vars.IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED }}
+          IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL: ${{ vars.IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL }}
+        run: |
+          $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $releaseArgs = @(
+            "--dist-dir", "dist",
+            "--version", $version,
+            "--source-commit", $env:IUC_SOURCE_COMMIT,
+            "--defender-report", "build/windows/microsoft-defender-scan.json",
+            "--native-dependency-report", "build/windows/native-dependencies.json"
+          )
+          if (Test-Path "build/windows/signing-attestation.json" -PathType Leaf) {
+            $releaseArgs += @("--signing-attestation", "build/windows/signing-attestation.json")
+          }
+          if ($env:IUC_LEGAL_REVIEW_APPROVED -eq "true") {
+            $releaseArgs += @("--legal-review-approved", "--legal-review-record-url", $env:IUC_LEGAL_REVIEW_RECORD_URL)
+          }
+          if ($env:IUC_NATIVE_LICENSE_MAPPING_VERIFIED -eq "true") {
+            $releaseArgs += @("--native-license-mapping-verified", "--native-license-mapping-record-url", $env:IUC_NATIVE_LICENSE_MAPPING_RECORD_URL)
+          }
+          if ($env:IUC_QT_RELINK_TEST_APPROVED -eq "true") {
+            $releaseArgs += @("--qt-relink-test-approved", "--qt-relink-test-record-url", $env:IUC_QT_RELINK_TEST_RECORD_URL)
+          }
+          if ($env:IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED -eq "true") {
+            $releaseArgs += @("--native-dependency-review-approved", "--native-dependency-review-record-url", $env:IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL)
+          }
+          python scripts/create_release_manifest.py @releaseArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Qt LGPL source asset separately
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: IUC-Qt-LGPLv3-Sources-${{ github.sha }}
+          path: |
+            dist/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip
+            build/windows/qt-lgplv3-sources/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
 
       - name: Upload Windows validation artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -213,16 +339,24 @@ jobs:
             dist/IUC-Portable-*.zip
             dist/IUC-Source-*.zip
             dist/SHA256SUMS.txt
+            dist/IUC-Release-Manifest.json
             build/windows/build-info.json
             build/windows/build-environment-dependencies.cdx.json
             build/windows/build-environment-dependency-requirements.txt
+            build/windows/python-install-report.json
+            build/windows/python-dependencies-hashed.lock
+            build/windows/python-build-artifacts.cdx.json
+            build/windows/python-build-provenance.json
+            build/windows/native-runtime.cdx.json
+            build/windows/native-license-review.csv
+            build/windows/native-dependencies.json
+            build/windows/signing-attestation.json
+            build/windows/microsoft-defender-scan.json
             build/windows/runtime-dependencies.cdx.json
             build/windows/runtime-dependency-requirements.txt
             build/IUC/warn-IUC.txt
             build/windows/third_party_licenses/
             build/windows/qt-runtime-inventory.json
-            build/windows/qt-lgplv3-sources/IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip
-            build/windows/qt-lgplv3-sources/SHA256SUMS.txt
             build/windows/ocr-reference/
             ${{ runner.temp }}/IUC-OCR-reference-report.json
           if-no-files-found: error

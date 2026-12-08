@@ -1,0 +1,6 @@
+SQLite runtime component
+
+The SQLite core library is dedicated to the public domain by its authors and contributors. This notice records the origin and status of the SQLite runtime component bundled by the CPython Windows distribution; it is not a separate license grant or legal opinion.
+
+Official copyright and public-domain information: https://www.sqlite.org/copyright.html
+Runtime version is recorded from sqlite3.sqlite_version in the build-specific license audit.

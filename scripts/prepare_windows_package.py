@@ -7,6 +7,8 @@ import json
 import os
 import re
 import shutil
+import sqlite3
+import ssl
 import stat
 import sys
 import tomllib
@@ -35,6 +37,8 @@ QT_LICENSE_FILES = {
     "GPL-3.0-only.txt": "4c03aab353e6590c1cbedcce083466b80934dd40156d3e04be0bc3bef8bd70a2",
 }
 SELECTED_QT_LICENSE = "LGPL-3.0-only.txt"
+EXPECTED_CPYTHON_OPENSSL_VERSION = "3.0.16"
+EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION = "4.1.1"
 
 # Git blob SHA-1s and SHA-256 digests for the unmodified Pyidaungsu 2.5.3
 # fonts. The source copies are also used to render synthetic OCR fixtures.
@@ -175,6 +179,54 @@ def _git_blob_sha256(payload: bytes) -> str:
     """Return the SHA-256 Git blob ID without writing it to a repository."""
     header = f"blob {len(payload)}\0".encode("ascii")
     return hashlib.sha256(header + payload).hexdigest()
+
+
+def _extract_openssl_version(binary_path: Path) -> str:
+    """Read the embedded OpenSSL version string from a pinned runtime DLL."""
+    payload = Path(binary_path).read_bytes()
+    versions = {
+        match.decode("ascii")
+        for match in re.findall(
+            rb"OpenSSL\s+(\d+\.\d+\.\d+)\s+[^\x00\r\n]{1,80}",
+            payload,
+        )
+    }
+    if len(versions) != 1:
+        raise RuntimeError(
+            f"Could not identify exactly one OpenSSL version in {binary_path}: {sorted(versions)}"
+        )
+    return next(iter(versions))
+
+
+def _cryptography_openssl_version() -> str:
+    """Return the OpenSSL version linked into the installed cryptography wheel."""
+    from cryptography.hazmat.backends.openssl.backend import backend as cryptography_backend
+
+    version_text = cryptography_backend.openssl_version_text()
+    match = re.match(r"^OpenSSL\s+(\d+\.\d+\.\d+)\b", version_text)
+    if match is None:
+        raise RuntimeError(
+            f"Could not identify cryptography OpenSSL backend version: {version_text!r}"
+        )
+    return match.group(1)
+
+
+def _distribution_binary(distribution_name: str, filename: str) -> Path:
+    """Resolve one regular native binary from an installed wheel distribution."""
+    distribution = metadata.distribution(distribution_name)
+    matches = [
+        Path(distribution.locate_file(entry))
+        for entry in distribution.files or ()
+        if PurePosixPath(str(entry).replace("\\", "/")).name.casefold() == filename.casefold()
+    ]
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Expected exactly one {filename} in {distribution_name}; found {len(matches)}"
+        )
+    path = matches[0]
+    if path.is_symlink() or not path.is_file():
+        raise RuntimeError(f"Native runtime file is not a regular file: {path}")
+    return path
 
 
 def collect_qt_license_texts() -> list[str]:
@@ -331,6 +383,116 @@ def collect_runtime_licenses() -> dict[str, object]:
         shutil.copy2(python_license, target)
         python_license_record = target.relative_to(LICENSE_DIR).as_posix()
 
+    python_openssl_version = ssl.OPENSSL_VERSION
+    python_openssl_binary = next(
+        (
+            candidate
+            for candidate in (
+                Path(sys.base_prefix) / "DLLs" / "libcrypto-3.dll",
+                Path(sys.base_prefix) / "libcrypto-3.dll",
+            )
+            if candidate.is_file() and not candidate.is_symlink()
+        ),
+        None,
+    )
+    if python_openssl_binary is None:
+        raise RuntimeError("CPython libcrypto-3.dll was not found in the pinned Python installation")
+    python_openssl_dll_version = _extract_openssl_version(python_openssl_binary)
+    if python_openssl_dll_version != EXPECTED_CPYTHON_OPENSSL_VERSION:
+        raise RuntimeError(
+            f"Unexpected CPython OpenSSL DLL version: {python_openssl_dll_version}; "
+            f"expected {EXPECTED_CPYTHON_OPENSSL_VERSION}"
+        )
+    if not python_openssl_version.startswith(f"OpenSSL {EXPECTED_CPYTHON_OPENSSL_VERSION} "):
+        raise RuntimeError(
+            f"Python ssl module reports {python_openssl_version}; "
+            f"expected OpenSSL {EXPECTED_CPYTHON_OPENSSL_VERSION}"
+        )
+    python_libssl = python_openssl_binary.with_name("libssl-3.dll")
+    if not python_libssl.is_file() or python_libssl.is_symlink():
+        raise RuntimeError("CPython libssl-3.dll sibling runtime is missing")
+
+    cryptography_version = metadata.version("cryptography")
+    # The official Windows cryptography wheel statically links OpenSSL into its
+    # native extension. It intentionally does not ship libcrypto/libssl DLLs.
+    # Query the actual backend rather than incorrectly requiring shared DLLs.
+    cryptography_openssl_version = _cryptography_openssl_version()
+    if cryptography_openssl_version != EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION:
+        raise RuntimeError(
+            f"Unexpected cryptography OpenSSL backend version: "
+            f"{cryptography_openssl_version}; "
+            f"expected {EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION}"
+        )
+    cryptography_distribution = metadata.distribution("cryptography")
+    cryptography_native_extensions = [
+        Path(cryptography_distribution.locate_file(entry))
+        for entry in cryptography_distribution.files or ()
+        if PurePosixPath(str(entry).replace("\\", "/")).name.casefold().startswith("_rust")
+        and PurePosixPath(str(entry).replace("\\", "/")).name.casefold().endswith(".pyd")
+    ]
+    if len(cryptography_native_extensions) != 1:
+        raise RuntimeError(
+            "Expected exactly one cryptography Windows native extension; "
+            f"found {len(cryptography_native_extensions)}"
+        )
+    cryptography_native_extension = cryptography_native_extensions[0]
+    if cryptography_native_extension.is_symlink() or not cryptography_native_extension.is_file():
+        raise RuntimeError(
+            f"Cryptography native extension is not a regular file: "
+            f"{cryptography_native_extension}"
+        )
+    cryptography_shared_openssl_files = [
+        entry for entry in cryptography_distribution.files or ()
+        if PurePosixPath(str(entry).replace("\\", "/")).name.casefold()
+        in {"libcrypto-3-x64.dll", "libssl-3-x64.dll"}
+    ]
+    if cryptography_shared_openssl_files:
+        raise RuntimeError(
+            "The pinned Windows cryptography wheel was expected to statically link "
+            "OpenSSL, but separate OpenSSL DLLs were found: "
+            f"{[str(item) for item in cryptography_shared_openssl_files]}"
+        )
+
+    openssl_license_source = ROOT / "licenses" / "OpenSSL" / "LICENSE.txt"
+    if openssl_license_source.is_symlink() or not openssl_license_source.is_file():
+        raise RuntimeError("Pinned upstream OpenSSL Apache-2.0 license text is missing")
+    openssl_license_text = openssl_license_source.read_text(encoding="utf-8")
+    if "Apache License" not in openssl_license_text or "Version 2.0" not in openssl_license_text:
+        raise RuntimeError("OpenSSL license file is not the expected Apache License 2.0 text")
+    openssl_license_target = LICENSE_DIR / "OpenSSL" / "LICENSE.txt"
+    openssl_license_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(openssl_license_source, openssl_license_target)
+
+    openssl_runtimes = [
+        {
+            "source": "CPython 3.12.10 runtime",
+            "version": python_openssl_dll_version,
+            "ssl_module_version": python_openssl_version,
+            "binaries": ["libcrypto-3.dll", "libssl-3.dll"],
+            "license": "Apache-2.0",
+            "license_file": "OpenSSL/LICENSE.txt",
+        },
+        {
+            "source": f"cryptography {cryptography_version} Windows wheel",
+            "version": cryptography_openssl_version,
+            "linkage": "statically-linked",
+            "binaries": [cryptography_native_extension.name],
+            "binary_sha256": hashlib.sha256(
+                cryptography_native_extension.read_bytes()
+            ).hexdigest(),
+            "license": "Apache-2.0",
+            "license_file": "OpenSSL/LICENSE.txt",
+        },
+    ]
+
+    sqlite_version = sqlite3.sqlite_version
+    sqlite_notice_source = ROOT / "licenses" / "SQLite" / "PUBLIC-DOMAIN-NOTICE.txt"
+    if sqlite_notice_source.is_symlink() or not sqlite_notice_source.is_file():
+        raise RuntimeError("SQLite public-domain notice is missing")
+    sqlite_notice_target = LICENSE_DIR / "SQLite" / "PUBLIC-DOMAIN-NOTICE.txt"
+    sqlite_notice_target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(sqlite_notice_source, sqlite_notice_target)
+
     summary = {
         "runtime_distributions": packages,
         "python_license_file": python_license_record,
@@ -338,7 +500,13 @@ def collect_runtime_licenses() -> dict[str, object]:
         "all_required_wheel_license_files_found": True,
         "qt_license_text_files": qt_license_files,
         "qt_license_source_commit": QT_LICENSE_SOURCE_COMMIT,
-        "qt_license_mode": "unselected",
+        "qt_license_mode": "LGPL-3.0-only",
+        "openssl_runtimes": openssl_runtimes,
+        "sqlite_runtime": {
+            "version": sqlite_version,
+            "license": "Public Domain",
+            "notice_file": "SQLite/PUBLIC-DOMAIN-NOTICE.txt",
+        },
         "redistribution_cleared": False,
         "license_review_required": True,
     }
@@ -368,7 +536,9 @@ def collect_runtime_licenses() -> dict[str, object]:
             "",
             f"PDFium bundled license files copied from the wheel: {pdfium_binary_license_count}.",
             f"Qt/PySide6 alternative license texts included: {', '.join(qt_license_files)}.",
-            "Qt license mode: UNSELECTED. Redistribution is NOT cleared by this build.",
+            "Qt license mode: LGPL-3.0-only selected for eligible components. Redistribution is NOT cleared by this build.",
+            f"OpenSSL {python_openssl_dll_version} (CPython shared runtime) and {cryptography_openssl_version} (cryptography statically linked Windows wheel): Apache-2.0; notice copied to OpenSSL/LICENSE.txt.",
+            f"SQLite runtime {sqlite_version}: public domain; notice copied to SQLite/PUBLIC-DOMAIN-NOTICE.txt.",
             "",
             "This generated inventory is not a substitute for the release-specific legal review.",
         ]

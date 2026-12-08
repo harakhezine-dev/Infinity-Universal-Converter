@@ -121,6 +121,11 @@ try {
         throw "Frozen application isolated smoke test failed with exit code $($smokeProcess.ExitCode)."
     }
     [Environment]::SetEnvironmentVariable("PATH", $originalPath, "Process")
+    Write-Host "Testing writable Qt shared-library replacement and restoration..."
+    & (Join-Path $PSScriptRoot "test_qt_replacement_smoke.ps1") -InstallDirectory $installDir -QtLibraryName "Qt6Core.dll"
+    if ($LASTEXITCODE -ne 0) { throw "Qt shared-library replacement smoke test failed." }
+    python $manifestScript --verify --root $installDir
+    if ($LASTEXITCODE -ne 0) { throw "Installed runtime integrity verification failed after Qt library restoration." }
     [Environment]::SetEnvironmentVariable("IUC_EXPECT_EMPTY_PATH", $originalEmptyPathFlag, "Process")
     [Environment]::SetEnvironmentVariable("IUC_EMPTY_PATH_VERIFIED", $originalEmptyPathVerifiedFlag, "Process")
     [Environment]::SetEnvironmentVariable("IUC_NETWORK_ISOLATION", $originalNetworkIsolation, "Process")

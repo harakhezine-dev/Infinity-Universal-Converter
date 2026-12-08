@@ -19,6 +19,37 @@ DISTRIBUTIONS = {
 }
 
 
+
+
+def _synchronize_third_party_notices(content: str) -> str:
+    """Keep the generated Qt license mode consistent with the selected audit."""
+    stale = "Qt license mode: UNSELECTED. Redistribution is NOT cleared by this build."
+    selected = (
+        "Qt license mode: LGPL-3.0-only selected for eligible components. "
+        "Redistribution is NOT cleared by this build."
+    )
+    content = content.replace(stale, selected)
+    if "Qt license mode:" not in content:
+        content = content.rstrip() + "\n\n" + selected + "\n"
+
+    section_title = "## Selected application and Qt licensing model"
+    section = (
+        "\n\n## Selected application and Qt licensing model\n\n"
+        "The original Infinity Universal Converter application is proprietary "
+        "under the repository root LICENSE. PySide6-Essentials 6.12.1, Shiboken6 "
+        "6.12.1 and eligible bundled Qt 6.12.1 libraries are distributed under "
+        "the selected LGPL-3.0-only option. The full LGPL text, Qt notice and "
+        "corresponding-source offer are included under the Qt directory. "
+        "Recipients retain all rights granted by LGPLv3, including library "
+        "replacement and relinking. The exact Qt module/binary inventory, "
+        "Windows replacement test and independent legal review remain required. "
+        "Redistribution is not declared legally cleared by this audit.\n"
+    )
+    if section_title not in content:
+        content = content.rstrip() + section
+    return content
+
+
 def _copy_regular_source(source: Path, destination: Path) -> None:
     try:
         info = source.lstat()
@@ -152,20 +183,12 @@ def prepare_licensing_package(
         newline="\n",
     )
 
-    with notices_path.open("a", encoding="utf-8", newline="\n") as stream:
-        stream.write(
-            "\n## Selected application and Qt licensing model\n\n"
-            "The original Infinity Universal Converter application is "
-            "proprietary under the repository root LICENSE. PySide6-Essentials "
-            "6.12.1, Shiboken6 6.12.1 and eligible bundled Qt 6.12.1 libraries "
-            "are distributed under the selected LGPL-3.0-only option. The "
-            "full LGPL text, Qt notice and corresponding-source offer are "
-            "included under the Qt directory. Recipients retain all rights "
-            "granted by LGPLv3, including library replacement and relinking. "
-            "The exact Qt module/binary inventory, Windows replacement test "
-            "and independent legal review remain required. "
-            "Redistribution is not declared legally cleared by this audit.\n"
-        )
+    notices_content = notices_path.read_text(encoding="utf-8")
+    notices_path.write_text(
+        _synchronize_third_party_notices(notices_content),
+        encoding="utf-8",
+        newline="\n",
+    )
 
     build_info_path = build_dir / "build-info.json"
     if build_info_path.is_file() and not build_info_path.is_symlink():

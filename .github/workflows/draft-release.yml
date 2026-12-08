@@ -1,0 +1,183 @@
+name: IUC Draft Release from Verified Windows Build
+
+on:
+  workflow_run:
+    workflows: ["IUC Windows Packaging Validation"]
+    types: [completed]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  create-draft-release:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'v')
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact tagged commit
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Download build and Qt source artifacts
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          $mainDir = Join-Path $env:RUNNER_TEMP "IUC-Windows-Build"
+          $qtDir = Join-Path $env:RUNNER_TEMP "IUC-Qt-Source"
+          New-Item -ItemType Directory -Force -Path $mainDir, $qtDir | Out-Null
+          gh run download $env:RUN_ID --repo $env:GH_REPO --name "IUC-Windows-x64-$env:SOURCE_SHA" --dir $mainDir
+          if ($LASTEXITCODE -ne 0) { throw "Windows build artifact download failed." }
+          gh run download $env:RUN_ID --repo $env:GH_REPO --name "IUC-Qt-LGPLv3-Sources-$env:SOURCE_SHA" --dir $qtDir
+          if ($LASTEXITCODE -ne 0) { throw "Qt LGPL source artifact download failed." }
+          "MAIN_ARTIFACT_DIR=$mainDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "QT_ARTIFACT_DIR=$qtDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Enforce legal and technical release gates
+        shell: pwsh
+        env:
+          IUC_LEGAL_REVIEW_APPROVED: ${{ vars.IUC_LEGAL_REVIEW_APPROVED }}
+          IUC_LEGAL_REVIEW_RECORD_URL: ${{ vars.IUC_LEGAL_REVIEW_RECORD_URL }}
+          IUC_NATIVE_LICENSE_MAPPING_VERIFIED: ${{ vars.IUC_NATIVE_LICENSE_MAPPING_VERIFIED }}
+          IUC_NATIVE_LICENSE_MAPPING_RECORD_URL: ${{ vars.IUC_NATIVE_LICENSE_MAPPING_RECORD_URL }}
+          IUC_QT_RELINK_TEST_APPROVED: ${{ vars.IUC_QT_RELINK_TEST_APPROVED }}
+          IUC_QT_RELINK_TEST_RECORD_URL: ${{ vars.IUC_QT_RELINK_TEST_RECORD_URL }}
+          IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED: ${{ vars.IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED }}
+          IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL: ${{ vars.IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL }}
+          SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          $checks = @(
+            [pscustomobject]@{ Approved = $env:IUC_LEGAL_REVIEW_APPROVED; RecordUrl = $env:IUC_LEGAL_REVIEW_RECORD_URL; Label = "independent legal review" },
+            [pscustomobject]@{ Approved = $env:IUC_NATIVE_LICENSE_MAPPING_VERIFIED; RecordUrl = $env:IUC_NATIVE_LICENSE_MAPPING_RECORD_URL; Label = "native license mapping" },
+            [pscustomobject]@{ Approved = $env:IUC_QT_RELINK_TEST_APPROVED; RecordUrl = $env:IUC_QT_RELINK_TEST_RECORD_URL; Label = "Qt replacement/relinking test" },
+            [pscustomobject]@{ Approved = $env:IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED; RecordUrl = $env:IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL; Label = "native dependency review" }
+          )
+          foreach ($check in $checks) {
+            if ($check.Approved -ne "true" -or [string]::IsNullOrWhiteSpace($check.RecordUrl) -or $check.RecordUrl -notmatch "^https://") {
+              throw "Release blocked: approved evidence and HTTPS record URL missing for $($check.Label)."
+            }
+          }
+
+          git fetch origin main --tags
+          if ($LASTEXITCODE -ne 0) { throw "Could not fetch main and tags." }
+          $tagCommit = (git rev-parse "$($env:RELEASE_TAG)^{commit}").Trim()
+          if ($LASTEXITCODE -ne 0 -or $tagCommit -ne $env:SOURCE_SHA) { throw "Tag SHA does not match the validated build SHA." }
+          git merge-base --is-ancestor $env:SOURCE_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw "Release commit is not an ancestor of main." }
+
+          $manifestFile = Get-ChildItem $env:MAIN_ARTIFACT_DIR -Filter "IUC-Release-Manifest.json" -File -Recurse | Select-Object -First 1
+          $sumsFile = Get-ChildItem $env:MAIN_ARTIFACT_DIR -Filter "SHA256SUMS.txt" -File -Recurse | Select-Object -First 1
+          $attestationFile = Get-ChildItem $env:MAIN_ARTIFACT_DIR -Filter "signing-attestation.json" -File -Recurse | Select-Object -First 1
+          $scanFile = Get-ChildItem $env:MAIN_ARTIFACT_DIR -Filter "microsoft-defender-scan.json" -File -Recurse | Select-Object -First 1
+          $installer = Get-ChildItem $env:MAIN_ARTIFACT_DIR -Filter "IUC-Setup-*.exe" -File -Recurse | Select-Object -First 1
+          $portable = Get-ChildItem $env:MAIN_ARTIFACT_DIR -Filter "IUC-Portable-*.zip" -File -Recurse | Select-Object -First 1
+          $sourceZip = Get-ChildItem $env:MAIN_ARTIFACT_DIR -Filter "IUC-Source-*.zip" -File -Recurse | Select-Object -First 1
+          $qtZip = Get-ChildItem $env:QT_ARTIFACT_DIR -Filter "IUC-Qt-LGPLv3-Corresponding-Sources-6.12.1.zip" -File -Recurse | Select-Object -First 1
+          foreach ($item in @($manifestFile, $sumsFile, $scanFile, $installer, $portable, $sourceZip, $qtZip)) {
+            if ($null -eq $item) { throw "A required release asset or evidence file is missing." }
+          }
+
+          $manifest = Get-Content $manifestFile.FullName -Raw | ConvertFrom-Json
+          if ($manifest.source_commit -ne $env:SOURCE_SHA) { throw "Release manifest SHA does not match the source commit." }
+          if ($env:RELEASE_TAG -ne "v$($manifest.version)") { throw "Release tag does not match project version." }
+          if ($manifest.redistribution_cleared -ne $true -or
+              $manifest.legal_review_approved -ne $true -or
+              $manifest.license_mapping_verified -ne $true -or
+              $manifest.qt_relink_test_approved -ne $true -or
+              $manifest.native_dependency_review_approved -ne $true -or
+              $manifest.signing_status -notin @("unsigned", "signed-and-verified") -or
+              $manifest.signing_required -ne $false -or
+              $manifest.defender_scan_status -ne "completed-no-new-detections") {
+            throw "Release manifest reports one or more open Gate 4/Gate 5 release blockers."
+          }
+
+          if ($manifest.signing_status -eq "signed-and-verified") {
+            if ($null -eq $attestationFile) { throw "Signed manifest has no signing attestation." }
+            $attestation = Get-Content $attestationFile.FullName -Raw | ConvertFrom-Json
+            if ($attestation.signing_status -ne "signed-and-verified" -or $attestation.signed_file_count -lt 2) {
+              throw "Authenticode signing attestation is incomplete."
+            }
+            if (@($attestation.files | Where-Object { $_.signature_status -ne "Valid" }).Count -gt 0) {
+              throw "At least one Authenticode signature is invalid."
+            }
+            $signedPaths = @($attestation.files | ForEach-Object { Split-Path -Leaf $_.path })
+            if ($signedPaths -notcontains "IUC.exe" -or $signedPaths -notcontains $installer.Name) {
+              throw "Signing attestation does not include both IUC.exe and the installer."
+            }
+          } elseif ($null -ne $attestationFile) {
+            throw "Unsigned manifest unexpectedly includes a signing attestation."
+          }
+
+          $scan = Get-Content $scanFile.FullName -Raw | ConvertFrom-Json
+          if ($scan.scan_status -ne "completed-no-new-detections") { throw "Microsoft Defender scan was not clean." }
+
+          $sumMap = @{}
+          foreach ($line in (Get-Content $sumsFile.FullName)) {
+            if ($line -notmatch "^([0-9a-f]{64})  ([A-Za-z0-9._-]+)$") { throw "Malformed SHA256SUMS.txt line." }
+            $sumMap[$Matches[2]] = $Matches[1]
+          }
+          foreach ($asset in @($installer, $portable, $sourceZip, $qtZip)) {
+            $hash = (Get-FileHash $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($sumMap[$asset.Name] -ne $hash) { throw "SHA-256 mismatch for $($asset.Name)." }
+          }
+
+          $releaseDir = Join-Path $env:RUNNER_TEMP "IUC-Draft-Release"
+          New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
+          foreach ($asset in @($installer, $portable, $sourceZip, $qtZip, $sumsFile, $manifestFile, $scanFile)) {
+            Copy-Item $asset.FullName (Join-Path $releaseDir $asset.Name) -Force
+          }
+          if ($null -ne $attestationFile) {
+            Copy-Item $attestationFile.FullName (Join-Path $releaseDir $attestationFile.Name) -Force
+          }
+          foreach ($name in @("python-build-artifacts.cdx.json", "native-runtime.cdx.json", "native-license-review.csv", "native-dependencies.json", "THIRD_PARTY_NOTICES.md")) {
+            $source = Get-ChildItem $env:MAIN_ARTIFACT_DIR -Filter $name -File -Recurse | Select-Object -First 1
+            if ($null -ne $source) { Copy-Item $source.FullName (Join-Path $releaseDir $name) -Force }
+          }
+          $signingNote = if ($manifest.signing_status -eq "unsigned") {
+            "This release is unsigned. Windows may show Unknown Publisher or SmartScreen reputation warnings. Verify SHA-256 checksums and download only from the official release page."
+          } else {
+            "Authenticode signatures and trusted timestamps were verified; see signing-attestation.json."
+          }
+          $notes = @"
+          # Infinity Universal Converter $($manifest.version)
+
+          Draft release from validated commit $env:SOURCE_SHA.
+
+          Includes the Windows x64 installer, portable package, project source, matching Qt LGPLv3 source archive, checksums, SBOMs, native dependency/license review inventories and completed Microsoft Defender scan.
+
+          Authenticode status: $($manifest.signing_status).
+          $signingNote
+
+          Independent legal review: $env:IUC_LEGAL_REVIEW_RECORD_URL
+          Native component-license mapping: $env:IUC_NATIVE_LICENSE_MAPPING_RECORD_URL
+          Qt replacement/relinking test: $env:IUC_QT_RELINK_TEST_RECORD_URL
+          Native dependency review: $env:IUC_NATIVE_DEPENDENCY_REVIEW_RECORD_URL
+
+          This is a draft only. The repository owner must review the evidence and explicitly publish it.
+          "@
+          $notesPath = Join-Path $releaseDir "RELEASE-NOTES.md"
+          $notes | Set-Content -LiteralPath $notesPath -Encoding UTF8
+          "RELEASE_DIR=$releaseDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Create GitHub Draft Release only
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          gh release view $env:RELEASE_TAG --repo $env:GH_REPO 2>$null
+          if ($LASTEXITCODE -eq 0) { throw "Release already exists; refusing to modify or publish it." }
+          $assets = @(Get-ChildItem $env:RELEASE_DIR -File | ForEach-Object { $_.FullName })
+          gh release create $env:RELEASE_TAG @assets --repo $env:GH_REPO --draft --verify-tag --title "Infinity Universal Converter $env:RELEASE_TAG" --notes-file (Join-Path $env:RELEASE_DIR "RELEASE-NOTES.md")
+          if ($LASTEXITCODE -ne 0) { throw "GitHub draft release creation failed." }
