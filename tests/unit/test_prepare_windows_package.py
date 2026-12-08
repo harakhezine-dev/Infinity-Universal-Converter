@@ -32,7 +32,7 @@ def test_cryptography_windows_wheel_uses_expected_static_openssl_version():
     from scripts.prepare_windows_package import EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION
 
     backend_text = "OpenSSL 4.1.1 1 Dec 2026"
-    match = re.match(r"^OpenSSL\\s+(\\d+\\.\\d+\\.\\d+)\\b", backend_text)
+    match = re.match(r"^OpenSSL\s+(\d+\.\d+\.\d+)\b", backend_text)
 
     assert match is not None
     assert match.group(1) == EXPECTED_CRYPTOGRAPHY_OPENSSL_VERSION
@@ -41,4 +41,4 @@ def test_cryptography_windows_wheel_uses_expected_static_openssl_version():
 def test_cryptography_openssl_backend_version_parser_rejects_non_openssl():
     import re
 
-    assert re.match(r"^OpenSSL\\s+(\\d+\\.\\d+\\.\\d+)\\b", "LibreSSL 4.2.0") is None
+    assert re.match(r"^OpenSSL\s+(\d+\.\d+\.\d+)\b", "LibreSSL 4.2.0") is None
