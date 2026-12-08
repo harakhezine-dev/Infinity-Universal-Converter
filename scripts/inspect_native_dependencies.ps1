@@ -1,0 +1,82 @@
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateScript({ Test-Path -LiteralPath $_ -PathType Container })]
+    [string]$RuntimeDirectory,
+    [Parameter(Mandatory = $true)]
+    [string]$ReportPath
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = "Stop"
+
+$programFilesX86 = [Environment]::GetEnvironmentVariable("ProgramFiles(x86)")
+$vswhere = Join-Path $programFilesX86 "Microsoft Visual Studio/Installer/vswhere.exe"
+if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw "Visual Studio vswhere.exe is required for native dependency analysis." }
+$vsInstall = (& $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath).Trim()
+if ($LASTEXITCODE -ne 0 -or -not $vsInstall) { throw "Could not locate the Visual Studio x64 C++ toolchain." }
+$dumpbin = $null
+$msvcRoot = Join-Path $vsInstall "VC/Tools/MSVC"
+foreach ($version in (Get-ChildItem -LiteralPath $msvcRoot -Directory | Sort-Object Name -Descending)) {
+    $candidate = Join-Path $version.FullName "bin/Hostx64/x64/dumpbin.exe"
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) { $dumpbin = $candidate; break }
+}
+if (-not $dumpbin) { throw "dumpbin.exe was not found in the x64 Visual Studio toolchain." }
+
+$root = (Resolve-Path -LiteralPath $RuntimeDirectory).Path
+$files = @(Get-ChildItem -LiteralPath $root -File -Recurse | Where-Object {
+    $_.Extension.ToLowerInvariant() -in @(".exe", ".dll", ".pyd")
+})
+if ($files.Count -eq 0) { throw "No native binaries were found for dependency analysis." }
+$bundledNames = @{}
+foreach ($file in $files) { $bundledNames[$file.Name.ToLowerInvariant()] = $true }
+
+$systemNames = @(
+    "advapi32.dll", "bcrypt.dll", "combase.dll", "comctl32.dll", "comdlg32.dll",
+    "crypt32.dll", "gdi32.dll", "gdi32full.dll", "imm32.dll", "kernel32.dll",
+    "kernelbase.dll", "msvcrt.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll",
+    "rpcrt4.dll", "sechost.dll", "shell32.dll", "shlwapi.dll", "user32.dll",
+    "uxtheme.dll", "version.dll", "win32u.dll", "ws2_32.dll", "wintypes.dll"
+)
+$records = @()
+foreach ($file in $files) {
+    $output = & $dumpbin /DEPENDENTS $file.FullName 2>&1
+    if ($LASTEXITCODE -ne 0) { throw "dumpbin dependency inspection failed for $($file.FullName)." }
+    $lines = @($output | ForEach-Object { $_.ToString().Trim() })
+    $dependencies = @($lines | Where-Object { $_ -match "^[A-Za-z0-9_.+-]+\.dll$" } | Sort-Object -Unique)
+    $dependencyRecords = @()
+    foreach ($dependency in $dependencies) {
+        $lower = $dependency.ToLowerInvariant()
+        $classification = if ($bundledNames.ContainsKey($lower)) {
+            "bundled"
+        } elseif ($lower.StartsWith("api-ms-win-") -or $lower.StartsWith("ext-ms-win-") -or $systemNames -contains $lower) {
+            "windows-system-dependency"
+        } else {
+            "unresolved-review-required"
+        }
+        $dependencyRecords += [ordered]@{ name = $dependency; classification = $classification }
+    }
+    $records += [ordered]@{
+        path = $file.FullName.Substring($root.Length).TrimStart("\")
+        sha256 = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        dependencies = $dependencyRecords
+    }
+}
+
+$unresolved = @($records | ForEach-Object { $_.dependencies } | Where-Object { $_.classification -eq "unresolved-review-required" })
+$report = [ordered]@{
+    schema_version = 1
+    scanner = "Microsoft Visual Studio dumpbin /DEPENDENTS"
+    runtime_root = $root
+    native_file_count = $records.Count
+    unresolved_dependency_count = $unresolved.Count
+    unresolved_dependencies_are_release_blockers = $true
+    files = $records
+}
+$directory = Split-Path -Parent $ReportPath
+New-Item -ItemType Directory -Path $directory -Force | Out-Null
+$report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding UTF8
+if ($unresolved.Count -gt 0) {
+    $unresolved | Format-Table -AutoSize | Out-String | Write-Host
+    throw "Native dependency analysis found unresolved non-system DLL imports."
+}
+Write-Host "Native dependency analysis passed for $($records.Count) executable/library files."
