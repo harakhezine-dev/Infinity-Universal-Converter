@@ -52,13 +52,13 @@ try {
 
     $password = ConvertTo-SecureString $env:IUC_SIGNING_CERT_PASSWORD -AsPlainText -Force
     $cert = Import-PfxCertificate -FilePath $pfxPath -CertStoreLocation "Cert:\CurrentUser\My" -Password $password -Exportable:$false
-    if ($null -eq $cert -or $cert.Thumbprint -ne $expectedThumbprint) { throw "Imported signing certificate does not match the configured thumbprint." }
+    if ($null -eq $cert) { throw "Signing certificate import failed." }
+    $imported = $true
+    if ($cert.Thumbprint -ne $expectedThumbprint) { throw "Imported signing certificate does not match the configured thumbprint." }
     $now = Get-Date
     if ($cert.NotBefore -gt $now -or $cert.NotAfter -le $now) { throw "The Authenticode certificate is not currently valid." }
     $eku = @($cert.EnhancedKeyUsageList | ForEach-Object { $_.ObjectId.Value })
     if ($eku -notcontains "1.3.6.1.5.5.7.3.3") { throw "The configured certificate does not contain the Code Signing EKU." }
-    $imported = $true
-
     $signtool = Get-SignTool
     $targets = @()
     if (-not $InstallerOnly) {
@@ -129,6 +129,7 @@ try {
     Write-Host "Successfully signed and verified $($results.Count) native binaries/installer files."
 }
 finally {
+    if ($null -ne $password) { $password.Dispose() }
     if ($imported -and (Test-Path -LiteralPath $storePath)) { Remove-Item -LiteralPath $storePath -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $temp -Recurse -Force -ErrorAction SilentlyContinue
