@@ -1,0 +1,50 @@
+"""Contract tests for GitHub Actions workflow interpolation and release guards."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW_DIR = ROOT / ".github" / "workflows"
+
+
+def test_workflows_do_not_escape_github_actions_expression_openers():
+    workflows = sorted(
+        (*WORKFLOW_DIR.glob("*.yml"), *WORKFLOW_DIR.glob("*.yaml")),
+        key=lambda path: path.name.casefold(),
+    )
+    assert workflows, "No GitHub Actions workflows were found"
+
+    for workflow in workflows:
+        source = workflow.read_text(encoding="utf-8")
+        assert re.search(r"\\\$\{\{", source) is None, (
+            f"{workflow.relative_to(ROOT)} contains a backslash-escaped "
+            "GitHub Actions expression; the runner would treat it literally"
+        )
+
+
+def test_draft_release_is_manual_publication_only_and_fail_closed():
+    workflow = WORKFLOW_DIR / "draft-release.yml"
+    source = workflow.read_text(encoding="utf-8")
+
+    assert "workflow_run:" in source
+    assert "types: [completed]" in source
+    assert "--draft" in source
+    assert "IUC_LEGAL_REVIEW_APPROVED" in source
+    assert "IUC_NATIVE_LICENSE_MAPPING_VERIFIED" in source
+    assert "IUC_QT_RELINK_TEST_APPROVED" in source
+    assert "IUC_NATIVE_DEPENDENCY_REVIEW_APPROVED" in source
+    assert "redistribution_cleared" in source
+    assert "git merge-base --is-ancestor" in source
+
+
+def test_signing_is_limited_to_tagged_release_environment():
+    workflow = WORKFLOW_DIR / "windows-package.yml"
+    source = workflow.read_text(encoding="utf-8")
+
+    assert "production-release" in source
+    assert "validation" in source
+    assert source.count("if: startsWith(github.ref, 'refs/tags/v')") >= 2
+    assert "IUC_SIGNING_CERT_PFX_BASE64" in source
