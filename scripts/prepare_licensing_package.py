@@ -63,6 +63,25 @@ def prepare_licensing_package(
     _copy_regular_source(qt_readme_source, qt_readme_target)
     _copy_regular_source(source_offer, source_offer_target)
 
+    # NSIS displays the proprietary application terms and the complete
+    # selected LGPLv3 text before installation. The app still exposes the
+    # component-specific notices after installation through Help.
+    installer_license = (
+        app_target.read_text(encoding="utf-8")
+        + "\\n\\n"
+        + "=" * 72
+        + "\\nQT / PYSIDE6 LGPL-3.0-ONLY LICENSE\\n"
+        + "=" * 72
+        + "\\n\\n"
+        + qt_target.read_text(encoding="utf-8")
+        + "\\n\\n"
+        + source_offer_target.read_text(encoding="utf-8")
+    )
+    installer_license_path = license_dir / "Application" / "INSTALL-LICENSE.txt"
+    installer_license_path.write_text(
+        installer_license, encoding="utf-8", newline="\\n"
+    )
+
     for package_name, display_name in DISTRIBUTIONS.items():
         try:
             distribution = metadata.distribution(package_name)
@@ -105,7 +124,7 @@ def prepare_licensing_package(
     audit.update(
         {
             "application_license": "Proprietary",
-            "application_license_file": "Application/PROPRIETARY-LICENSE.txt",
+            "application_license_file": "Application/PROPRIETARY-LICENSE.txt",\n            "installer_license_file": "Application/INSTALL-LICENSE.txt",
             "qt_license_mode": "LGPL-3.0-only",
             "qt_license_version": EXPECTED_QT_VERSION,
             "qt_runtime_version_verified": qt_version,
