@@ -76,6 +76,23 @@ inflating the normal installer. The source-bundle build in CI is validation
 evidence; a matching public release must publish the asset alongside the
 binary distribution.
 
+## GPL-only module screening
+
+The Qt 6.12 licensing reference identifies specific GPLv3-only modules for
+open-source distributions. The Windows package inventory script screens the
+conventional Qt shared-library names for the published GPL-only module set
+and the packaging workflow fails closed when one of those names is detected.
+
+This is an early guard only. A negative filename-denylist result is not proof
+that the complete runtime has no GPL-only code or other separately licensed
+components. The final reviewer must reconcile every native binary, plugin,
+PySide extension and dependency against the exact release-specific Qt and
+third-party license inventory. The generated audit therefore continues to
+report license_mapping_verified=false and redistribution_cleared=false.
+
+Qt 6.12 licensing reference:
+https://doc.qt.io/qt-6.12/licensing.html
+
 ## Windows relinking acceptance procedure
 
 1. Install the exact IUC build on a supported Windows client.
