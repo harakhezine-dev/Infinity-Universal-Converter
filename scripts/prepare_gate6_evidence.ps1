@@ -38,7 +38,10 @@ $installer = (Resolve-Path -LiteralPath $InstallerPath).Path
 $actualHash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
 $expectedHash = $ExpectedInstallerSha256.ToLowerInvariant()
 $signature = Get-AuthenticodeSignature -LiteralPath $installer
-$actualSignerThumbprint = if ($null -ne $signature.SignerCertificate) { ($signature.SignerCertificate.Thumbprint -replace '\s', '').ToUpperInvariant() } else { '' }
+$actualSignerThumbprint = ""
+if ($null -ne $signature.SignerCertificate) {
+    $actualSignerThumbprint = ([string]$signature.SignerCertificate.Thumbprint -replace "\s", "").ToUpperInvariant()
+}
 $expectedSignerThumbprint = ($ExpectedSignerThumbprint -replace '\s', '').ToUpperInvariant()
 
 $uninstallEntries = @(Get-UninstallEntries)
