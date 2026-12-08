@@ -90,6 +90,7 @@ def create_manifest(root: Path) -> Path:
         "architecture": "windows-x64",
         "source_commit": os.environ.get("GITHUB_SHA", "local"),
         "manifest_excludes_itself": True,
+        "installer_generated_exclusions": ["Uninstall.exe"],
         "file_count": len(entries),
         "native_file_count": len(native_files),
         "native_files": native_files,
@@ -120,7 +121,7 @@ def verify_manifest(root: Path) -> dict[str, Any]:
         manifest = json.loads(payload.decode("utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise RuntimeError("Runtime manifest is missing or invalid") from exc
-    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1 or manifest.get("product") != "Infinity Universal Converter" or manifest.get("architecture") != "windows-x64" or manifest.get("manifest_excludes_itself") is not True:
+    if not isinstance(manifest, dict) or manifest.get("schema_version") != 1 or manifest.get("product") != "Infinity Universal Converter" or manifest.get("architecture") != "windows-x64" or manifest.get("manifest_excludes_itself") is not True or manifest.get("installer_generated_exclusions") != ["Uninstall.exe"]:
         raise RuntimeError("Runtime manifest metadata is unsupported")
     entries = manifest.get("files")
     if not isinstance(entries, list) or not entries:
@@ -135,6 +136,9 @@ def verify_manifest(root: Path) -> dict[str, Any]:
         expected[relative] = entry
     actual = _walk_regular_files(resolved_root)
     actual.pop(MANIFEST_NAME, None)
+    # NSIS creates this per-user uninstaller during installation; it is not
+    # part of the pre-installer PyInstaller tree and has its own install test.
+    actual.pop("Uninstall.exe", None)
     if set(actual) != set(expected):
         missing, unexpected = sorted(set(expected) - set(actual)), sorted(set(actual) - set(expected))
         raise RuntimeError(f"Installed runtime file set differs from manifest; missing={missing[:5]}, unexpected={unexpected[:5]}")

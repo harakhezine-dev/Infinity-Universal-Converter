@@ -78,3 +78,14 @@ def test_runtime_manifest_rejects_root_symlink(tmp_path):
         pytest.skip("Symlink creation is unavailable")
     with pytest.raises(RuntimeError, match="real directory"):
         create_manifest(link)
+
+
+def test_runtime_manifest_allows_the_nsis_generated_uninstaller_only(tmp_path):
+    root = _runtime_tree(tmp_path / "IUC")
+    create_manifest(root)
+    (root / "Uninstall.exe").write_bytes(b"nsis generated uninstaller")
+
+    manifest = verify_manifest(root)
+
+    assert manifest["installer_generated_exclusions"] == ["Uninstall.exe"]
+    assert manifest["file_count"] == 3
