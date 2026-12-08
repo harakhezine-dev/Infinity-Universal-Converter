@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import pytest
 
 from app.core.errors import ConversionError
@@ -124,7 +125,8 @@ def test_native_worker_wall_timeout_terminates_process(monkeypatch, tmp_path):
 
     context = _FakeContext()
     monkeypatch.setattr(worker.multiprocessing, "get_context", lambda method: context)
-    monkeypatch.setattr(worker.os, "killpg", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
+    if os.name != "nt":
+        monkeypatch.setattr(worker.os, "killpg", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
     ticks = iter((10.0, 12.0))
     monkeypatch.setattr(worker.time, "monotonic", lambda: next(ticks, 12.0))
 
@@ -143,7 +145,8 @@ def test_native_worker_cancellation_terminates_process(monkeypatch, tmp_path):
 
     context = _FakeContext()
     monkeypatch.setattr(worker.multiprocessing, "get_context", lambda method: context)
-    monkeypatch.setattr(worker.os, "killpg", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
+    if os.name != "nt":
+        monkeypatch.setattr(worker.os, "killpg", lambda *args: (_ for _ in ()).throw(ProcessLookupError()))
 
     def cancel():
         raise RuntimeError("cancel requested")
@@ -159,6 +162,7 @@ def test_native_worker_cancellation_terminates_process(monkeypatch, tmp_path):
 
 
 
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process-group termination semantics")
 def test_worker_hard_kills_remaining_process_group_after_parent_exits(monkeypatch):
     import signal
     import app.workers.native_engine as worker
