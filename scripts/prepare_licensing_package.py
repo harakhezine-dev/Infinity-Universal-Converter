@@ -30,10 +30,11 @@ def _synchronize_third_party_notices(content: str) -> str:
     )
     content = content.replace(stale, selected)
     if "Qt license mode:" not in content:
-        content = content.rstrip() + "\\n\\n" + selected + "\\n"
+        content = content.rstrip() + "\n\n" + selected + "\n"
+
     section_title = "## Selected application and Qt licensing model"
     section = (
-        "\\n\\n## Selected application and Qt licensing model\\n\\n"
+        "\n\n## Selected application and Qt licensing model\n\n"
         "The original Infinity Universal Converter application is proprietary "
         "under the repository root LICENSE. PySide6-Essentials 6.12.1, Shiboken6 "
         "6.12.1 and eligible bundled Qt 6.12.1 libraries are distributed under "
@@ -42,12 +43,14 @@ def _synchronize_third_party_notices(content: str) -> str:
         "Recipients retain all rights granted by LGPLv3, including library "
         "replacement and relinking. The exact Qt module/binary inventory, "
         "Windows replacement test and independent legal review remain required. "
-        "Redistribution is not declared legally cleared by this audit.\\n"
+        "Redistribution is not declared legally cleared by this audit.\n"
     )
     if section_title not in content:
         content = content.rstrip() + section
     return content
-\ndef _copy_regular_source(source: Path, destination: Path) -> None:
+
+
+def _copy_regular_source(source: Path, destination: Path) -> None:
     try:
         info = source.lstat()
     except OSError as exc:
