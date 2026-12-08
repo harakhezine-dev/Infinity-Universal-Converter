@@ -37,18 +37,32 @@ def _create_two_page_scan_pdf(image_path: Path, output_path: Path) -> None:
 
 
 def _validate_package_smoke_environment() -> dict[str, object]:
-    """Fail closed when the frozen deployment test did not request isolation."""
+    """Validate harness-proven launch isolation without fighting PyInstaller.
+
+    PyInstaller's Windows bootloader may amend PATH while preparing bundled
+    DLL search paths. The PowerShell harness verifies PATH is empty immediately
+    before process creation and passes an inherited attestation flag. The frozen
+    process records the post-bootloader PATH state separately.
+    """
     require_isolation = os.environ.get("IUC_EXPECT_EMPTY_PATH") == "1"
-    path_empty = os.environ.get("PATH", "") == ""
+    launch_path_verified = os.environ.get("IUC_EMPTY_PATH_VERIFIED") == "1"
+    path_empty_after_bootloader = os.environ.get("PATH", "") == ""
     isolation = os.environ.get("IUC_NETWORK_ISOLATION", "not-enforced")
-    if require_isolation and not path_empty:
-        raise RuntimeError("Frozen offline acceptance requires an empty PATH")
+
+    if require_isolation and not launch_path_verified:
+        raise RuntimeError(
+            "Frozen offline acceptance requires the installer harness to verify "
+            "an empty PATH before launching the executable"
+        )
     if require_isolation and isolation != "windows-firewall-outbound-block":
-        raise RuntimeError("Frozen offline acceptance requires verified per-program firewall blocks")
+        raise RuntimeError(
+            "Frozen offline acceptance requires verified per-program firewall blocks"
+        )
     if isolation not in {"not-enforced", "windows-firewall-outbound-block"}:
         raise RuntimeError("Unknown frozen package network-isolation mode")
     return {
-        "path_empty": path_empty,
+        "path_empty_at_launch": launch_path_verified,
+        "path_empty_after_bootloader": path_empty_after_bootloader,
         "network_isolation": isolation,
         "network_block_scope": (
             "IUC.exe and bundled tesseract.exe outbound"
