@@ -40,6 +40,17 @@ def test_draft_release_is_manual_publication_only_and_fail_closed():
     assert "git merge-base --is-ancestor" in source
 
 
+def test_defender_scan_waits_for_completed_event_and_checks_detections():
+    script = ROOT / "scripts" / "scan_windows_package.ps1"
+    source = script.read_text(encoding="utf-8")
+
+    assert "Id = 1000" in source
+    assert "Id = 1001, 1002" in source
+    assert "Id = 1006, 1116" in source
+    assert "Wait-ForDefenderScanCompletion" in source
+    assert 'Status "completed-no-new-detections"' in source
+
+
 def test_signing_is_limited_to_tagged_release_environment():
     workflow = WORKFLOW_DIR / "windows-package.yml"
     source = workflow.read_text(encoding="utf-8")
