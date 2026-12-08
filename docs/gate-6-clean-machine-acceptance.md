@@ -26,6 +26,7 @@ A successful hosted Windows Server 2022 job is not a substitute for either clien
 - Create fresh disposable VM snapshots or dedicated test devices. Record Windows edition, version, build, architecture, device/VM identifier and snapshot ID.
 - Confirm no Python, Microsoft Office, LibreOffice, Tesseract, Ghostscript or third-party converter is installed.
 - Confirm no previous IUC installation or user profile state can influence the test.
+- The preflight helper checks PATH commands and uninstall registry entries; it cannot prove that every portable or unregistered application is absent. Manually inspect installed-program lists and common application directories as part of the clean-machine evidence.
 - Keep the exact test corpus local and non-sensitive. Prefer synthetic Myanmar/English documents; do not upload real operational records to this public repository.
 - Disconnect physical networking before first launch. A firewall block rule is useful supplementary evidence but is not equivalent to a disconnected network.
 - Run scripts/prepare_gate6_evidence.ps1 before installation. The helper records OS, candidate hash/signature, detected prerequisites and offline state. It is only a preflight check and does not execute or pass the acceptance suite.
