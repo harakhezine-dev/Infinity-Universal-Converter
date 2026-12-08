@@ -10,6 +10,7 @@ import pytest
 
 from app.jobs import (
     DuplicateJobError,
+    InMemoryJobRepository,
     JobManager,
     JobNotFoundError,
     SQLiteJobRepository,
@@ -363,3 +364,68 @@ def test_sqlite_repository_age_retention_uses_finish_time_for_terminal_records(t
     repo.add(long_running_but_recently_finished)
 
     assert repo.get("recently-finished").status is JobStatus.COMPLETED
+
+
+
+def test_in_memory_repository_age_retention_prunes_terminal_but_not_active_jobs(
+    tmp_path,
+):
+    now = datetime.now(timezone.utc)
+    repo = InMemoryJobRepository(history_retention_days=30)
+    expired = _job(
+        tmp_path,
+        job_id="expired",
+        status=JobStatus.COMPLETED,
+        created_at=now - timedelta(days=90),
+        started_at=now - timedelta(days=90) + timedelta(seconds=1),
+        finished_at=now - timedelta(days=80),
+    )
+    active = _job(
+        tmp_path,
+        job_id="old-active",
+        status=JobStatus.RUNNING,
+        created_at=now - timedelta(days=90),
+        started_at=now - timedelta(days=90) + timedelta(seconds=1),
+    )
+    recent = _job(
+        tmp_path,
+        job_id="recent",
+        status=JobStatus.COMPLETED,
+        created_at=now - timedelta(days=2),
+        started_at=now - timedelta(days=2) + timedelta(seconds=1),
+        finished_at=now - timedelta(days=1),
+    )
+    repo.add(expired)
+    repo.add(active)
+    repo.add(recent)
+
+    assert [job.job_id for job in repo.list_all()] == [
+        "recent",
+        "old-active",
+    ]
+
+
+def test_in_memory_repository_history_is_newest_first(tmp_path):
+    repo = InMemoryJobRepository()
+    old_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    new_time = datetime(2026, 2, 1, tzinfo=timezone.utc)
+    repo.add(_job(tmp_path, job_id="older", created_at=old_time))
+    repo.add(_job(tmp_path, job_id="newer", created_at=new_time))
+
+    assert [job.job_id for job in repo.list_all()] == ["newer", "older"]
+
+
+def test_in_memory_repository_age_retention_is_disabled_by_default(tmp_path):
+    repo = InMemoryJobRepository()
+    old_time = datetime.now(timezone.utc) - timedelta(days=3650)
+    job = _job(
+        tmp_path,
+        job_id="old-but-retained",
+        status=JobStatus.COMPLETED,
+        created_at=old_time,
+        started_at=old_time + timedelta(seconds=1),
+        finished_at=old_time + timedelta(seconds=2),
+    )
+    repo.add(job)
+
+    assert repo.get(job.job_id).job_id == job.job_id
