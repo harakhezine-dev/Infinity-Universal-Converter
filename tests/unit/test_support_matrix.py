@@ -7,6 +7,7 @@ import pytest
 
 from app.core.limits import MAX_BATCH_FILES
 from app.core.settings import MAX_SETTINGS_BYTES
+from app.security.path_validator import DEFAULT_MAX_INPUT_BYTES
 from app.engines.image.conversion import DEFAULT_MAX_IMAGE_PIXELS
 from app.engines.ocr.conversion import (
     DEFAULT_OCR_TIMEOUT_SECONDS,
@@ -97,6 +98,7 @@ MIB = 1024 * 1024
         f"{MAX_CSV_COLUMNS:,} columns per CSV row",
         f"{MAX_CSV_FIELD_CHARS // MIB} MiB per CSV field",
         f"{MAX_TEXT_OUTPUT_BYTES // MIB} MiB converted output",
+        f"{DEFAULT_MAX_INPUT_BYTES // MIB} MiB by default",
         f"{ConversionService.MAX_TOTAL_INPUT_BYTES // (1024 ** 3)} GiB combined input bytes",
         f"{MAX_BATCH_FILES} input files in each conversion workspace",
         f"{MAX_SETTINGS_BYTES // MIB} MiB",
@@ -110,7 +112,7 @@ def test_scope_matrix_tracks_implementation_resource_limits(fragment: str) -> No
 
 def test_scope_matrix_explicitly_limits_formats_and_marks_pending_acceptance() -> None:
     required_statements = (
-        "**Matrix ID:** IUC-SCOPE-3.0.0 / revision 1.0.0",
+        "**Matrix ID:** IUC-SCOPE-3.0.0 / revision 1.0.1",
         "PDF render output is **PNG, JPEG or WEBP only**",
         "**Detection-only / no converter in 3.0.0:**",
         "Implemented — acceptance pending",
