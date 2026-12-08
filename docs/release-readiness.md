@@ -446,14 +446,27 @@ must be recorded in the acceptance evidence.
 
 ## Gate 7 — release authorization
 
+**Preparation only:** [Gate 7 release authorization runbook](gate-7-release-authorization.md).
+Gate 7 cannot pass until Gates 0–6 are closed or explicitly excluded from the
+release scope with the owner's recorded approval.
+
 - [ ] All previous gates are closed or explicitly excluded from the release
       scope with owner approval.
-- [ ] No critical/high security defect remains open.
-- [ ] No unresolved licensing, source-license, security or release-integrity blocker remains; signed/unsigned status is explicitly disclosed and accepted.
-- [ ] CI and Windows client evidence correspond to the exact release commit.
-- [ ] Release notes list supported formats, known limitations and minimum OS.
-- [ ] Owner approves merge, version tag and public release as separate actions.
+- [ ] No critical/high security, data-loss, conversion-integrity or
+      supply-chain defect remains open.
+- [ ] Independent legal review and all source-license/redistribution evidence
+      are complete for the exact candidate.
+- [ ] Windows 10/11 clean-machine and offline evidence matches the exact
+      release commit and artifact hashes.
+- [ ] CI, provenance, SBOMs, Defender scan, native dependency review and
+      SHA-256 manifests correspond to the exact release commit.
+- [ ] Authenticode status is accurately disclosed; unsigned distribution is
+      permitted with the required Windows reputation warning.
+- [ ] Release notes list supported formats, explicit exclusions, known
+      limitations, minimum OS and installation/uninstall guidance.
+- [ ] Owner separately approves merge, version tag creation and public
+      publication.
 
 **Release rule:** do not merge the stacked implementation PRs, create a release
-tag, or ask the owner to install the application until the agreed release gates
-are complete. Current Actions artifacts remain internal validation candidates.
+tag, or publish the public release until all agreed gates are complete. Current
+Actions artifacts remain internal validation candidates.
