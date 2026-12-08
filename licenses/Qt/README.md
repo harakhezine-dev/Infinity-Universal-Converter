@@ -1,27 +1,55 @@
-# Qt for Python license files
+# Qt for Python licensing decision — LGPLv3
 
-This directory contains the complete standard license texts referenced by the
-wheel metadata for the pinned `PySide6-Essentials 6.12.1` and `shiboken6 6.12.1`
-distributions:
+The project owner has selected the LGPLv3 licensing option for the Qt runtime
+used by Infinity Universal Converter 3.0.0.
 
-- `LGPL-3.0-only.txt`
-- `GPL-2.0-only.txt`
-- `GPL-3.0-only.txt`
+## Selected components and scope
 
-The texts were copied unmodified from SPDX License List data at commit
-`cc4fe1ac462bd3ad3c81a07234baf7d9541ee871`. Their source Git blob IDs are
-recorded in `docs/third-party-notices.md`.
+- PySide6-Essentials 6.12.1: LGPL-3.0-only option selected.
+- Shiboken6 6.12.1: LGPL-3.0-only option selected.
+- Qt shared libraries actually included by the Windows bundle: LGPLv3 only
+  where the exact Qt module and binary is available under LGPLv3.
+- The application code remains proprietary under the repository root LICENSE.
+- A Qt commercial license has not been purchased.
+- GPL-only Qt modules are not intentionally selected. The exact module and
+  native-binary inventory must be checked for every packaged build.
 
-**No Qt license option has been selected by the project owner.** Including
-alternative license texts does not grant a Qt commercial license, establish
-LGPL/GPL compliance, or authorize redistribution. Before a public release,
-the owner must select an applicable license path and obtain an independent
-review of the exact Qt modules/binaries, dynamic-linking/replacement rights,
-required corresponding-source offer, notices and installer behavior.
+The PySide6 and Shiboken wheel metadata contains alternative LGPL/GPL license
+expressions. The project elects the LGPL-3.0-only option for eligible
+components. This election does not convert a GPL-only Qt module into an LGPL
+module and is not permission to redistribute an unreviewed binary set.
 
-The Windows validation artifact is a build/test artifact only until that
-review is complete. This note is a compliance checklist, not legal advice.
+## Rights that must remain available
 
-Official Qt for Python licensing information:
-https://doc.qt.io/qtforpython-6/licenses.html
-https://www.qt.io/development/open-source-lgpl-obligations
+The application uses a PyInstaller one-folder package so Qt shared libraries
+remain separate runtime files. Recipients must be able to replace or modify
+the LGPL-covered libraries and run the resulting relinked application.
+No application mechanism or proprietary term may block those LGPL rights.
+
+The matching complete corresponding source for the exact Qt, PySide and
+Shiboken releases, including applicable modifications and required build
+materials, must be provided with the distribution or made available through
+a legally sufficient written offer. A source bundle must match the binaries
+in the same release.
+
+The full LGPL-3.0-only license text, a prominent Qt/PySide notice, the source
+offer and all exact third-party notices are included in the distribution
+materials. These files are not by themselves legal clearance.
+
+## Source references
+
+- Qt licensing obligations:
+  https://www.qt.io/development/open-source-lgpl-obligations
+- Qt for Python licensing:
+  https://doc.qt.io/qtforpython-6/licenses.html
+- Qt 6.12.1 source archive:
+  https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz
+- PySide / Shiboken 6.12.1 source archive:
+  https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz
+
+## Current status
+
+The LGPLv3 route is selected, but redistribution is not yet legally cleared.
+The exact Qt DLL/plugin/module inventory, Windows modified-library replacement
+test, corresponding-source delivery and independent legal review remain
+release blockers. See docs/qt-lgplv3-compliance.md.
