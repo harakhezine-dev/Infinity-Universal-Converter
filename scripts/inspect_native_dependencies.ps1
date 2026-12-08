@@ -30,12 +30,19 @@ if ($files.Count -eq 0) { throw "No native binaries were found for dependency an
 $bundledNames = @{}
 foreach ($file in $files) { $bundledNames[$file.Name.ToLowerInvariant()] = $true }
 
+$systemDirectory = [Environment]::SystemDirectory
 $systemNames = @(
-    "advapi32.dll", "bcrypt.dll", "combase.dll", "comctl32.dll", "comdlg32.dll",
-    "crypt32.dll", "gdi32.dll", "gdi32full.dll", "imm32.dll", "kernel32.dll",
-    "kernelbase.dll", "msvcrt.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll",
-    "rpcrt4.dll", "sechost.dll", "shell32.dll", "shlwapi.dll", "user32.dll",
-    "uxtheme.dll", "version.dll", "win32u.dll", "ws2_32.dll", "wintypes.dll"
+    "advapi32.dll", "authz.dll", "bcrypt.dll", "bcryptprimitives.dll",
+    "combase.dll", "comctl32.dll", "comdlg32.dll", "crypt32.dll",
+    "d2d1.dll", "d3d11.dll", "d3d12.dll", "d3d9.dll", "dnsapi.dll",
+    "dwrite.dll", "dwmapi.dll", "dxgi.dll", "gdi32.dll", "gdi32full.dll",
+    "icuuc.dll", "imagehlp.dll", "imm32.dll", "iphlpapi.dll", "kernel32.dll",
+    "kernelbase.dll", "mscms.dll", "mpr.dll", "msvcrt.dll", "ncrypt.dll",
+    "netapi32.dll", "ntdll.dll", "ole32.dll", "oleaut32.dll", "propsys.dll",
+    "psapi.dll", "rpcrt4.dll", "sechost.dll", "secur32.dll", "setupapi.dll",
+    "shell32.dll", "shlwapi.dll", "uiautomationcore.dll", "user32.dll",
+    "userenv.dll", "uxtheme.dll", "version.dll", "win32u.dll", "winhttp.dll",
+    "winmm.dll", "ws2_32.dll", "wtsapi32.dll", "wintypes.dll"
 )
 $records = @()
 foreach ($file in $files) {
@@ -48,7 +55,12 @@ foreach ($file in $files) {
         $lower = $dependency.ToLowerInvariant()
         $classification = if ($bundledNames.ContainsKey($lower)) {
             "bundled"
-        } elseif ($lower.StartsWith("api-ms-win-") -or $lower.StartsWith("ext-ms-win-") -or $systemNames -contains $lower) {
+        } elseif ($lower.StartsWith("api-ms-win-") -or $lower.StartsWith("ext-ms-win-")) {
+            "windows-system-dependency"
+        } elseif (
+            ($systemNames -contains $lower) -and
+            (Test-Path -LiteralPath (Join-Path $systemDirectory $dependency) -PathType Leaf)
+        ) {
             "windows-system-dependency"
         } else {
             "unresolved-review-required"
