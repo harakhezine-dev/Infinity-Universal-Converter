@@ -208,7 +208,7 @@ if ($detections.Count -gt 0 -or $detectionEvents.Count -gt 0) {
             }
         }
     )
-    Write-ScanReport -Status "detections-found" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -Detections @($summary) -ScanEvents $completedScans -FailureReason "One or more new detections were reported."
+    Write-ScanReport -Status "detections-found" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -Detections (@($summary) + @($detectionEvents)) -ScanEvents $completedScans -FailureReason "One or more new detections were reported."
     if ($detectionEvents.Count -gt 0) {
         Write-Host "Defender detection event evidence:"
         $detectionEvents | ConvertTo-Json -Depth 5 | Write-Host
