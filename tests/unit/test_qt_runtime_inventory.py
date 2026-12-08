@@ -37,6 +37,32 @@ def test_inventory_lists_qt_shared_libraries_bindings_and_plugins(tmp_path):
     )
 
 
+def test_inventory_detects_a_known_gpl_only_qt_module(tmp_path):
+    root = tmp_path / "IUC"
+    root.mkdir()
+    (root / "Qt6Core.dll").write_bytes(b"qt core")
+    (root / "Qt6Quick3D.dll").write_bytes(b"GPL only Qt module")
+
+    inventory = collect_inventory(root)
+
+    assert inventory["gpl_only_module_presence"] == "detected"
+    assert inventory["detected_gpl_only_modules"] == ["Qt6Quick3D.dll"]
+
+
+def test_inventory_does_not_misclassify_regular_lgpl_qt_core(tmp_path):
+    root = tmp_path / "IUC"
+    root.mkdir()
+    (root / "Qt6Core.dll").write_bytes(b"qt core")
+    (root / "Qt6Widgets.dll").write_bytes(b"qt widgets")
+
+    inventory = collect_inventory(root)
+
+    assert inventory["gpl_only_module_presence"] == (
+        "not_detected_by_known_qt_6_12_gpl_dll_denylist"
+    )
+    assert inventory["detected_gpl_only_modules"] == []
+
+
 def test_inventory_fails_when_no_qt_runtime_files_are_found(tmp_path):
     (tmp_path / "IUC").mkdir()
 
