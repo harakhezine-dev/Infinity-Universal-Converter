@@ -214,6 +214,8 @@ Ghostscript, models or fonts are separately required remains Gate 6 evidence.
       traineddata hashes, PDF/TXT configs, native imports, OCR runtime manifest,
       notices and frozen OCR tests. The frozen package run also verifies the
       app-wide runtime file SHA-256 manifest and exact post-install file set.
+- [x] Add a private, offline OCR corpus evaluator that runs images through the normal secure conversion service, reports per-case and pooled CER/WER/runtime metrics, validates bounded relative paths and consent declarations, and never publishes source images, ground truth or recognized text.
+      Use docs/ocr-acceptance-protocol.md for the local real-document evaluation process.
 - [x] Run the Pyidaungsu synthetic regression benchmark across PSM 3/4/6/11
       with CER/WER/runtime evidence; PSM 11 is the provisional starting
       selection for this fixed corpus.
