@@ -13,6 +13,11 @@ authorize merging pull requests or publishing a production release.
 
 ## Gate 5 validation products
 
+The Windows workflow supports both 40-character SHA-1 and 64-character
+SHA-256 Git object IDs. The exact identifier reported by GitHub Actions is
+preserved consistently across provenance, runtime manifest, SBOM and release
+manifest records.
+
 The Windows workflow produces the following commit-bound records:
 
 - python-install-report.json: pip resolved package/archive report.
