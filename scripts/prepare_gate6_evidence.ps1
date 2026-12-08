@@ -171,6 +171,7 @@ $record = [ordered]@{
         })
         default_route_count = $defaultRoutes.Count
     }
+    detection_scope = "local-machine-prerequisite-inventory"
     external_commands = $commandFindings
     detected_software = $installedSoftware
     blockers = @($blockers)
