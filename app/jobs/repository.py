@@ -75,14 +75,13 @@ class InMemoryJobRepository:
             cutoff = datetime.now(timezone.utc) - timedelta(
                 days=self._history_retention_days
             )
-            expired_ids = [
+            expired_ids = {
                 job_id
                 for job_id in terminal_ids
                 if (self._jobs[job_id].finished_at or self._jobs[job_id].created_at) < cutoff
-            ]
+            }
             for job_id in expired_ids:
                 self._jobs.pop(job_id, None)
-            terminal_ids = [job_id for job_id in terminal_ids if job_id not in set(expired_ids)]
         terminal = [
             job
             for job in self._jobs.values()
@@ -124,7 +123,13 @@ class InMemoryJobRepository:
 
     def list_all(self) -> tuple[ConversionJob, ...]:
         with self._lock:
-            return tuple(self._jobs.values())
+            return tuple(
+                sorted(
+                    self._jobs.values(),
+                    key=lambda job: (job.created_at, job.job_id),
+                    reverse=True,
+                )
+            )
 
 
     def clear_terminal(self) -> int:
