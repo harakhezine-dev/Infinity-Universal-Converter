@@ -82,7 +82,10 @@ def test_corpus_loader_rejects_symlinked_source_file(tmp_path):
     manifest_path = _create_corpus(root)
     outside = tmp_path / "outside.png"
     outside.write_bytes(b"not a real image, source must not be followed")
-    (root / "linked.png").symlink_to(outside)
+    try:
+        (root / "linked.png").symlink_to(outside)
+    except (OSError, NotImplementedError) as exc:
+        pytest.skip(f"Symlink creation is unavailable: {exc}")
     raw = json.loads(manifest_path.read_text(encoding="utf-8"))
     raw["cases"][0]["image"] = "linked.png"
     manifest_path.write_text(json.dumps(raw), encoding="utf-8")
@@ -135,7 +138,9 @@ def test_private_evaluation_report_contains_metrics_but_not_recognized_text(
     assert report["failed"] == 0
     assert report["pooled_character_error_rate"] == 0.0
     assert report["privacy"]["source_images_uploaded"] is False
-    assert report["privacy"]["recognized_text_saved_to_disk"] is False
+    assert report["privacy"]["recognized_text_saved_in_report"] is False
+    assert report["privacy"]["recognized_text_saved_in_private_temp"] is True
+    assert report["privacy"]["recognized_text_persisted"] is False
     assert "မြန်မာစာ စမ်းသပ်ချက်" not in saved
     assert "ground_truth" not in saved
     with pytest.raises(FileExistsError):
