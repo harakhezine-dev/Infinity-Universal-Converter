@@ -302,34 +302,64 @@ class JobHistoryPanel(QWidget):
             return None
 
     @staticmethod
-    def _is_real_file(path: Path) -> bool:
+    def _is_real_path(path: Path, *, expect_directory: bool) -> bool:
+        """Reject a linked/reparse component anywhere in the absolute path."""
+        absolute = Path(os.path.abspath(path))
+        if not absolute.anchor:
+            return False
         try:
-            info = path.lstat()
+            current = Path(absolute.anchor)
+            info = current.lstat()
         except OSError:
             return False
         reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
-        return stat.S_ISREG(info.st_mode) and not (
-            getattr(info, "st_file_attributes", 0) & reparse
-        )
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & reparse
+        ):
+            return False
 
-    @staticmethod
-    def _is_real_directory(path: Path) -> bool:
-        try:
-            info = path.lstat()
-        except OSError:
-            return False
-        reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
-        return stat.S_ISDIR(info.st_mode) and not (
-            getattr(info, "st_file_attributes", 0) & reparse
-        )
+        components = absolute.parts[1:]
+        if not components:
+            return expect_directory
+
+        for index, component in enumerate(components):
+            current = current / component
+            try:
+                info = current.lstat()
+            except OSError:
+                return False
+            if stat.S_ISLNK(info.st_mode) or (
+                getattr(info, "st_file_attributes", 0) & reparse
+            ):
+                return False
+            is_final = index == len(components) - 1
+            if is_final:
+                return (
+                    stat.S_ISDIR(info.st_mode)
+                    if expect_directory
+                    else stat.S_ISREG(info.st_mode)
+                )
+            if not stat.S_ISDIR(info.st_mode):
+                return False
+        return False
+
+    @classmethod
+    def _is_real_file(cls, path: Path) -> bool:
+        return cls._is_real_path(path, expect_directory=False)
+
+    @classmethod
+    def _is_real_directory(cls, path: Path) -> bool:
+        return cls._is_real_path(path, expect_directory=True)
 
     def _update_selection_actions(self, *_args) -> None:
         job = self._selected_job()
         self.open_output_button.setEnabled(
-            job is not None and self._is_real_file(Path(job.output_path))
+            job is not None and self._is_real_file(Path(os.path.abspath(job.output_path)))
         )
         self.open_folder_button.setEnabled(
-            job is not None and self._is_real_directory(Path(job.output_path).parent)
+            job is not None and self._is_real_directory(Path(os.path.abspath(job.output_path)).parent)
         )
 
     def _open_selected_output(self) -> None:
@@ -337,7 +367,7 @@ class JobHistoryPanel(QWidget):
         if job is None:
             self.status_label.setText(self._labels["select_record"])
             return
-        output = Path(job.output_path)
+        output = Path(os.path.abspath(job.output_path))
         if not self._is_real_file(output):
             self.status_label.setText(self._labels["output_missing"])
             self._update_selection_actions()
@@ -352,7 +382,7 @@ class JobHistoryPanel(QWidget):
         if job is None:
             self.status_label.setText(self._labels["select_record"])
             return
-        folder = Path(job.output_path).parent
+        folder = Path(os.path.abspath(job.output_path)).parent
         if not self._is_real_directory(folder):
             self.status_label.setText(self._labels["folder_missing"])
             self._update_selection_actions()
