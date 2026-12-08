@@ -4,7 +4,9 @@ param(
     [string[]]$ScanPath,
     [Parameter(Mandatory = $true)]
     [string]$ReportPath,
-    [switch]$RequireAvailable
+    [switch]$RequireAvailable,
+    [ValidateRange(1, 180)]
+    [int]$TimeoutMinutes = 45
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -18,6 +20,7 @@ foreach ($entry in $ScanPath) {
     }
     $normalized += $resolved
 }
+$eventLog = "Microsoft-Windows-Windows Defender/Operational"
 
 function Write-ScanReport {
     param(
@@ -26,6 +29,7 @@ function Write-ScanReport {
         [string]$SignatureVersion = "unknown",
         [int]$SignatureAgeDays = -1,
         [object[]]$Detections = @(),
+        [object[]]$ScanEvents = @(),
         [string]$FailureReason = ""
     )
     $report = [ordered]@{
@@ -38,20 +42,87 @@ function Write-ScanReport {
         scan_started_utc = $started.ToUniversalTime().ToString("o")
         scan_completed_utc = (Get-Date).ToUniversalTime().ToString("o")
         targets = $normalized
+        scan_events = $ScanEvents
         detections = $Detections
         failure_reason = $FailureReason
         limitations = @(
-            "This hosted-runner malware scan does not constitute malware certification.",
+            "A clean completed Defender custom scan is one malware-screening control, not malware certification.",
             "It does not replace independent native-code security review or clean-client testing."
         )
     }
     $directory = Split-Path -Parent $ReportPath
     New-Item -ItemType Directory -Path $directory -Force | Out-Null
-    $report | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ReportPath -Encoding UTF8
+    $report | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $ReportPath -Encoding UTF8
     if ($RequireAvailable -and $Status -ne "completed-no-new-detections") {
         throw "Microsoft Defender scan did not complete cleanly: $Status. $FailureReason"
     }
     Write-Host "Microsoft Defender scan status: $Status"
+}
+
+function Wait-ForDefenderScanCompletion {
+    param(
+        [string]$TargetPath,
+        [datetime]$ScanRequestTime,
+        [int]$Timeout
+    )
+
+    $deadline = (Get-Date).AddMinutes($Timeout)
+    $scanId = $null
+    $scanStartEvent = $null
+
+    while ((Get-Date) -lt $deadline) {
+        $startEvents = @(
+            Get-WinEvent -FilterHashtable @{
+                LogName = $eventLog
+                Id = 1000
+                StartTime = $ScanRequestTime.AddSeconds(-2)
+            } -ErrorAction Stop |
+            Sort-Object TimeCreated
+        )
+
+        foreach ($event in $startEvents) {
+            $message = [string]$event.Message
+            if ($message -notmatch "(?i)Custom Scan") { continue }
+            if ($message.IndexOf($TargetPath, [StringComparison]::OrdinalIgnoreCase) -lt 0) { continue }
+            if ($message -notmatch "(?im)Scan ID:\s*(\{?[0-9A-F-]{36}\}?)") { continue }
+            $candidateId = $Matches[1].Trim("{}")
+            if (-not $scanId) {
+                $scanId = $candidateId
+                $scanStartEvent = $event
+            }
+        }
+
+        if ($scanId) {
+            $finishEvents = @(
+                Get-WinEvent -FilterHashtable @{
+                    LogName = $eventLog
+                    Id = 1001, 1002
+                    StartTime = $scanStartEvent.TimeCreated
+                } -ErrorAction Stop |
+                Sort-Object TimeCreated
+            )
+            foreach ($event in $finishEvents) {
+                $message = [string]$event.Message
+                if ($message -notmatch [regex]::Escape($scanId)) { continue }
+                if ($event.Id -eq 1002) {
+                    throw "Microsoft Defender scan $scanId was cancelled or stopped before completion."
+                }
+                if ($event.Id -eq 1001) {
+                    return [ordered]@{
+                        scan_id = $scanId
+                        start_event_id = $scanStartEvent.Id
+                        completion_event_id = $event.Id
+                        started_utc = $scanStartEvent.TimeCreated.ToUniversalTime().ToString("o")
+                        completed_utc = $event.TimeCreated.ToUniversalTime().ToString("o")
+                        target = $TargetPath
+                        status = "completed"
+                    }
+                }
+            }
+        }
+        Start-Sleep -Seconds 3
+    }
+    throw "Timed out waiting for Defender Event ID 1001 for custom scan target: $TargetPath"
 }
 
 $commandsAvailable = (
@@ -66,9 +137,10 @@ if (-not $commandsAvailable) {
 }
 
 try {
+    $null = Get-WinEvent -ListLog $eventLog -ErrorAction Stop
     $status = Get-MpComputerStatus
 } catch {
-    Write-ScanReport -Status "unavailable" -FailureReason "Microsoft Defender status query failed: $($_.Exception.Message)"
+    Write-ScanReport -Status "unavailable" -FailureReason "Defender status or Operational event log cannot be accessed: $($_.Exception.Message)"
     return
 }
 
@@ -90,10 +162,14 @@ if (-not $status.AntivirusSignatureVersion -or $status.AntivirusSignatureAge -gt
     return
 }
 
+$completedScans = @()
 try {
     foreach ($path in $normalized) {
+        $scanRequestTime = Get-Date
         Start-MpScan -ScanType CustomScan -ScanPath $path
+        $completedScans += Wait-ForDefenderScanCompletion -TargetPath $path -ScanRequestTime $scanRequestTime -Timeout $TimeoutMinutes
     }
+
     $detections = @(
         Get-MpThreatDetection |
         Where-Object {
@@ -102,7 +178,7 @@ try {
         }
     )
 } catch {
-    Write-ScanReport -Status "failed" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -FailureReason "Custom scan failed: $($_.Exception.Message)"
+    Write-ScanReport -Status "failed" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -ScanEvents $completedScans -FailureReason "Defender scan lifecycle did not complete cleanly: $($_.Exception.Message)"
     return
 }
 
@@ -117,8 +193,8 @@ if ($detections.Count -gt 0) {
             }
         }
     )
-    Write-ScanReport -Status "detections-found" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -Detections $summary -FailureReason "One or more new detections were reported."
+    Write-ScanReport -Status "detections-found" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -Detections $summary -ScanEvents $completedScans -FailureReason "One or more new detections were reported."
     throw "Microsoft Defender reported one or more detections in the IUC package."
 }
 
-Write-ScanReport -Status "completed-no-new-detections" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge
+Write-ScanReport -Status "completed-no-new-detections" -EngineVersion $status.AMEngineVersion -SignatureVersion $status.AntivirusSignatureVersion -SignatureAgeDays $status.AntivirusSignatureAge -ScanEvents $completedScans
