@@ -267,12 +267,11 @@ jobs:
         run: |
           $version = python -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $scanArgs = @(
-            "-ScanPath", @("dist/IUC", "dist/IUC-Setup-$version.exe", "dist/IUC-Portable-$version.zip"),
-            "-ReportPath", "build/windows/microsoft-defender-scan.json"
-          )
-          if ($env:GITHUB_REF.StartsWith("refs/tags/v")) { $scanArgs += "-RequireAvailable" }
-          ./scripts/scan_windows_package.ps1 @scanArgs
+          if ($env:GITHUB_REF.StartsWith("refs/tags/v")) {
+            ./scripts/scan_windows_package.ps1 -ScanPath @("dist/IUC", "dist/IUC-Setup-$version.exe", "dist/IUC-Portable-$version.zip") -ReportPath "build/windows/microsoft-defender-scan.json" -RequireAvailable
+          } else {
+            ./scripts/scan_windows_package.ps1 -ScanPath @("dist/IUC", "dist/IUC-Setup-$version.exe", "dist/IUC-Portable-$version.zip") -ReportPath "build/windows/microsoft-defender-scan.json"
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 
