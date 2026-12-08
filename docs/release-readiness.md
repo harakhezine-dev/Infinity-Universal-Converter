@@ -304,6 +304,11 @@ verified component inventory, functioning LGPL replacement/relinking path,
 matching corresponding-source delivery and qualified legal approval. Gate 4
 must not be marked complete while any of those conditions remains open.
 
+### Gate 5 workstream opened
+
+Gate 5 is being developed independently on the stacked Draft PR #8:
+https://github.com/harakhezine-dev/Infinity-Universal-Converter/pull/8
+
 ## Gate 5 — supply chain, signing and release integrity
 
 - [ ] Pin GitHub Actions by immutable commit SHA and review Dependabot updates.
