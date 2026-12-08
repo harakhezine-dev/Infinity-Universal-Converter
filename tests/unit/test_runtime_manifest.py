@@ -68,7 +68,7 @@ def test_runtime_manifest_uses_git_head_when_environment_values_are_invalid(monk
     monkeypatch.setenv("GITHUB_SHA", "0123456789abcdef")
     monkeypatch.setattr(
         "scripts.runtime_manifest.subprocess.run",
-        lambda *args, **kwargs: SimpleNamespace(stdout=expected_commit + "\\n"),
+        lambda *args, **kwargs: SimpleNamespace(stdout=expected_commit + "\n"),
     )
 
     assert _source_commit() == expected_commit
