@@ -81,11 +81,14 @@ later gates rather than being implied by Gate 0.
       failures are logged with their exact path and do not mask the original
       conversion failure or misreport an already-published output as failed.
 - [x] Perform a focused source review of path handling, native Windows APIs,
-      process spawning and plugin lifecycle. OCR is the only built-in process
-      launcher; it uses the absolute bundled executable, shell=False, a
-      restricted environment, timeout and cooperative termination. Plugins
-      are explicitly registered trusted objects; no automatic plugin discovery
-      or arbitrary module loader is enabled.
+      process spawning and plugin lifecycle. Built-in Pillow, PDF/PDFium, OCR,
+      OOXML and text engines execute through the fixed allow-listed worker
+      process boundary documented in [native-worker-isolation.md](native-worker-isolation.md).
+      Windows worker assignment to a Job Object is fail-closed and occurs
+      before the child is authorized to import or execute an engine. The OCR
+      worker retains its separately bounded Tesseract child-process controls.
+      Plugins remain explicitly registered trusted objects and are not selected
+      by the built-in worker entry point; arbitrary module discovery is disabled.
 - [ ] Validate the native Windows paths/publication code on additional
       supported Windows 10/11 client devices and filesystem providers. Hosted
       Windows CI is not a substitute for that client matrix.
@@ -263,6 +266,43 @@ Ghostscript, models or fonts are separately required remains Gate 6 evidence.
 
 **Acceptance:** each supported operation has unit, integration, regression and
 frozen-bundle tests. Known lossy behavior is disclosed before conversion.
+
+## Gate 3A — native engine worker isolation
+
+- [x] Add a fixed built-in engine allow-list and disposable multiprocessing
+      spawn workers; keep input snapshots, output staging, verification and
+      publication in the parent ConversionService.
+- [x] Apply POSIX address-space, CPU-time, file-size and descriptor limits.
+- [x] Require Windows Job Object process-memory/CPU-time limits and
+      kill-on-close; fail closed when Job Object creation/configuration/
+      assignment fails, and hold the child behind a startup Event until
+      containment is attached.
+- [x] Add parent-side wall-clock timeout and cancellation termination, with
+      process-tree cleanup; retain the OCR worker's nested Tesseract controls.
+- [x] Bound JSON-compatible worker options and keep passwords out of command
+      lines and persistent job history.
+- [x] Add frozen-app multiprocessing freeze_support and unit/integration
+      coverage for built-in child execution, timeout/cancellation paths,
+      worker failures and PDF merge correctness/failure atomicity.
+- [ ] Verify the frozen Windows EXE/installer actually starts a worker and
+      completes conversions on the packaged runtime. The Windows packaging
+      smoke test exercises ConversionService and therefore the worker path;
+      record its successful exact-commit run before checking this item.
+- [ ] Execute Windows-specific timeout, user cancellation, memory-limit
+      exhaustion/fail-closed, and descendant-process cleanup tests against the
+      real Job Object implementation. Mocked tests and generic process tests
+      are not sufficient.
+- [ ] Run PDF merge stress tests across multi-file/page-count and input-size
+      boundaries, repeated batches, memory pressure, malformed/encrypted
+      inputs, worker crash/timeout/cancellation and verify no partial output
+      is published and temporary staging is recovered.
+- [ ] Complete exact-commit Ubuntu/Windows CI and Windows frozen packaging
+      evidence, then close the Gate 3 acceptance matrix in
+      [gate-3-acceptance-matrix.md](gate-3-acceptance-matrix.md).
+
+**Acceptance:** every item above has an exact commit, run URL, platform,
+test result and artifact/log evidence. Hosted Windows Server evidence does
+not replace clean Windows 10/11 client acceptance or later release gates.
 
 ## Gate 4 — licensing and redistribution
 

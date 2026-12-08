@@ -343,3 +343,111 @@ def test_oversized_pdf_is_rejected_by_service_before_pdf_parser(tmp_path):
     assert source.is_file()
     assert not output.exists()
     assert not list(tmp_path.glob(".infinity-converter-*"))
+
+
+
+def test_pdf_merge_preserves_source_order_and_page_geometry(tmp_path):
+    first = tmp_path / "first.pdf"
+    second = tmp_path / "second.pdf"
+    output = tmp_path / "merged.pdf"
+    make_pdf(first, pages=2, size=(72, 72))
+    make_pdf(second, pages=3, size=(100, 80))
+
+    result = ConversionService(create_default_engine_registry()).convert(
+        ConversionRequest(
+            first, output, options={"operation": "merge"},
+            additional_input_paths=(second,),
+        )
+    )
+
+    merged = PdfReader(output, strict=True)
+    assert len(merged.pages) == 5
+    dimensions = [
+        (float(page.mediabox.width), float(page.mediabox.height))
+        for page in merged.pages
+    ]
+    assert dimensions == [(72.0, 72.0)] * 2 + [(100.0, 80.0)] * 3
+    assert result.bytes_written == output.stat().st_size
+    assert first.is_file() and second.is_file()
+
+
+def test_pdf_merge_accepts_encrypted_sources_with_ephemeral_password(tmp_path):
+    first = tmp_path / "locked-first.pdf"
+    second = tmp_path / "locked-second.pdf"
+    output = tmp_path / "merged.pdf"
+    for path, count in ((first, 1), (second, 2)):
+        writer = PdfWriter()
+        for _ in range(count):
+            writer.add_blank_page(width=72, height=72)
+        writer.encrypt("merge-secret")
+        writer.write(path)
+
+    result = ConversionService(create_default_engine_registry()).convert(
+        ConversionRequest(
+            first, output,
+            options={"operation": "merge", "password": "merge-secret"},
+            additional_input_paths=(second,),
+        )
+    )
+
+    assert result.bytes_written == output.stat().st_size
+    assert len(PdfReader(output, strict=True).pages) == 3
+
+
+def test_pdf_merge_rejects_malformed_secondary_input_without_publishing(tmp_path):
+    first = tmp_path / "first.pdf"
+    malformed = tmp_path / "malformed.pdf"
+    output = tmp_path / "merged.pdf"
+    make_pdf(first, pages=1)
+    malformed.write_bytes(b"%PDF-1.7\\nnot a structurally valid PDF")
+
+    with pytest.raises(ConversionError):
+        ConversionService(create_default_engine_registry()).convert(
+            ConversionRequest(
+                first, output, options={"operation": "merge"},
+                additional_input_paths=(malformed,),
+            )
+        )
+
+    assert first.is_file() and malformed.is_file()
+    assert not output.exists()
+    assert not list(tmp_path.glob(".infinity-converter-*"))
+
+
+def test_pdf_merge_stress_at_maximum_input_file_count(tmp_path):
+    """Exercise repeated worker-isolated merges near the documented file/page limits."""
+    sources = []
+    total_pages = 0
+    for index in range(51):
+        source = tmp_path / f"source-{index:02d}.pdf"
+        pages = 25
+        make_pdf(source, pages=pages, size=(72 + index, 72))
+        sources.append(source)
+        total_pages += pages
+
+    service = ConversionService(create_default_engine_registry())
+    for iteration in range(2):
+        output = tmp_path / f"merged-stress-{iteration}.pdf"
+        result = service.convert(
+            ConversionRequest(
+                sources[0],
+                output,
+                options={"operation": "merge"},
+                additional_input_paths=tuple(sources[1:]),
+            )
+        )
+        reader = PdfReader(output, strict=True)
+        assert len(reader.pages) == total_pages == 1275
+        assert result.bytes_written == output.stat().st_size
+        # Each input has a distinct page width, so this verifies stable input
+        # ordering across all 51 source files and all pages in each source.
+        widths = [float(page.mediabox.width) for page in reader.pages]
+        expected_widths = [
+            float(72 + source_index)
+            for source_index in range(51)
+            for _ in range(25)
+        ]
+        assert widths == expected_widths
+        assert all(source.is_file() for source in sources)
+        assert not list(tmp_path.glob(".infinity-converter-*"))
+        reader.close()
