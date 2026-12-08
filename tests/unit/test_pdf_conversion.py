@@ -412,3 +412,42 @@ def test_pdf_merge_rejects_malformed_secondary_input_without_publishing(tmp_path
     assert first.is_file() and malformed.is_file()
     assert not output.exists()
     assert not list(tmp_path.glob(".infinity-converter-*"))
+
+
+def test_pdf_merge_stress_at_maximum_input_file_count(tmp_path):
+    """Exercise repeated worker-isolated merges near the documented file/page limits."""
+    sources = []
+    total_pages = 0
+    for index in range(51):
+        source = tmp_path / f"source-{index:02d}.pdf"
+        pages = 25
+        make_pdf(source, pages=pages, size=(72 + index, 72))
+        sources.append(source)
+        total_pages += pages
+
+    service = ConversionService(create_default_engine_registry())
+    for iteration in range(2):
+        output = tmp_path / f"merged-stress-{iteration}.pdf"
+        result = service.convert(
+            ConversionRequest(
+                sources[0],
+                output,
+                options={"operation": "merge"},
+                additional_input_paths=tuple(sources[1:]),
+            )
+        )
+        reader = PdfReader(output, strict=True)
+        assert len(reader.pages) == total_pages == 1275
+        assert result.bytes_written == output.stat().st_size
+        # Each input has a distinct page width, so this verifies stable input
+        # ordering across all 51 source files and all pages in each source.
+        widths = [float(page.mediabox.width) for page in reader.pages]
+        expected_widths = [
+            float(72 + source_index)
+            for source_index in range(51)
+            for _ in range(25)
+        ]
+        assert widths == expected_widths
+        assert all(source.is_file() for source in sources)
+        assert not list(tmp_path.glob(".infinity-converter-*"))
+        reader.close()
